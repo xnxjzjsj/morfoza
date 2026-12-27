@@ -36,7 +36,7 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 | `TRUST_PROXY` | liczba serwerów proxy przed aplikacją, np. `1`; potrzebna do poprawnego limitu prób logowania |
 | `IP_HEADER` | zamiast `TRUST_PROXY`: nagłówek z adresem użytkownika, np. `cf-connecting-ip` za Cloudflare |
 | `BACKUP_DIR`, `BACKUP_KEEP` | katalog codziennych kopii robionych przez aplikację i ich liczba (domyślnie 14) |
-| `REGISTRATION` | `closed` = nikt nowy nie założy konta trenera; ustaw po założeniu własnego |
+| `REGISTRATION` | `closed` = można założyć tylko pierwsze konto trenera, kolejnych już nie |
 | `TZ_APP` | strefa czasowa terminów, domyślnie `Europe/Warsaw` |
 
 ### Kopie zapasowe

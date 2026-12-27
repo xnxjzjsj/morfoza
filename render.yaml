@@ -19,4 +19,4 @@ services:
       - { key: IP_HEADER, value: cf-connecting-ip } # Render stoi za Cloudflare
       - { key: BACKUP_DIR, value: /var/data/kopie }
       - { key: BACKUP_KEEP, value: "2" } # kopie leżą na tym samym dysku 1 GB
-      - { key: REGISTRATION, value: open } # po założeniu konta trenera zmień w render.yaml na closed
+      - { key: REGISTRATION, value: closed } # tylko pierwsze konto trenera; open = każdy może założyć

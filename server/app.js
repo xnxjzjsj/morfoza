@@ -44,7 +44,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   for (const p of ['/register', '/join', '/login', '/recover']) api.use(p, json('10kb'), body)
 
   api.get('/health', (req, res) => { db.get('SELECT 1'); res.json({ ok: true }) })
-  api.get('/status', (req, res) => res.json({ registration }))
+  // Zamknięta rejestracja przepuszcza tylko pierwsze konto, żeby właściciel nie odciął się od pustej instalacji
+  const canRegister = () => registration || !db.get("SELECT 1 FROM users WHERE role = 'trainer'")
+  api.get('/status', (req, res) => res.json({ registration: canRegister() }))
 
   // --- konto ---
   const slow = limiter(authLimit, 10 * 60e3)
@@ -63,10 +65,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     String(code || '').trim().toUpperCase(), Date.now()) || (() => { throw new HttpError(404, 'To zaproszenie wygasło albo zostało już użyte. Poproś trenera o nowy link.') })()
 
   api.post('/register', slow, async (req, res) => {
-    if (!registration) throw new HttpError(403, 'Rejestracja nowych trenerów jest wyłączona.')
+    const gate = () => { if (!canRegister()) throw new HttpError(403, 'Rejestracja nowych trenerów jest wyłączona.') }
+    gate()
     const name = v.text(req.body.name, 'imię i nazwisko', { max: 80 })
     const mail = freeEmail(v.email(req.body.email))
     const pass = await hashPassword(v.password(req.body.password))
+    gate() // ponownie: w czasie liczenia hasła ktoś mógł założyć pierwsze konto
     const id = db.insert('users', { role: 'trainer', name, email: freeEmail(mail), pass })
     startSession(db, res, id)
     res.status(201).json(me(db.get('SELECT * FROM users WHERE id = ?', id)))

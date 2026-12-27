@@ -185,7 +185,12 @@ test('limity: zapisy na użytkownika, zamknięta rejestracja, wygasłe zaproszen
   s.close()
   const closed = createApp(db, { registration: false }).listen(0); await new Promise((r) => closed.once('listening', r)); base = `http://localhost:${closed.address().port}/api`
   await agent().post('/register', { name: 'T', email: 'm@x.pl', password: 'haslo1234' }, 403)
-  closed.close(); base = old
+  const fresh = createApp(openDb(':memory:'), { registration: false }).listen(0); await new Promise((r) => fresh.once('listening', r)); base = `http://localhost:${fresh.address().port}/api`
+  assert.equal((await agent().get('/status')).registration, true)
+  const both = await Promise.allSettled(['n@x.pl', 'o@x.pl'].map((email) => agent().post('/register', { name: 'T', email, password: 'haslo1234' })))
+  assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected']) // tylko pierwsze konto, także przy jednoczesnych próbach
+  assert.equal((await agent().get('/status')).registration, false)
+  closed.close(); fresh.close(); base = old
 })
 
 test('IP_HEADER rozdziela limit prób między adresy', async () => {
