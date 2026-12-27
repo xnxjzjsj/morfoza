@@ -37,6 +37,7 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 | `IP_HEADER` | zamiast `TRUST_PROXY`: nagłówek z adresem użytkownika, np. `cf-connecting-ip` za Cloudflare |
 | `BACKUP_DIR`, `BACKUP_KEEP` | katalog codziennych kopii robionych przez aplikację i ich liczba (domyślnie 14) |
 | `REGISTRATION` | `closed` = można założyć tylko pierwsze konto trenera, kolejnych już nie |
+| `PUBLIC_URL` | publiczny adres aplikacji, np. `https://trener.example.pl`; wymagany przez usługi powiadomień (na Renderze ustawia się sam) |
 | `TZ_APP` | strefa czasowa terminów, domyślnie `Europe/Warsaw` |
 
 ### Kopie zapasowe
@@ -47,6 +48,10 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 - Trener odzyskuje konto jednorazowym kodem utworzonym wcześniej w zakładce Konto. Aplikacja nie wysyła e-maili, więc bez kodu nie ma innej drogi.
 - Podopieczny dostaje od trenera link do nowego hasła. Linki są ważne 14 dni.
+
+### Powiadomienia
+
+Aplikacja wysyła powiadomienia Web Push: trenerowi o wiadomości i raporcie, podopiecznemu o wiadomości, odpowiedzi na raport, nowym planie lub diecie i terminie raportu. Klucze powstają przy pierwszym starcie i zostają w bazie. Wymagany jest HTTPS, a na iPhonie dodanie aplikacji do ekranu początkowego. Przypomnienie o raporcie wychodzi między 8 a 21, gdy serwer działa; uśpiony serwer wyśle je po najbliższym przebudzeniu.
 
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
 

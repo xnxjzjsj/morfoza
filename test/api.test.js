@@ -2,6 +2,8 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { openDb } from '../server/db.js'
 import { createApp } from '../server/app.js'
+import { createPush, pushEndpoint } from '../server/push.js'
+import { createECDH, randomBytes } from 'node:crypto'
 
 let base, server
 before(async () => {
@@ -200,6 +202,48 @@ test('IP_HEADER rozdziela limit prób między adresy', async () => {
   try {
     assert.deepEqual([await hit('1.1.1.1', 'a@x.pl'), await hit('1.1.1.1', 'b@x.pl'), await hit('1.1.1.1', 'c@x.pl'), await hit('2.2.2.2', 'd@x.pl')], [401, 401, 429, 401])
   } finally { delete process.env.IP_HEADER; s.close() }
+})
+
+const device = (n, host = 'fcm.googleapis.com/fcm/send') => { const e = createECDH('prime256v1'); e.generateKeys(); return { endpoint: `https://${host}/${n}`, keys: { p256dh: e.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } } }
+
+test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async () => {
+  const db = openDb(':memory:'), out = []; let gone = false
+  const push = createPush(db, { send: async (s, body) => { if (gone) throw Object.assign(new Error('gone'), { statusCode: 410 }); out.push([s.endpoint.split('/').pop(), JSON.parse(body)]) } })
+  const app = createApp(db, { authLimit: 100, push, pushEndpoint }), s = app.listen(0), old = base
+  await new Promise((r) => s.once('listening', r)); base = `http://localhost:${s.address().port}/api`
+  const sent = () => out.splice(0).map(([to, m]) => `${to}: ${m.title}`), subs = () => db.get('SELECT COUNT(*) AS n FROM push_subs').n
+  try {
+    const { t, c, id, k } = await pair(), other = await pair()
+    assert.equal((await t.get('/me')).push, push.key)
+    await agent().post('/push', device('x'), 401)
+    for (const bad of ['https://evil.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.pl/x', 'https://fcm.googleapis.com:8080/x', 'https://a@fcm.googleapis.com/x', 'https://127.0.0.1/x']) await t.post('/push', { ...device('x'), endpoint: bad }, 400)
+    await t.post('/push', { ...device('x'), keys: { p256dh: 'abc', auth: 'abc' } }, 400)
+    const td = device('trener'), cd = device('klient', 'web.push.apple.com')
+    await t.post('/push', td, 200); await t.post('/push', td, 200); await c.post('/push', cd, 200); await other.c.post('/push', device('obcy'), 200)
+    assert.equal(subs(), 3)
+    await t.post(`/messages/${id}`, { text: 'tajna treść' })
+    assert.ok(!JSON.stringify(out).includes('tajna')); assert.deepEqual(sent(), ['klient: Nowa wiadomość'])
+    await c.post(`/messages/${id}`, { text: 'x' }); assert.equal(out[0][1].url, `/wiadomosci/${id}`); assert.deepEqual(sent(), ['trener: Nowa wiadomość'])
+    await t.get(`/messages/${id}`); await c.post(`/messages/${id}`, { text: 'x' }); assert.deepEqual(sent(), []) // trener ma otwarty czat
+    const items = [{ exerciseId: 1, name: 'P', sets: 3, reps: '8', rir: '', rest: 60, note: '' }], plan = (i) => ({ name: 'P', data: { note: '', days: [{ name: 'A', items: i }] } })
+    const p = await t.post('/plans', { ...plan([]), clientId: id }); assert.deepEqual(sent(), [])
+    await t.put(`/plans/${p.id}`, plan(items)); assert.deepEqual(sent(), ['klient: Masz nowy plan treningowy'])
+    await t.put(`/plans/${p.id}`, plan(items)); await t.post(`/plans/${p.id}/activate`, {}, 200); await t.post('/plans', plan(items)); assert.deepEqual(sent(), [])
+    db.run('UPDATE users SET start_date = ? WHERE id = ?', back(3), id)
+    app.remind(7); assert.deepEqual(sent(), []); app.remind(12); app.remind(13); assert.ok(sent().includes('klient: Czas na raport')); app.remind(14); assert.deepEqual(sent(), [])
+    const r = await c.post('/my/reports', { date: back(0), data: { weight: 70, ...scores } }); assert.deepEqual(sent(), ['trener: Nowy raport'])
+    await t.put(`/reports/${r.id}/reply`, { reply: 'ok' }); await t.put(`/reports/${r.id}/reply`, { reply: 'ok!' }); assert.deepEqual(sent(), ['klient: Trener odpowiedział na raport'])
+    app.remind(12); assert.deepEqual(sent(), [])
+    assert.equal('reminded' in await t.get(`/clients/${id}`), false)
+    await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])
+    await other.t.del('/push'); assert.equal(subs(), 3)
+    const phone = agent(); await phone.post('/login', { email: `c${k}@x.pl`, password: 'haslo1234' }, 200); await phone.post('/push', cd, 200)
+    await c.post('/logout', {}, 200); assert.equal(subs(), 3) // to samo urządzenie po ponownym logowaniu
+    await phone.post('/logout', {}, 200); assert.equal(subs(), 2)
+    await t.post(`/messages/${id}`, { text: 'x' }); assert.deepEqual(sent(), [])
+    gone = true; const err = await t.post('/push/test', {}, 502); assert.match(err.error, /Wyłącz/); assert.equal(subs(), 1)
+    assert.equal(createPush(db).key, push.key) // klucze przetrwają restart
+  } finally { s.close(); base = old }
 })
 
 test('żądania inne niż JSON są odrzucane', async () => {

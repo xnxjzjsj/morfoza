@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { put, api, post, patch, useApi, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { Modal, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { pushState, pushOn, pushOff } from './push.js'
 
 const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 export function Chat({ clientId, onRead }) {
@@ -83,6 +84,32 @@ export const DietView = ({ diet }) => { const [shop, setShop] = useState(false);
 const dl = (path, label) => !import.meta.env.VITE_PREVIEW && <a className="btn" href={'/api' + path} download>{label}</a>
 export { dl as DownloadLink }
 
+const HOWTO = 'W Safari dotknij Udostępnij, potem „Do ekranu początkowego”. Otwórz Morfozę z nowej ikony i włącz powiadomienia tutaj.'
+function usePush(user) {
+  const [state, set] = useState(null), [run, busy] = useAction()
+  const check = () => pushState().then(set, () => set('none'))
+  useEffect(() => { if (user.push) check() }, [])
+  const go = (fn, ok) => run(async () => { try { await fn() } finally { await check() } }, ok)
+  return { state: user.push ? state : 'none', busy, on: () => go(() => pushOn(user.push), 'Powiadomienia włączone'), off: () => go(pushOff, 'Powiadomienia wyłączone'), test: () => go(() => post('/push/test'), 'Wysłano') }
+}
+const seen = (id) => `morfoza-powiadomienia-${id}`
+// Zachęta na ekranie startowym; po zamknięciu nie wraca
+export function PushNotice({ user }) {
+  const p = usePush(user), [hidden, setHidden] = useState(() => { try { return !!localStorage.getItem(seen(user.id)) } catch { return false } })
+  if (hidden || !['off', 'ios'].includes(p.state)) return null
+  return <section className="notice push" aria-label="Powiadomienia"><Icon n="bell" /><span><b>Włącz powiadomienia</b><small>{p.state === 'ios' ? HOWTO : user.role === 'trainer' ? 'Dowiesz się od razu o wiadomości i raporcie od podopiecznego.' : 'Dowiesz się od razu, gdy trener odpisze lub zmieni plan.'}</small></span>
+    {p.state === 'off' && <button className="btn small" disabled={p.busy} onClick={p.on}>Włącz</button>}<IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { try { localStorage.setItem(seen(user.id), 1) } catch { /* zniknie do odświeżenia */ } setHidden(true) }} /></section>
+}
+function PushPanel({ user }) {
+  const p = usePush(user)
+  if (!user.push || !p.state) return null
+  return <section className="panel"><h2>Powiadomienia</h2><p className="muted">{{
+    on: 'Włączone na tym urządzeniu. Na ekranie blokady widać, od kogo jest wiadomość, ale nie jej treść.',
+    off: user.role === 'trainer' ? 'Dostaniesz znać o nowej wiadomości i raporcie. Włącz je osobno na każdym urządzeniu.' : 'Dostaniesz znać o wiadomości od trenera, nowym planie, odpowiedzi na raport i terminie raportu.',
+    denied: 'Zablokowane w ustawieniach. Zezwól Morfozie na powiadomienia w ustawieniach przeglądarki lub telefonu, a potem odśwież stronę.',
+    ios: HOWTO, none: 'Ta przeglądarka nie obsługuje powiadomień.' }[p.state]}</p>
+    {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}</section>
+}
 export function Account({ user, setUser, onLogout }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
@@ -91,6 +118,7 @@ export function Account({ user, setUser, onLogout }) {
     <div className="cards">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
+      <PushPanel user={user} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
       <section className="panel"><h2>Urządzenia i dane</h2><p className="muted">{trainer ? 'Dane podopiecznego pobierzesz z jego profilu, w oknie „Edytuj dane”.' : 'Kopia zawiera plany, treningi, raporty i wiadomości, bez zdjęć. Żeby usunąć konto, napisz do trenera.'}</p>

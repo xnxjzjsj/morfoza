@@ -73,6 +73,13 @@ const MIGRATIONS = [
    ALTER TABLE users ADD COLUMN recovery TEXT;
    ALTER TABLE users ADD COLUMN questions TEXT NOT NULL DEFAULT '[]';
    UPDATE users SET invite_until = (unixepoch() + 14 * 86400) * 1000 WHERE invite IS NOT NULL;`,
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE push_subs (
+     endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     session TEXT NOT NULL REFERENCES sessions(hash) ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL);
+   CREATE INDEX push_subs_user ON push_subs(user_id);
+   CREATE INDEX push_subs_session ON push_subs(session);
+   ALTER TABLE users ADD COLUMN reminded TEXT;`,
 ]
 
 export function openDb(path) {

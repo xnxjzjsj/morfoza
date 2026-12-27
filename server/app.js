@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
-import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
+import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
 
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
@@ -17,7 +17,7 @@ const addMonths = (d, n) => {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(dd, last))).toISOString().slice(0, 10)
 }
 
-export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed' } = {}) {
+export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', push = null, pushEndpoint } = {}) {
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
@@ -54,6 +54,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const perAccount = limiter(authLimit, 10 * 60e3, (req) => String(req.body.email || '').trim().toLowerCase())
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
+    push: push?.key,
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
   })
   const freeEmail = (mail, exceptId = 0) => {
@@ -155,6 +156,26 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
 
+  // --- powiadomienia ---
+  // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
+  const notify = (userId, title, body, url, tag) => { push?.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message)) }
+  if (push) {
+    api.post('/push', (req, res) => {
+      const { endpoint } = req.body, u = req.user.id
+      if (typeof endpoint !== 'string' || !pushEndpoint(endpoint)) v.bad('Ta przeglądarka nie obsługuje powiadomień.')
+      const { p256dh, auth } = v.pushKeys(req.body.keys)
+      db.run(`INSERT INTO push_subs (endpoint, user_id, session, p256dh, auth) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, session = excluded.session, p256dh = excluded.p256dh, auth = excluded.auth`, endpoint, u, sessionOf(req), p256dh, auth)
+      db.run('DELETE FROM push_subs WHERE user_id = ? AND rowid NOT IN (SELECT rowid FROM push_subs WHERE user_id = ? ORDER BY rowid DESC LIMIT 10)', u, u)
+      res.json({})
+    })
+    api.delete('/push', (req, res) => { db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', String(req.body.endpoint || ''), req.user.id); res.json({}) })
+    api.post('/push/test', limiter(10, 10 * 60e3, byUser), async (req, res) => {
+      if (!await push.notify(req.user.id, { title: 'Powiadomienia działają', body: 'Tak będą wyglądać na tym urządzeniu.', url: '/konto', tag: 'test' }, sessionOf(req))) throw new HttpError(502, 'Nie udało się wysłać powiadomienia. Wyłącz je i włącz ponownie.')
+      res.json({})
+    })
+  }
+
   // --- wspólne dla obu ról ---
   const clientOf = (req, id) => (req.user.role === 'trainer'
     ? db.get("SELECT * FROM users WHERE id = ? AND trainer_id = ?", idOf(id), req.user.id)
@@ -168,8 +189,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     clientOf(req, p.client_id)
     res.type('jpeg').send(Buffer.from(p.jpeg))
   })
+  const watching = new Map() // kto ma teraz otwarty czat, tego nie powiadamiamy o każdej wiadomości
   api.get('/messages/:client', (req, res) => {
     const c = clientOf(req, req.params.client)
+    if (push) watching.set(`${req.user.id}/${c.id}`, Date.now())
     const mine = req.user.role === 'trainer' ? 1 : 0
     db.run('UPDATE messages SET read = 1 WHERE client_id = ? AND from_trainer = ? AND read = 0', c.id, 1 - mine)
     res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine FROM messages WHERE client_id = ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id))
@@ -177,6 +200,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.post('/messages/:client', (req, res) => {
     const c = clientOf(req, req.params.client)
     const id = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000 }), sent: now() })
+    const toClient = req.user.role === 'trainer', to = toClient ? c.id : c.trainer_id
+    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
     res.status(201).json({ id })
   })
   api.get('/unread', (req, res) => res.json(req.user.role === 'trainer'
@@ -250,6 +275,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       for (const [side, jpeg] of pics) db.insert('photos', { report_id: rid, side, jpeg })
       return rid
     })
+    notify(req.user.trainer_id, 'Nowy raport', `Od: ${req.user.name}`, `/podopieczni/${req.user.id}/raporty`, `raport-${req.user.id}`)
     res.status(201).json({ id })
   })
   my.put('/habits/:id', (req, res) => {
@@ -316,7 +342,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -360,9 +386,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   api.put('/reports/:id/reply', (req, res) => {
-    const r = db.get('SELECT id, client_id FROM reports WHERE id = ?', idOf(req.params.id)) || missing()
+    const r = db.get('SELECT id, client_id, replied FROM reports WHERE id = ?', idOf(req.params.id)) || missing()
     clientOf(req, r.client_id)
     db.run('UPDATE reports SET reply = ?, replied = ? WHERE id = ?', v.text(req.body.reply, 'odpowiedź', { max: 4000 }), now(), r.id)
+    if (!r.replied) notify(r.client_id, 'Trener odpowiedział na raport', 'Otwórz, żeby przeczytać odpowiedź.', '/postepy', 'odpowiedz')
     res.json({})
   })
 
@@ -392,7 +419,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {
     const own = (req, id) => parse(db.get(`SELECT d.*, u.name AS client FROM ${t} d LEFT JOIN users u ON u.id = d.client_id WHERE d.id = ? AND d.trainer_id = ?`, idOf(id), req.user.id)) || missing()
     const activate = (id, clientId) => db.run(`UPDATE ${t} SET active = (id = ?) WHERE client_id = ?`, id, clientId)
-    const create = (req, name, data, clientId) => db.tx(() => {
+    // Puste dokumenty pomijamy: trener dopiero zaczyna je układać
+    const filled = (d) => (d.days || d.meals).some((x) => x.items.length)
+    const announce = (clientId, data) => { if (clientId && filled(data)) notify(clientId, t === 'plans' ? 'Masz nowy plan treningowy' : 'Masz nową dietę', 'Otwórz, żeby zobaczyć szczegóły.', t === 'plans' ? '/trening' : '/dieta', t) }
+    const create = (req, name, data, clientId) => { const id = store(req, name, data, clientId); announce(clientId, data); return id }
+    const store = (req, name, data, clientId) => db.tx(() => {
       const id = db.insert(t, { trainer_id: req.user.id, client_id: clientId, name, data: JSON.stringify(data), updated: now() })
       if (clientId) activate(id, clientId)
       return id
@@ -404,8 +435,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       res.status(201).json({ id: create(req, v.text(req.body.name, 'nazwa', { max: 120 }), clean(req.body.data), clientId) })
     })
     api.put(`/${t}/:id`, (req, res) => {
-      const d = own(req, req.params.id)
-      db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(clean(req.body.data)), now(), d.id)
+      const d = own(req, req.params.id), data = clean(req.body.data)
+      db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), now(), d.id)
+      if (d.active && !filled(d.data)) announce(d.client_id, data)
       res.json({})
     })
     // clientId null zapisuje kopię jako szablon
@@ -418,6 +450,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       const d = own(req, req.params.id)
       if (!d.client_id) v.bad('Szablon trzeba najpierw przypisać podopiecznemu.')
       activate(d.id, d.client_id)
+      if (!d.active) announce(d.client_id, d.data)
       res.json({})
     })
   }
@@ -468,5 +501,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const msg = err instanceof HttpError ? err.message : status === 413 ? 'Przesłane pliki są za duże.' : status < 500 ? 'Nieprawidłowe żądanie.' : 'Błąd serwera. Spróbuj ponownie.'
     res.status(status).json({ error: msg })
   })
+  // Przypomnienie o raporcie: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
+  app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
+    if (!push || hour < 8 || hour >= 21) return
+    for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
+      const due = nextReport(u, u.last)
+      if (due > day() || u.reminded === due) continue
+      db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)
+      notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.', '/raport', 'termin')
+    }
+  }
   return app
 }

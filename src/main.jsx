@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { get, post, useApi } from './lib.js'
 import { AskProvider, Empty, Field, formData, Load, ToastProvider, useAction, useTitle } from './ui.jsx'
+import { pushSync } from './push.js'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
 
@@ -41,6 +42,14 @@ function App() {
   const [user, setUser] = useState(), [err, setErr] = useState(null), [run] = useAction(), nav = useNavigate()
   const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? setUser(null) : setErr(e)) }
   useEffect(() => { check(); const out = () => setUser(null); window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
+  // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
+  useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user])
+  useEffect(() => {
+    if (!user?.push) return // bez powiadomień nie dotykamy serviceWorker: w zamkniętej ramce samo odczytanie rzuca błąd
+    const sw = navigator.serviceWorker, go = (e) => { if (typeof e.data?.go === 'string' && /^\/(?!\/)/.test(e.data.go)) nav(e.data.go) }
+    sw?.addEventListener('message', go)
+    return () => sw?.removeEventListener('message', go)
+  }, [nav, user?.push])
   if (err) return <Empty title="Nie udało się połączyć">{err.message} <button className="link" onClick={check}>Spróbuj ponownie</button></Empty>
   if (user === undefined) return <div className="loading">Wczytuję…</div>
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })

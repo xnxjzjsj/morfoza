@@ -31,6 +31,7 @@ export function startSession(db, res, userId) {
   res.cookie(COOKIE, token, { ...cookieOpts(), maxAge: ms })
 }
 const tokenOf = (req) => (req.headers.cookie || '').match(/(?:^|;\s*)morfoza=([\w-]+)/)?.[1] || ''
+export const sessionOf = (req) => sha(tokenOf(req))
 export const endOthers = (db, req) => db.run('DELETE FROM sessions WHERE user_id = ? AND hash <> ?', req.user.id, sha(tokenOf(req)))
 export function endSession(db, req, res) {
   db.run('DELETE FROM sessions WHERE hash = ?', sha(tokenOf(req)))

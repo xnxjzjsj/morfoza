@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, dLong, dMonth, dShort, dWeek, get, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
 import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
-import { Account, Chat, DownloadLink } from '../shared.jsx'
+import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
 
@@ -65,6 +65,7 @@ function Start({ d, user }) {
 function Dashboard({ user }) {
   const q = useApi('/dashboard'), [k, setK] = useState('workouts'), s = SERIES[k]
   return <><Head icon="home" title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(iso())}><Link className="btn primary" to="/podopieczni?nowy"><Icon n="plus" size={18} /> Dodaj podopiecznego</Link></Head>
+    <PushNotice user={user} />
     <Load q={q}>{(d) => <>{!(d.clients && d.templates && d.planned) && <Start d={d} user={user} />}{!!(d.clients && d.templates && d.planned) && !user.recovery && <Link className="notice" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}{d.clients > 0 && <><div className="stats">{Object.entries(SERIES).map(([key, x]) => { const v = d.series[key].map((p) => p.value), now = v.at(-1), was = v.at(-2)
       return <button key={key} className={'stat t-' + x.tone} aria-pressed={k === key} onClick={() => setK(key)}><span className="stat-title">{x.title}</span><small>{x.sub}</small><b className="num">{nf(now, 0)}{x.unit && <i> {x.unit}</i>}</b>
         <small>{key === 'income' ? `${nf(was, 0)} zł` : <em className={now < was ? 'down' : now > was ? 'up' : ''}>{change(now - was)}</em>} {key === 'income' ? x.prev : `vs ${x.prev}`}</small><Spark values={v} tone={x.tone} /></button> })}</div>

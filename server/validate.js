@@ -26,6 +26,10 @@ export function recent(v, today, back) {
   const n = (Date.parse(date(v)) - Date.parse(today)) / 864e5
   return n > 1 || n < -back ? bad('Ta data jest zbyt odległa.') : v
 }
+export function pushKeys(k) {
+  const len = (x, n) => typeof x === 'string' && /^[\w-]{1,100}$/.test(x) && Buffer.from(x, 'base64url').length === n
+  return len(k?.p256dh, 65) && len(k?.auth, 16) ? { p256dh: k.p256dh, auth: k.auth } : bad('Nieprawidłowe dane powiadomień.')
+}
 export function email(v) {
   const s = text(v, 'e-mail').toLowerCase()
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : bad('Podaj poprawny adres e-mail.')
