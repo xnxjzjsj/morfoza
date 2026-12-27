@@ -74,7 +74,7 @@ export const DietView = ({ diet }) => <div className="stack">
 export function Account({ user, setUser, onLogout }) {
   const [run, busy] = useAction()
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); f.password.value = f.newPassword.value = '' }, 'Zapisano') }
-  return <><Head title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email} />
+  return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email} />
     <form className="panel narrow form" onSubmit={save}><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} />
       <h2>Zmiana hasła</h2><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} hint="Co najmniej 8 znaków. Zostaw puste, żeby nie zmieniać. Zmiana wyloguje inne urządzenia." />
       <div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>

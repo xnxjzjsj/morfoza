@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, dLong, dShort, iso, nf, patch, post, put, del, useApi } from '../lib.js'
-import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
 import { blank } from './Editors.jsx'
@@ -17,7 +17,7 @@ export default function ClientPage() {
   useEffect(() => { document.querySelector('.tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab, !q.data])
   const save = async (b, ok = 'Zapisano') => { if (await run(() => patch(`/clients/${id}`, b), ok)) { setM(null); q.reload() } }
   const invite = async (c) => { if (await run(() => post(`/clients/${id}/invite`))) { await q.reload(); setM('invite') } }
-  return <Load q={q}>{(c) => <><Head title={c.name} sub={c.goal}><Link className="btn" to={`/wiadomosci/${c.id}`}><Icon n="chat" /> Napisz</Link><button className="btn" onClick={() => setM('edit')}>Edytuj dane</button></Head>
+  return <Load q={q}>{(c) => <><Head lead={<Avatar name={c.name} />} title={c.name} sub={c.goal}><Link className="btn" to={`/wiadomosci/${c.id}`}><Icon n="chat" /> Napisz</Link><button className="btn" onClick={() => setM('edit')}>Edytuj dane</button></Head>
     {!!c.archived && <div className="notice flat"><Icon n="alert" /><span><b>W archiwum</b><small>Podopieczny nie ma dostępu do aplikacji.</small></span><button className="btn small" onClick={() => save({ archived: false }, 'Przywrócono')}>Przywróć</button></div>}
     {!c.joined && !c.archived && <div className="notice flat"><Icon n="user" /><span><b>Konto czeka na aktywację</b><small>Wyślij link, żeby podopieczny ustawił hasło.</small></span><button className="btn small" onClick={() => setM('invite')}>Pokaż link</button></div>}
     <nav className="tabs" aria-label="Profil">{TABS.map(([k, l]) => <NavLink key={k} end to={`/podopieczni/${c.id}${k && '/' + k}`}>{l}{k === 'raporty' && c.reports.some((r) => !r.reply) && <i className="dot" title="Czeka na odpowiedź" />}</NavLink>)}</nav>

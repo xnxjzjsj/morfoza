@@ -10,7 +10,7 @@ const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Bic
 export function Templates({ kind }) {
   const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), plan = kind === 'plany'
   const create = async () => { const r = await run(() => post(PATH[kind], { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind) })); if (r) nav(`/${kind}/${r.id}`) }
-  return <><Head title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
+  return <><Head icon={plan ? 'lift' : 'food'} title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
     <Load q={q}>{(list) => !list.length ? <Empty title="Nie masz jeszcze szablonów">Ułóż pierwszy, a potem przypisuj go jednym kliknięciem.</Empty> : <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{plan ? `${plural(d.data.days.length, 'dzień', 'dni', 'dni')}, ${plural(d.data.days.reduce((s, x) => s + x.items.length, 0), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : `${nf(macros(d.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal, ${plural(d.data.meals.length, 'posiłek', 'posiłki', 'posiłków')}`}, zmieniono {dLong(d.updated)}</small></span>
       <IconBtn n="copy" label={`Powiel: ${d.name}`} disabled={busy} onClick={() => run(() => post(`${PATH[kind]}/${d.id}/copy`).then(q.reload), 'Powielono szablon')} /><IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section>}</Load>
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Kopie przypisane podopiecznym zostaną bez zmian." action="Usuń szablon" onClose={() => setRm(null)} onYes={() => del(`${PATH[kind]}/${rm.id}`).then(q.reload)} />}</>
@@ -69,7 +69,7 @@ function Picker({ kind, into, onPick, onClose }) {
 
 export function Library() {
   const [kind, setKind] = useState('exercises')
-  return <><Head title="Baza" sub="Ćwiczenia i produkty, z których układasz plany" /><div className="filters"><div className="seg" role="group" aria-label="Rodzaj">{[['exercises', 'Ćwiczenia'], ['products', 'Produkty']].map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div></div><LibraryList key={kind} kind={kind} /></>
+  return <><Head icon="book" title="Baza" sub="Ćwiczenia i produkty, z których układasz plany" /><div className="filters"><div className="seg" role="group" aria-label="Rodzaj">{[['exercises', 'Ćwiczenia'], ['products', 'Produkty']].map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div></div><LibraryList key={kind} kind={kind} /></>
 }
 function LibraryList({ kind }) {
   const food = kind === 'products', q = useApi('/' + kind), [found, filters] = useSearch(q.data, food), [add, setAdd] = useState(false), [rm, setRm] = useState(null), [run, busy] = useAction()

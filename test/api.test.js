@@ -105,7 +105,15 @@ test('czat liczy nieprzeczytane, archiwizacja odcina dostęp, usunięcie kasuje 
 })
 
 test('pulpit zgłasza zaległości; wydarzenia mogą się powtarzać', async () => {
-  const { t, id } = await pair()
+  const { t, c, id } = await pair()
+  const today = (await t.get('/dashboard')).today, back = (n) => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10)
+  for (const n of [0, 6, 7, 83, 84]) await c.post('/my/workouts', { date: back(n), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w: 1, r: 1 }] }] })
+  const { id: pay } = await t.post('/payments', { clientId: id, title: 'X', amount: '10,50', due: today })
+  await t.patch(`/payments/${pay}`, { paid: today })
+  const { series } = await t.get('/dashboard')
+  assert.deepEqual(series.workouts.map((p) => p.value), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2])
+  assert.equal(series.workouts.at(-1).date, today)
+  assert.equal(series.income.length, 12); assert.equal(series.income.at(-1).value, 10.5)
   await t.post('/payments', { clientId: id, title: 'Miesiąc', amount: 100, due: '2026-01-01' })
   assert.deepEqual((await t.get('/dashboard')).alerts.map((a) => a.kind).sort(), ['late', 'payment', 'plan'])
   await t.post('/events', { title: 'Trening', date: '2026-03-02', time: '10:00', minutes: 60, weeks: 3 })

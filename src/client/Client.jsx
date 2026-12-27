@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, dLong, dWeek, iso, macros, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
-import { useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
+import { Spark, useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { Account, Chat, DietView, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -42,6 +42,7 @@ const nextDay = (d) => {
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
+  const week = d.workouts.filter((w) => w.date > addDays(today, -7)).length, kg = d.reports.slice(0, 12).map((r) => r.data.weight).reverse()
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
@@ -51,6 +52,9 @@ function Today({ d, user, reload, draftKey }) {
         : <Empty title="Plan treningowy jest w przygotowaniu">Trener udostępni go tutaj.</Empty>}
       {d.nextReport <= today && <Link className="notice" to="/raport"><Icon n="report" /><span><b>Czas na raport</b><small>{d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`}</small></span><Icon n="right" /></Link>}
       {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
+      {(week > 0 || kg.length > 0) && <div className="duo">
+        <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w ostatnich 7 dniach</small><b className="num">{week}</b></Link>
+        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>ostatni raport</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
       {d.diet && <Link className="panel linkpanel" to="/dieta"><div className="between"><h2>Posiłki</h2><span className="muted">{nf(macros(d.diet.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal</span></div><ul className="ingredients">{d.diet.data.meals.map((m, i) => <li key={i}><span>{m.name}</span><b>{nf(macros(m.items).kcal, 0)} kcal</b></li>)}</ul></Link>}
       {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small></span><b className="num">{e.time}</b></li>)}</ul></section>}

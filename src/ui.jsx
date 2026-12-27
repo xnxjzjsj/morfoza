@@ -5,6 +5,7 @@ const P = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 6.500M18 14.500c2.100.700 3.500 2.700 3.500 5.500',
   chat: 'M4 5h16v11H10l-5 4v-4H4z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', lift: 'M3 12h18M6 7v10M18 7v10M3 9.500v5M21 9.500v5', food: 'M6 3v7a2.500 2.500 0 005 0V3M8.500 3v18M17 21v-8M17 13c-2 0-3-1.500-3-5s1.500-5 3-5z',
   book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', money: 'M3 7h18v11H3zM12 15a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-6.500 8-6.500s8 2.500 8 6.500',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
   plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', menu: 'M4 7h16M4 12h16M4 17h16', chart: 'M4 4v16h16M8 15l4-5 3 3 5-7', send: 'M4 12l16-8-5 16-3-7z', alert: 'M12 4l9 16H3zM12 10v4M12 17v.500', report: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
 }
 export const Icon = ({ n, size = 20 }) => <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
@@ -70,7 +71,7 @@ export function Load({ q, children }) {
   return q.data ? children(q.data) : <div className="loading" role="status">Wczytuję…</div>
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
-export const Head = ({ title, sub, children }) => <header className="head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header>
+export const Head = ({ title, sub, icon, lead, children }) => <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header>
 
 export function MacroBar({ sum, target }) {
   const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }
@@ -82,37 +83,59 @@ export function MacroBar({ sum, target }) {
   </div>
 }
 
-// Jedna seria, jedna oś. points: [{date, value}] rosnąco po dacie
-export function LineChart({ points, unit, label }) {
-  const box = useRef(), [w, setW] = useState(560), [hover, setHover] = useState(null)
+// Gładka linia bez przestrzeleń (monotoniczna interpolacja Fritscha-Carlsona)
+function curve(p) {
+  const n = p.length, d = [], m = []
+  for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0] || 1))
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]))
+  let s = `M${p[0][0]},${p[0][1]}`
+  for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; s += `C${p[i][0] + h},${p[i][1] + m[i] * h} ${p[i + 1][0] - h},${p[i + 1][1] - m[i + 1] * h} ${p[i + 1][0]},${p[i + 1][1]}` }
+  return s
+}
+const useGradient = () => 'g' + useId().replace(/\W/g, '')
+const Fade = ({ id }) => <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".32" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+
+// Mini-wykres bez osi; wartości podaje tekst obok
+export function Spark({ values, tone = 'p', fill = true }) {
+  const id = useGradient()
+  if (values.length < 2) return null
+  const lo = Math.min(...values), hi = Math.max(...values), pts = values.map((v, i) => [i / (values.length - 1) * 100, hi === lo ? 34 : 36 - (v - lo) / (hi - lo) * 32])
+  const line = curve(pts)
+  return <svg className={'spark t-' + tone} viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">{fill && <><Fade id={id} /><path d={line + 'V40H0Z'} fill={`url(#${id})`} /></>}<path className="line" d={line} vectorEffect="non-scaling-stroke" /></svg>
+}
+
+// Jedna seria, jedna oś. points: [{date, value}] rosnąco po dacie; zero = oś od zera, whole = tylko liczby całkowite
+export function LineChart({ points, unit, label, tone = 'p', zero, whole, tick = dShort, when = dLong, height = 230 }) {
+  const box = useRef(), [w, setW] = useState(560), [hover, setHover] = useState(null), id = useGradient()
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)))
     o.observe(box.current); return () => o.disconnect()
   }, [])
-  const enough = points.length >= 2
-  const H = 200, L = 44, R = 54, T = 16, B = 28
-  const xs = points.map((p) => Date.parse(p.date)), ys = points.map((p) => p.value)
-  const lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(hi - lo, 1)
-  const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => span / s <= 4) || span / 4
+  if (points.length < 2) return <div className="chart" ref={box}><p className="muted">Wykres pojawi się po dwóch pomiarach.</p></div>
+  const H = height, L = 46, R = 34, T = 40, B = 40
+  const xs = points.map((p) => Date.parse(p.date)), ys = points.map((p) => p.value), last = points.length - 1
+  const lo = zero ? 0 : Math.min(...ys), hi = Math.max(...ys), span = Math.max(hi - lo, 1)
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => (!whole || s >= 1) && span / s <= 4) || span / 4
   const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step)
-  const X = (i) => L + (w - L - R) * (xs[i] - xs[0]) / Math.max(xs.at(-1) - xs[0], 1), Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0))
-  const ticks = []; for (let v = y0; v <= y1 + step / 9; v += step) ticks.push(v)
-  const last = points.length - 1
+  const X = (i) => L + (w - L - R) * (xs[i] - xs[0]) / Math.max(xs[last] - xs[0], 1), Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0))
+  const grid = []; for (let v = y0; v <= y1 + step / 9; v += step) grid.push(v)
+  const stride = Math.ceil(last / Math.max(1, Math.floor((w - L - R) / 90))), dates = points.map((_, i) => i).filter((i) => (last - i) % stride === 0)
   const move = (e) => { const x = e.clientX - box.current.getBoundingClientRect().left; let b = 0; xs.forEach((_, i) => { if (Math.abs(X(i) - x) < Math.abs(X(b) - x)) b = i }); setHover(b) }
   const key = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); setHover((h) => Math.min(last, Math.max(0, (h ?? last) + d))) } }
-  const h = hover !== null && points[hover] ? hover : null
-  return <div className="chart" ref={box}>
-    {!enough ? <p className="muted">Wykres pojawi się po dwóch pomiarach.</p> : <>
-      <svg width={w} height={H} role="img" tabIndex={0} onKeyDown={key} onBlur={() => setHover(null)} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}
-        aria-label={`${label}: od ${nf(ys[0])} do ${nf(ys[last])} ${unit}, ${dLong(points[0].date)} – ${dLong(points[last].date)}`}>
-        {ticks.map((v) => <g key={v}><line className="grid" x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} /><text x={L - 8} y={Y(v) + 4} textAnchor="end">{nf(v)}</text></g>)}
-        <text x={L} y={H - 6}>{dShort(points[0].date)}</text><text x={w - R} y={H - 6} textAnchor="end">{dShort(points[last].date)}</text>
-        <polyline className="series" points={points.map((p, i) => `${X(i)},${Y(p.value)}`).join(' ')} />
-        {h !== null && <line className="cross" x1={X(h)} x2={X(h)} y1={T} y2={H - B} />}
-        <circle className="dot" cx={X(h ?? last)} cy={Y(ys[h ?? last])} r="5" />
-        {h === null && <text className="end" x={X(last) + 10} y={Y(ys[last]) + 5}>{nf(ys[last])}</text>}
-      </svg>
-      {h !== null && <div className="tip" style={{ left: Math.min(Math.max(X(h), 60), w - 60) }}><b>{nf(ys[h])} {unit}</b>{dLong(points[h].date)}</div>}
-    </>}
+  const h = hover !== null && points[hover] ? hover : last, active = hover !== null
+  const line = curve(points.map((p, i) => [X(i), Y(p.value)])), inside = (x, m) => Math.min(Math.max(x, m), w - m)
+  const value = `${nf(ys[h], 2)} ${unit}`.trim()
+  return <div className={'chart t-' + tone} ref={box}>
+    <svg width={w} height={H} role="img" tabIndex={0} onKeyDown={key} onBlur={() => setHover(null)} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}
+      aria-label={`${label}: od ${nf(ys[0])} do ${nf(ys[last])} ${unit}, ${when(points[0].date)} – ${when(points[last].date)}`}>
+      <Fade id={id} />
+      {grid.map((v) => <g key={v}><line className="grid" x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} /><text x={L - 12} y={Y(v) + 4} textAnchor="end">{nf(v)}</text></g>)}
+      {dates.map((i) => (!active || Math.abs(X(i) - X(h)) > 76) && <text key={i} x={X(i)} y={H - 12} textAnchor="middle">{tick(points[i].date)}</text>)}
+      <path d={`${line}V${H - B}H${X(0)}Z`} fill={`url(#${id})`} /><path className="line glow" d={line} />
+      <line className="cross" x1={X(h)} x2={X(h)} y1={active ? T - 6 : Y(ys[h]) - 14} y2={active ? H - B : Y(ys[h])} />
+      <circle className="mark" cx={X(h)} cy={Y(ys[h])} r="5.5" />
+    </svg>
+    <div className="tip" style={{ left: inside(X(h), value.length * 4 + 13), top: active ? 0 : Math.max(0, Y(ys[h]) - 44) }}>{value}</div>
+    {active && <div className="datepill" style={{ left: inside(X(h), 70) }}>{when(points[h].date)}</div>}
   </div>
 }

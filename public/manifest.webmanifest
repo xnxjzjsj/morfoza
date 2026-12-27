@@ -1,2 +1,2 @@
-{ "name": "Morfoza", "short_name": "Morfoza", "lang": "pl", "start_url": "/", "display": "standalone", "background_color": "#f2f5f6", "theme_color": "#10262f",
+{ "name": "Morfoza", "short_name": "Morfoza", "lang": "pl", "start_url": "/", "display": "standalone", "background_color": "#0a0a0a", "theme_color": "#0a0a0a",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

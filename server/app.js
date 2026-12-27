@@ -204,11 +204,21 @@ export function createApp(db, { authLimit = 30 } = {}) {
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
       if (c.plan && (c.workout || c.start_date) < day(-7)) add('idle', c, c.workout, 'trening')
     }
+    // 12 kolejnych okien 7-dniowych (ostatnie kończy się dziś) i 12 miesięcy
+    const weekly = (table) => {
+      const n = Array(12).fill(0)
+      for (const r of db.all(`SELECT x.date FROM ${table} x JOIN users u ON u.id = x.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND x.date > ? AND x.date <= ?`, t, addDays(today, -84), today))
+        n[11 - Math.floor((Date.parse(today) - Date.parse(r.date)) / (7 * 864e5))]++
+      return n.map((value, i) => ({ date: addDays(today, (i - 11) * 7), value }))
+    }
+    const paid = Object.fromEntries(db.all('SELECT substr(paid, 1, 7) AS m, SUM(amount) AS n FROM payments WHERE trainer_id = ? AND paid IS NOT NULL GROUP BY m', t).map((r) => [r.m, r.n]))
+    const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(today.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i - 11); return d.toISOString().slice(0, 10) })
+    const weights = db.all("SELECT r.client_id, r.date, json_extract(r.data, '$.weight') AS value FROM reports r JOIN users u ON u.id = r.client_id WHERE u.trainer_id = ? AND r.date > ? ORDER BY r.date, r.id", t, addDays(today, -180))
     res.json({
       today, alerts, clients: clients.length,
+      series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
+      people: clients.map((c) => ({ id: c.id, name: c.name, workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
-      income: db.get("SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE trainer_id = ? AND substr(paid, 1, 7) = ?", t, today.slice(0, 7)).n,
-      workouts: db.get('SELECT COUNT(*) AS n FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.date > ?', t, day(-7)).n,
     })
   })
 
