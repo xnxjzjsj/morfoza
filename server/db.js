@@ -67,11 +67,23 @@ CREATE INDEX IF NOT EXISTS i_payments ON payments(trainer_id, due);
 CREATE INDEX IF NOT EXISTS i_events ON events(trainer_id, date);
 `
 
+// Zmiany schematu po pierwszej wersji. Dopisuj na końcu, nie edytuj istniejących.
+const MIGRATIONS = [
+  `ALTER TABLE users ADD COLUMN invite_until INTEGER;
+   ALTER TABLE users ADD COLUMN recovery TEXT;
+   ALTER TABLE users ADD COLUMN questions TEXT NOT NULL DEFAULT '[]';
+   UPDATE users SET invite_until = (unixepoch() + 14 * 86400) * 1000 WHERE invite IS NOT NULL;`,
+]
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const raw = new DatabaseSync(path)
-  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;')
+  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;')
   raw.exec(SCHEMA)
+  for (let v = raw.prepare('PRAGMA user_version').get().user_version; v < MIGRATIONS.length; v++) {
+    raw.exec('BEGIN IMMEDIATE')
+    try { raw.exec(MIGRATIONS[v]); raw.exec(`PRAGMA user_version = ${v + 1}`); raw.exec('COMMIT') } catch (e) { raw.exec('ROLLBACK'); throw e }
+  }
   const db = {
     all: (sql, ...a) => raw.prepare(sql).all(...a),
     get: (sql, ...a) => raw.prepare(sql).get(...a),

@@ -1,7 +1,11 @@
 // Dane demonstracyjne: npm run seed (osoby są fikcyjne)
 import { openDb } from './db.js'
-import { hashPassword, inviteCode } from './auth.js'
+import { hashPassword, inviteCode, INVITE_MS } from './auth.js'
 
+if ((process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1') && process.env.ALLOW_DEMO !== '1') {
+  console.error('Konta demo mają publicznie znane hasło, więc na serwerze produkcyjnym ich nie tworzę. Na serwerze testowym ustaw ALLOW_DEMO=1.')
+  process.exit(1)
+}
 const db = openDb(process.env.DB_PATH || 'data/morfoza.db')
 const TRAINER = 'trener@demo.pl'
 if (db.get('SELECT 1 FROM users WHERE email = ?', TRAINER)) {
@@ -76,6 +80,6 @@ db.tx(() => {
     db.insert('events', { trainer_id: t, client_id: id, title: ['Konsultacja wideo', 'Trening w klubie', 'Konsultacja wideo', 'Trening w klubie'][k], date: day(k), time: ['17:00', '18:30', '12:00', '08:00'][k], minutes: k % 2 ? 60 : 30 })
     if (k === 0) db.insert('notes', { client_id: id, text: 'Pracuje zmianowo, treningi najlepiej planować na rano.', created: at(-30) })
   })
-  db.insert('users', { role: 'client', name: 'Ewa Lis', goal: 'Powrót do formy po przerwie', trainer_id: t, start_date: day(), invite: inviteCode() })
+  db.insert('users', { role: 'client', name: 'Ewa Lis', goal: 'Powrót do formy po przerwie', trainer_id: t, start_date: day(), invite: inviteCode(), invite_until: Date.now() + INVITE_MS })
 })
 console.log('Gotowe. Hasło do obu kont: demo1234\n  trener:       trener@demo.pl\n  podopieczny:  klient@demo.pl')

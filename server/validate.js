@@ -21,6 +21,11 @@ export function date(v, label = 'data') {
   if (isNaN(d) || d.toISOString().slice(0, 10) !== v) bad(`Podaj poprawną wartość: ${label}.`)
   return v
 }
+// Data zdarzenia zgłaszana przez podopiecznego; +1 dzień zapasu na strefy czasowe
+export function recent(v, today, back) {
+  const n = (Date.parse(date(v)) - Date.parse(today)) / 864e5
+  return n > 1 || n < -back ? bad('Ta data jest zbyt odległa.') : v
+}
 export function email(v) {
   const s = text(v, 'e-mail').toLowerCase()
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : bad('Podaj poprawny adres e-mail.')
@@ -72,7 +77,9 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
 
 const MEASURES = { weight: ['waga', 20, 400], waist: ['talia', 20, 300], hips: ['biodra', 20, 300], chest: ['klatka', 20, 300], arm: ['ramię', 5, 100], thigh: ['udo', 10, 150] }
 const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
+export const questions = (v) => list(v, 'pytania', 10).map((q) => text(q, 'pytanie', { max: 200 }))
 export const reportData = (d) => ({
+  answers: list(d?.answers ?? [], 'odpowiedzi', 10).map((x) => ({ q: text(x.q, 'pytanie', { max: 200 }), a: text(x.a, 'odpowiedź', opt(2000)) })).filter((x) => x.a),
   ...Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: k !== 'weight' })])),
   ...Object.fromEntries(Object.entries(SCORES).map(([k, l]) => [k, num(d?.[k], l, { min: 1, max: 5, int: true })])),
 })

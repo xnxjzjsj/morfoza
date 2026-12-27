@@ -6,6 +6,7 @@ const P = {
   chat: 'M4 5h16v11H10l-5 4v-4H4z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', lift: 'M3 12h18M6 7v10M18 7v10M3 9.500v5M21 9.500v5', food: 'M6 3v7a2.500 2.500 0 005 0V3M8.500 3v18M17 21v-8M17 13c-2 0-3-1.500-3-5s1.500-5 3-5z',
   book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', money: 'M3 7h18v11H3zM12 15a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-6.500 8-6.500s8 2.500 8 6.500',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
+  eye: 'M2 12c2.500-4.500 6-7 10-7s7.500 2.500 10 7c-2.500 4.500-6 7-10 7s-7.500-2.500-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', cup: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4c0 3 1 4.500 3 5M17 6h3c0 3-1 4.500-3 5M12 14v4M8 20h8', cart: 'M3 4h3l2 11h10l2-8H7M9 20h.500M17 20h.500',
   plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', menu: 'M4 7h16M4 12h16M4 17h16', chart: 'M4 4v16h16M8 15l4-5 3 3 5-7', send: 'M4 12l16-8-5 16-3-7z', alert: 'M12 4l9 16H3zM12 10v4M12 17v.500', report: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
 }
 export const Icon = ({ n, size = 20 }) => <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
@@ -33,12 +34,12 @@ export function useAction() {
 }
 
 export function Field({ label, hint, textarea, options, suffix, className = '', ...p }) {
-  const id = useId()
+  const id = useId(), [seen, setSeen] = useState(false), secret = p.type === 'password'
   const props = { id, ...p, 'aria-describedby': hint ? id + 'h' : undefined }
   return <div className={'field ' + className}>
     <label htmlFor={id}>{label}{suffix && <span className="muted"> ({suffix})</span>}</label>
     {options ? <select {...props}>{options.map((o) => Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>)}</select>
-      : textarea ? <textarea rows={3} {...props} /> : <input {...props} />}
+      : textarea ? <textarea rows={3} {...props} /> : secret ? <span className="secret"><input {...props} type={seen ? 'text' : 'password'} /><button type="button" aria-label="Pokaż hasło" aria-pressed={seen} onClick={() => setSeen(!seen)}><Icon n="eye" /></button></span> : <input {...props} />}
     {hint && <small id={id + 'h'}>{hint}</small>}
   </div>
 }
@@ -71,7 +72,8 @@ export function Load({ q, children }) {
   return q.data ? children(q.data) : <div className="loading" role="status">Wczytuję…</div>
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
-export const Head = ({ title, sub, icon, lead, children }) => <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header>
+export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
+export const Head = ({ title, sub, icon, lead, children }) => { useTitle(title); return <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header> }
 
 export function MacroBar({ sum, target }) {
   const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }

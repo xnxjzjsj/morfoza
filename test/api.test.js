@@ -32,6 +32,7 @@ async function pair() {
   return { t, c, id, invite, k }
 }
 const plan = { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rir: '2', rest: 90, note: '' }] }] }
+const back = (n) => new Date(Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(Date.now())) - n * 864e5).toISOString().slice(0, 10)
 const scores = { sleep: 4, energy: 4, stress: 2, diet: 5, training: 5 }
 
 test('zaproszenie działa raz, a nowy link resetuje hasło i wylogowuje stare sesje', async () => {
@@ -53,17 +54,17 @@ test('plan: szablon → podopieczny → trening; tylko jeden plan aktywny', asyn
   await t.post(`/plans/${a.id}/activate`, {}, 200)
   assert.equal((await c.get('/my/home')).plan.id, a.id)
   assert.deepEqual((await t.get(`/clients/${id}`)).plans.map((p) => p.active), [1, 0])
-  await c.post('/my/workouts', { date: '2026-01-02', day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: '62,5', r: 8 }] }] })
+  await c.post('/my/workouts', { date: back(1), day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: '62,5', r: 8 }] }] })
   assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].sets[0].w, 62.5)
-  await c.post('/my/workouts', { date: '2026-01-02', day: 'A', items: [] }, 400)
+  await c.post('/my/workouts', { date: back(1), day: 'A', items: [] }, 400)
   await t.post('/plans', { name: 'X', data: { days: [{ name: 'A', items: [{}] }] } }, 400)
 })
 
 test('raport ze zdjęciem: odpowiedź trenera i dostęp do zdjęcia', async () => {
   const { t, c, id } = await pair(), other = await pair()
   const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')
-  const r = await c.post('/my/reports', { date: '2026-01-08', data: { weight: 70, ...scores }, photos: { front: jpeg } })
-  await c.post('/my/reports', { date: '2026-01-08', data: { weight: 70, ...scores }, photos: { front: 'data:image/svg+xml;base64,AA==' } }, 400)
+  const r = await c.post('/my/reports', { date: back(2), data: { weight: 70, ...scores }, photos: { front: jpeg } })
+  await c.post('/my/reports', { date: back(2), data: { weight: 70, ...scores }, photos: { front: 'data:image/svg+xml;base64,AA==' } }, 400)
   const seen = (await t.get(`/clients/${id}`)).reports
   assert.equal(seen.length, 1)
   const photo = `/photos/${seen[0].photos[0].id}`
@@ -72,7 +73,7 @@ test('raport ze zdjęciem: odpowiedź trenera i dostęp do zdjęcia', async () =
   await other.t.put(`/reports/${r.id}/reply`, { reply: 'x' }, 404)
   await t.put(`/reports/${r.id}/reply`, { reply: 'Super' })
   const home = await c.get('/my/home')
-  assert.equal(home.reports[0].reply, 'Super'); assert.equal(home.nextReport, '2026-01-15')
+  assert.equal(home.reports[0].reply, 'Super'); assert.equal(home.nextReport, back(-5))
 })
 
 test('dane jednego trenera są niedostępne dla innych', async () => {
@@ -87,7 +88,7 @@ test('dane jednego trenera są niedostępne dla innych', async () => {
   await b.t.patch(`/payments/${pay}`, { paid: '2026-01-02' }, 404); await b.t.del(`/habits/${h}`, 404)
   await b.t.post('/events', { clientId: a.id, title: 'x', date: '2026-01-01', time: '10:00', minutes: 30 }, 404)
   await b.t.get(`/messages/${a.id}`, 404); await b.c.get(`/messages/${a.id}`, 404)
-  await b.c.put(`/my/habits/${h}`, { date: '2026-01-01', value: 1 }, 404)
+  await b.c.put(`/my/habits/${h}`, { date: back(0), value: 1 }, 404)
   await a.c.get('/clients', 403); await a.c.del(`/clients/${a.id}`, 403); await a.t.get('/my/home', 403)
   assert.equal((await a.t.get('/payments'))[0].amount, 34999)
   assert.equal('health' in await a.c.get('/me'), false)
@@ -106,7 +107,7 @@ test('czat liczy nieprzeczytane, archiwizacja odcina dostęp, usunięcie kasuje 
 
 test('pulpit zgłasza zaległości; wydarzenia mogą się powtarzać', async () => {
   const { t, c, id } = await pair()
-  const today = (await t.get('/dashboard')).today, back = (n) => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10)
+  const today = (await t.get('/dashboard')).today
   for (const n of [0, 6, 7, 83, 84]) await c.post('/my/workouts', { date: back(n), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w: 1, r: 1 }] }] })
   const { id: pay } = await t.post('/payments', { clientId: id, title: 'X', amount: '10,50', due: today })
   await t.patch(`/payments/${pay}`, { paid: today })
@@ -118,6 +119,73 @@ test('pulpit zgłasza zaległości; wydarzenia mogą się powtarzać', async () 
   assert.deepEqual((await t.get('/dashboard')).alerts.map((a) => a.kind).sort(), ['late', 'payment', 'plan'])
   await t.post('/events', { title: 'Trening', date: '2026-03-02', time: '10:00', minutes: 60, weeks: 3 })
   assert.deepEqual((await t.get('/events?from=2026-03-01&to=2026-03-31')).map((e) => e.date), ['2026-03-02', '2026-03-09', '2026-03-16'])
+})
+
+test('daty z przyszłości i zbyt duże żądania są odrzucane', async () => {
+  const { c } = await pair(), items = [{ exerciseId: 1, name: 'P', sets: [{ w: 1, r: 1 }] }]
+  for (const date of ['2099-01-01', back(-2), back(200), '2026-02-30']) await c.post('/my/workouts', { date, day: 'A', items }, 400)
+  await c.post('/my/reports', { date: back(-3), data: { weight: 70, ...scores } }, 400)
+  await agent().post('/login', { email: 'a'.repeat(20000) }, 413)
+  await agent().post('/my/reports', { note: 'a'.repeat(200000) }, 401)
+})
+
+test('kod odzyskiwania ustawia nowe hasło raz i wylogowuje; usunięcie konta wymaga hasła', async () => {
+  const { t, c, k } = await pair(), email = `t${k}@x.pl`
+  await t.post('/me/recovery', { password: 'zle-haslo' }, 400); await c.post('/me/recovery', { password: 'haslo1234' }, 403)
+  const { code } = await t.post('/me/recovery', { password: 'haslo1234' }, 200)
+  assert.equal((await t.get('/me')).recovery, true)
+  await agent().post('/recover', { email, code: 'AAAA-AAAA-AAAA-AAAA', password: 'nowehaslo1' }, 401)
+  await agent().post('/recover', { email: `c${k}@x.pl`, code, password: 'nowehaslo1' }, 401)
+  const fresh = agent()
+  await fresh.post('/recover', { email, code: code.toLowerCase(), password: 'nowehaslo1' }, 200)
+  await t.get('/me', 401)
+  await agent().post('/recover', { email, code, password: 'nowehaslo1' }, 401)
+  await fresh.del('/me', 400); await c.del('/me', 403)
+  const second = agent(); await second.post('/login', { email, password: 'nowehaslo1' }, 200)
+  assert.equal((await fresh.post('/me/logout-others', {}, 200)).count, 1); await second.get('/me', 401)
+})
+
+test('edycja działa tylko na własnych rekordach; płatność cykliczna trzyma koniec miesiąca', async () => {
+  const a = await pair(), b = await pair()
+  const { id } = await a.t.post('/payments', { clientId: a.id, title: 'M', amount: 10, due: '2027-01-31', months: 3 })
+  assert.deepEqual((await a.t.get('/payments')).map((p) => p.due), ['2027-03-31', '2027-02-28', '2027-01-31'])
+  await a.t.put(`/payments/${id}`, { clientId: a.id, title: '=1+1', amount: 20, due: '2027-01-30' })
+  await b.t.put(`/payments/${id}`, { clientId: b.id, title: 'X', amount: 1, due: '2027-01-30' }, 404)
+  await a.t.put(`/payments/${id}`, { clientId: b.id, title: 'X', amount: 1, due: '2027-01-30' }, 404)
+  const csv = new TextDecoder().decode(await a.t.get('/payments/export')); assert.match(csv, /"'=1\+1";"20,00"/)
+  await a.t.post('/events', { title: 'T', date: '2027-01-01', time: '10:00', minutes: 60 })
+  const e = (await a.t.get('/events?from=2027-01-01&to=2027-01-02'))[0], ev = { title: 'T2', date: '2027-01-02', time: '11:00', minutes: 30, clientId: a.id }
+  await a.t.put(`/events/${e.id}`, ev); await b.t.put(`/events/${e.id}`, { ...ev, clientId: '' }, 404)
+  assert.equal((await a.c.get('/my/home')).events[0].title, 'T2')
+  await a.t.put('/exercises/1', { name: 'X', muscle: 'Nogi' }, 404) // wspólna biblioteka jest tylko do odczytu
+})
+
+test('podopieczny: rekordy, usuwanie własnych wpisów, pytania trenera, eksport', async () => {
+  const { t, c } = await pair(), other = await pair()
+  const lift = (w) => c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w, r: 5 }] }] })
+  assert.deepEqual((await lift(50)).records, []); assert.deepEqual((await lift(50)).records, [])
+  const best = await lift(55); assert.deepEqual(best.records, [{ name: 'P', before: 50, w: 55 }])
+  await other.c.del(`/my/workouts/${best.id}`, 404); await c.del(`/my/workouts/${best.id}`)
+  await t.put('/questions', { questions: ['Jak trawienie?'] })
+  assert.deepEqual((await c.get('/my/home')).questions, ['Jak trawienie?'])
+  const send = () => c.post('/my/reports', { date: back(0), data: { weight: 70, ...scores, answers: [{ q: 'Jak trawienie?', a: 'Dobrze' }] } })
+  const one = await send(), two = await send()
+  await c.del(`/my/reports/${one.id}`); await t.put(`/reports/${two.id}/reply`, { reply: 'ok' }); await c.del(`/my/reports/${two.id}`, 400)
+  const dump = await c.get('/my/export')
+  assert.equal(dump.raporty[0].data.answers[0].a, 'Dobrze'); assert.equal(dump.treningi.length, 2); assert.equal('notatki' in dump, false)
+})
+
+test('limity: zapisy na użytkownika, zamknięta rejestracja, wygasłe zaproszenie', async () => {
+  const db = openDb(':memory:'), s = createApp(db, { authLimit: 100, writeLimit: 3 }).listen(0), old = base
+  await new Promise((r) => s.once('listening', r)); base = `http://localhost:${s.address().port}/api`
+  const t = agent(); await t.post('/register', { name: 'T', email: 'l@x.pl', password: 'haslo1234' })
+  const { id } = await t.post('/clients', { name: 'K' }), { invite } = await t.get(`/clients/${id}`)
+  await agent().get(`/invite/${invite}`); db.run('UPDATE users SET invite_until = 1 WHERE id = ?', id); await agent().get(`/invite/${invite}`, 404)
+  await t.post('/clients', { name: 'K' }); await t.post('/clients', { name: 'K' }); await t.post('/clients', { name: 'K' }, 429)
+  s.close()
+  const closed = createApp(db, { registration: false }).listen(0); await new Promise((r) => closed.once('listening', r)); base = `http://localhost:${closed.address().port}/api`
+  await agent().post('/register', { name: 'T', email: 'm@x.pl', password: 'haslo1234' }, 403)
+  closed.close(); base = old
 })
 
 test('żądania inne niż JSON są odrzucane', async () => {

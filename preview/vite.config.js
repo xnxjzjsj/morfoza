@@ -21,7 +21,7 @@ const single = {
 const node = here('shims/node.js')
 export default defineConfig({
   root: import.meta.dirname, publicDir: false, plugins: [react(), single],
-  define: { 'process.env': '({})', 'import.meta.dirname': '""', 'import.meta.env.VITE_PREVIEW': 'true' },
+  define: { 'process.env.ALLOW_DEMO': '"1"', 'process.env.NODE_ENV': '"production"', 'process.env': '({})', 'import.meta.dirname': '""', 'import.meta.env.VITE_PREVIEW': 'true' },
   resolve: { alias: [
     { find: /^node:sqlite$/, replacement: here('shims/sqlite.js') }, { find: /^node:(crypto|util|fs|path)$/, replacement: node },
     { find: /^express$/, replacement: here('shims/express.js') }, { find: /^react-router-dom$/, replacement: here('shims/router.js') },

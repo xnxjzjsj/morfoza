@@ -3,23 +3,30 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
-import { hashPassword, checkPassword, inviteCode, startSession, endSession, currentUser, limiter } from './auth.js'
+import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
 
-const day = (offset = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now() + offset * 864e5)
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+const day = (offset = 0) => addDays(new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now()), offset)
 const missing = () => { throw new HttpError(404, 'Nie znaleziono.') }
 const parse = (row, key = 'data') => row && ({ ...row, [key]: JSON.parse(row[key]) })
 const idOf = (x) => /^\d{1,15}$/.test(String(x)) ? Number(x) : missing()
 
-export function createApp(db, { authLimit = 30 } = {}) {
+const addMonths = (d, n) => {
+  const [y, m, dd] = d.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(dd, last))).toISOString().slice(0, 10)
+}
+
+export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed' } = {}) {
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin',
+      ...(process.env.COOKIE_SECURE === '1' && { 'Strict-Transport-Security': 'max-age=31536000' }),
     })
     next()
   })
@@ -32,13 +39,19 @@ export function createApp(db, { authLimit = 30 } = {}) {
     if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) throw new HttpError(415, 'Wymagany format JSON.')
     next()
   })
-  api.use(express.json({ limit: '9mb' }))
-  api.use((req, res, next) => { req.body ??= {}; next() })
+  // Bez logowania przyjmujemy tylko małe żądania; duże (zdjęcia) dopiero po sprawdzeniu sesji
+  const json = (limit) => express.json({ limit }), body = (req, res, next) => { req.body = req.body && typeof req.body === 'object' ? req.body : {}; next() }
+  for (const p of ['/register', '/join', '/login', '/recover']) api.use(p, json('10kb'), body)
+
+  api.get('/health', (req, res) => { db.get('SELECT 1'); res.json({ ok: true }) })
+  api.get('/status', (req, res) => res.json({ registration }))
 
   // --- konto ---
   const slow = limiter(authLimit, 10 * 60e3)
+  // Drugi limit na konto: zmiana adresu IP nie daje nowych prób
+  const perAccount = limiter(authLimit, 10 * 60e3, (req) => String(req.body.email || '').trim().toLowerCase())
   const me = (u) => ({
-    id: u.id, role: u.role, name: u.name, email: u.email,
+    id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
   })
   const freeEmail = (mail, exceptId = 0) => {
@@ -46,10 +59,11 @@ export function createApp(db, { authLimit = 30 } = {}) {
     return mail
   }
   const byInvite = (code) => db.get(
-    "SELECT u.*, t.name AS trainer FROM users u JOIN users t ON t.id = u.trainer_id WHERE u.invite = ? AND u.archived = 0",
-    String(code || '').trim().toUpperCase()) || (() => { throw new HttpError(404, 'To zaproszenie jest nieważne. Poproś trenera o nowy link.') })()
+    "SELECT u.*, t.name AS trainer FROM users u JOIN users t ON t.id = u.trainer_id WHERE u.invite = ? AND u.invite_until > ? AND u.archived = 0",
+    String(code || '').trim().toUpperCase(), Date.now()) || (() => { throw new HttpError(404, 'To zaproszenie wygasło albo zostało już użyte. Poproś trenera o nowy link.') })()
 
   api.post('/register', slow, async (req, res) => {
+    if (!registration) throw new HttpError(403, 'Rejestracja nowych trenerów jest wyłączona.')
     const name = v.text(req.body.name, 'imię i nazwisko', { max: 80 })
     const mail = freeEmail(v.email(req.body.email))
     const pass = await hashPassword(v.password(req.body.password))
@@ -73,7 +87,20 @@ export function createApp(db, { authLimit = 30 } = {}) {
     startSession(db, res, u.id)
     res.json(me({ ...u, email: mail }))
   })
-  api.post('/login', slow, async (req, res) => {
+  // Odzyskanie konta trenera jednorazowym kodem, bez wysyłania e-maili
+  api.post('/recover', slow, perAccount, async (req, res) => {
+    const pass = await hashPassword(v.password(req.body.password))
+    const code = String(req.body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const u = db.get("SELECT * FROM users WHERE email = ? AND recovery = ? AND role = 'trainer'", String(req.body.email || '').trim().toLowerCase(), sha(code))
+    if (!u) throw new HttpError(401, 'Nieprawidłowy e-mail lub kod odzyskiwania.')
+    db.tx(() => {
+      db.run('UPDATE users SET pass = ?, recovery = NULL WHERE id = ?', pass, u.id)
+      db.run('DELETE FROM sessions WHERE user_id = ?', u.id)
+    })
+    startSession(db, res, u.id)
+    res.json(me({ ...u, recovery: null }))
+  })
+  api.post('/login', slow, perAccount, async (req, res) => {
     const u = db.get('SELECT * FROM users WHERE email = ?', String(req.body.email || '').trim().toLowerCase())
     const ok = await checkPassword(String(req.body.password || '').slice(0, 200), u?.pass)
     if (!ok || u.archived) throw new HttpError(401, 'Nieprawidłowy e-mail lub hasło.')
@@ -87,18 +114,41 @@ export function createApp(db, { authLimit = 30 } = {}) {
     if (!req.user) throw new HttpError(401, 'Zaloguj się.')
     next()
   })
+  const byUser = (req) => req.user.id
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser)
+  api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
+  api.use('/my/reports', json('9mb'))
+  api.use(json('1mb'), body)
+  const confirmed = async (req) => { if (!await checkPassword(String(req.body.password || '').slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
   api.get('/me', (req, res) => res.json(me(req.user)))
   api.patch('/me', slow, async (req, res) => {
     const u = req.user
     const name = v.text(req.body.name, 'imię i nazwisko', { max: 80 })
     let pass = u.pass
     if (req.body.newPassword) {
-      if (!await checkPassword(String(req.body.password || '').slice(0, 200), u.pass)) v.bad('Obecne hasło jest nieprawidłowe.')
+      await confirmed(req)
       pass = await hashPassword(v.password(req.body.newPassword))
     }
     db.run('UPDATE users SET name = ?, pass = ? WHERE id = ?', name, pass, u.id)
     if (pass !== u.pass) { db.run('DELETE FROM sessions WHERE user_id = ?', u.id); startSession(db, res, u.id) }
     res.json(me({ ...u, name }))
+  })
+
+  api.post('/me/logout-others', (req, res) => res.json({ count: Number(endOthers(db, req).changes) }))
+  api.post('/me/recovery', slow, async (req, res) => {
+    if (req.user.role !== 'trainer') throw new HttpError(403, 'Brak dostępu.')
+    await confirmed(req)
+    const code = inviteCode(16)
+    db.run('UPDATE users SET recovery = ? WHERE id = ?', sha(code), req.user.id)
+    res.json({ code: code.match(/.{4}/g).join('-') })
+  })
+  // Konto trenera znika razem z danymi wszystkich jego podopiecznych (kaskada w bazie)
+  api.delete('/me', slow, async (req, res) => {
+    if (req.user.role !== 'trainer') throw new HttpError(403, 'O usunięcie konta poproś trenera.')
+    await confirmed(req)
+    db.run('DELETE FROM users WHERE id = ?', req.user.id)
+    endSession(db, req, res)
+    res.json({})
   })
 
   // --- wspólne dla obu ról ---
@@ -143,6 +193,16 @@ export function createApp(db, { authLimit = 30 } = {}) {
   const lastReport = '(SELECT MAX(date) FROM reports r WHERE r.client_id = u.id)'
   const nextReport = (u, last) => addDays(last || u.start_date, last ? u.report_every : 0)
 
+  const exportOf = (u, extra) => ({
+    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'start_date'].map((k) => [k, u[k]])),
+    plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
+    treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
+    raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
+    nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
+    wiadomosci: db.all('SELECT sent, from_trainer, text FROM messages WHERE client_id = ? ORDER BY id', u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
+  })
+  const attach = (res, name, type, text) => { res.set({ 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Type': type }); res.send(text) }
+
   // --- podopieczny ---
   const my = express.Router()
   api.use('/my', (req, res, next) => { if (req.user.role !== 'client') throw new HttpError(403, 'Brak dostępu.'); next() }, my)
@@ -152,7 +212,7 @@ export function createApp(db, { authLimit = 30 } = {}) {
     const active = (t) => parse(db.get(`SELECT id, name, data, updated FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: active('plans'), diet: active('diets'), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports,
+      plan: active('plans'), diet: active('diets'), questions: JSON.parse(db.get('SELECT questions FROM users WHERE id = ?', u.trainer_id).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports,
       nextReport: nextReport(u, reports[0]?.date),
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
@@ -161,14 +221,26 @@ export function createApp(db, { authLimit = 30 } = {}) {
   my.post('/workouts', (req, res) => {
     const items = v.workoutItems(req.body.items)
     if (!items.length) v.bad('Zaznacz co najmniej jedną wykonaną serię.')
-    res.status(201).json({ id: db.insert('workouts', {
-      client_id: req.user.id, date: v.date(req.body.date), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
+    const best = {}
+    for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', req.user.id)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
+    const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
+    res.status(201).json({ records, id: db.insert('workouts', {
+      client_id: req.user.id, date: v.recent(req.body.date, day(), 120), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(req.body.note, 'notatka', { max: 2000, optional: true }) }) })
   })
-  my.post('/reports', (req, res) => {
+  my.delete('/workouts/:id', (req, res) => {
+    if (!db.run('DELETE FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id).changes) missing()
+    res.json({})
+  })
+  my.delete('/reports/:id', (req, res) => {
+    if (!db.run('DELETE FROM reports WHERE id = ? AND client_id = ? AND replied IS NULL', idOf(req.params.id), req.user.id).changes) v.bad('Trener już odpowiedział na ten raport, więc nie można go usunąć.')
+    res.json({})
+  })
+  my.get('/export', (req, res) => attach(res, 'moje-dane.json', 'application/json', JSON.stringify(exportOf(req.user), null, 2)))
+  my.post('/reports', uploads, (req, res) => {
     const data = v.reportData(req.body.data)
     const pics = v.photos(req.body.photos)
-    const row = { client_id: req.user.id, date: v.date(req.body.date), data: JSON.stringify(data), note: v.text(req.body.note, 'notatka', { max: 4000, optional: true }) }
+    const row = { client_id: req.user.id, date: v.recent(req.body.date, day(), 31), data: JSON.stringify(data), note: v.text(req.body.note, 'notatka', { max: 4000, optional: true }) }
     const id = db.tx(() => {
       const rid = db.insert('reports', row)
       for (const [side, jpeg] of pics) db.insert('photos', { report_id: rid, side, jpeg })
@@ -178,7 +250,7 @@ export function createApp(db, { authLimit = 30 } = {}) {
   })
   my.put('/habits/:id', (req, res) => {
     const h = db.get('SELECT id FROM habits WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing()
-    db.run('INSERT INTO habit_logs VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', h.id, v.date(req.body.date), v.num(req.body.value, 'wartość'))
+    db.run('INSERT INTO habit_logs VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', h.id, v.recent(req.body.date, day(), 31), v.num(req.body.value, 'wartość'))
     res.json({})
   })
 
@@ -215,7 +287,7 @@ export function createApp(db, { authLimit = 30 } = {}) {
     const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(today.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i - 11); return d.toISOString().slice(0, 10) })
     const weights = db.all("SELECT r.client_id, r.date, json_extract(r.data, '$.weight') AS value FROM reports r JOIN users u ON u.id = r.client_id WHERE u.trainer_id = ? AND r.date > ? ORDER BY r.date, r.id", t, addDays(today, -180))
     res.json({
-      today, alerts, clients: clients.length,
+      today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
       people: clients.map((c) => ({ id: c.id, name: c.name, workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
@@ -237,10 +309,10 @@ export function createApp(db, { authLimit = 30 } = {}) {
   api.post('/clients', (req, res) => {
     const f = clientFields(req.body)
     const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
-    res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode() }) })
+    res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -261,9 +333,15 @@ export function createApp(db, { authLimit = 30 } = {}) {
   // Nowy link służy też do odzyskania dostępu: podopieczny ustawia nim nowe hasło.
   api.post('/clients/:id/invite', (req, res) => {
     const invite = inviteCode()
-    db.run('UPDATE users SET invite = ? WHERE id = ?', invite, clientOf(req, req.params.id).id)
+    db.run('UPDATE users SET invite = ?, invite_until = ? WHERE id = ?', invite, Date.now() + INVITE_MS, clientOf(req, req.params.id).id)
     res.json({ invite })
   })
+  api.get('/clients/:id/export', (req, res) => {
+    const c = clientOf(req, req.params.id)
+    attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { zdrowie: c.health, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
+  })
+  api.get('/questions', (req, res) => res.json(JSON.parse(req.user.questions)))
+  api.put('/questions', (req, res) => { db.run('UPDATE users SET questions = ? WHERE id = ?', JSON.stringify(v.questions(req.body.questions)), req.user.id); res.json({}) })
   api.post('/clients/:id/notes', (req, res) => {
     const c = clientOf(req, req.params.id)
     res.status(201).json({ id: db.insert('notes', { client_id: c.id, text: v.text(req.body.text, 'notatka', { max: 4000 }), created: now() }) })
@@ -291,16 +369,20 @@ export function createApp(db, { authLimit = 30 } = {}) {
   })
   ;['exercises', 'products', 'plans', 'diets', 'events', 'payments'].forEach(removable)
 
-  api.post('/exercises', (req, res) => {
-    const b = req.body
-    res.status(201).json({ id: db.insert('exercises', { trainer_id: req.user.id, name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }),
-      equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video) }) })
+  const change = (req, t, row) => {
+    const k = Object.keys(row)
+    if (!db.run(`UPDATE ${t} SET ${k.map((c) => c + ' = ?')} WHERE id = ? AND trainer_id = ?`, ...Object.values(row), idOf(req.params.id), req.user.id).changes) missing()
+  }
+  const editable = (t, read) => {
+    api.post(`/${t}`, (req, res) => res.status(201).json({ id: db.insert(t, { trainer_id: req.user.id, ...read(req.body) }) }))
+    api.put(`/${t}/:id`, (req, res) => { change(req, t, read(req.body)); res.json({}) })
+  }
+  editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video) }))
+  editable('products', (b) => {
+    const g = (k, l, max = 100) => v.num(b[k], l, { max })
+    return { name: v.text(b.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }
   })
   api.get('/products', (req, res) => res.json(db.all('SELECT id, name, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', req.user.id)))
-  api.post('/products', (req, res) => {
-    const g = (k, l, max = 100) => v.num(req.body[k], l, { max })
-    res.status(201).json({ id: db.insert('products', { trainer_id: req.user.id, name: v.text(req.body.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }) })
-  })
 
   // Plany i diety mają ten sam cykl życia: szablon → kopia u podopiecznego → aktywacja
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {
@@ -338,20 +420,31 @@ export function createApp(db, { authLimit = 30 } = {}) {
 
   api.get('/events', (req, res) => res.json(db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time',
     req.user.id, v.date(req.query.from), v.date(req.query.to))))
-  api.post('/events', (req, res) => {
+  const eventRow = (req) => {
     const b = req.body
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
-    const row = { trainer_id: req.user.id, client_id: b.clientId ? clientOf(req, b.clientId).id : null, title: v.text(b.title, 'tytuł', { max: 120 }), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
-    const start = v.date(b.date), weeks = v.num(b.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true })
-    db.tx(() => { for (let i = 0; i < weeks; i++) db.insert('events', { ...row, date: addDays(start, i * 7) }) })
+    return { client_id: b.clientId ? clientOf(req, b.clientId).id : null, title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
+  }
+  api.post('/events', (req, res) => {
+    const row = eventRow(req), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true })
+    db.tx(() => { for (let i = 0; i < weeks; i++) db.insert('events', { trainer_id: req.user.id, ...row, date: addDays(row.date, i * 7) }) })
     res.status(201).json({})
   })
+  api.put('/events/:id', (req, res) => { change(req, 'events', eventRow(req)); res.json({}) })
   api.get('/payments', (req, res) => res.json(db.all('SELECT p.*, u.name AS client FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due DESC, p.id DESC', req.user.id)))
-  api.post('/payments', (req, res) => {
-    const b = req.body
-    res.status(201).json({ id: db.insert('payments', { trainer_id: req.user.id, client_id: clientOf(req, b.clientId).id, title: v.text(b.title, 'tytuł', { max: 120 }),
-      amount: Math.round(v.num(b.amount, 'kwota', { min: 0.01, max: 1e6 }) * 100), due: v.date(b.due, 'termin') }) })
+  api.get('/payments/export', (req, res) => {
+    // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły
+    const cell = (x) => `"${String(x ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`
+    const rows = db.all('SELECT u.name, p.title, p.amount, p.due, p.paid FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due, p.id', req.user.id)
+    attach(res, 'platnosci.csv', 'text/csv; charset=utf-8', '\ufeff' + [['Podopieczny', 'Tytuł', 'Kwota', 'Termin', 'Opłacono'], ...rows.map((r) => [r.name, r.title, (r.amount / 100).toFixed(2).replace('.', ','), r.due, r.paid])].map((r) => r.map(cell).join(';')).join('\r\n'))
   })
+  const paymentRow = (req) => ({ client_id: clientOf(req, req.body.clientId).id, title: v.text(req.body.title, 'tytuł', { max: 120 }), amount: Math.round(v.num(req.body.amount, 'kwota', { min: 0.01, max: 1e6 }) * 100), due: v.date(req.body.due, 'termin') })
+  api.post('/payments', (req, res) => {
+    const row = paymentRow(req), months = v.num(req.body.months ?? 1, 'liczba miesięcy', { min: 1, max: 24, int: true })
+    const ids = db.tx(() => Array.from({ length: months }, (_, i) => db.insert('payments', { trainer_id: req.user.id, ...row, due: addMonths(row.due, i) })))
+    res.status(201).json({ id: ids[0] })
+  })
+  api.put('/payments/:id', (req, res) => { change(req, 'payments', paymentRow(req)); res.json({}) })
   api.patch('/payments/:id', (req, res) => {
     const paid = req.body.paid ? v.date(req.body.paid) : null
     if (!db.run('UPDATE payments SET paid = ? WHERE id = ? AND trainer_id = ?', paid, idOf(req.params.id), req.user.id).changes) missing()

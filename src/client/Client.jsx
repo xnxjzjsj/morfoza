@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, dLong, dWeek, iso, macros, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
-import { Spark, useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
+import { addDays, ago, del, dLong, dWeek, iso, macros, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
+import { Modal, Spark, useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { Account, Chat, DietView, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -14,11 +14,11 @@ export default function Client({ user, setUser, onLogout }) {
     <header className="ctop"><Link to="/" className="brand"><img src="/icon.svg" alt="" width="28" height="28" />Morfoza</Link><Link to="/konto" className="iconbtn" aria-label="Konto"><Icon n="user" /></Link></header>
     <main className="cmain"><Routes>
       <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} />)} />
-      <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} />)} />
+      <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} />)} />
       <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta" /><DietView diet={d.diet} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
-      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]} />)}</div></>)} />
-      <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} />)} />
+      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>)}</div></>)} />
+      <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} />{wrap((d) => <Payments list={d.payments} />)}</>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
@@ -28,6 +28,10 @@ export default function Client({ user, setUser, onLogout }) {
   </div>
 }
 
+function Remove({ title, action, path, reload }) {
+  const ask = useAsk(), [run, busy] = useAction()
+  return <div className="actions"><button className="btn small" disabled={busy} onClick={async () => { if (await ask(title, action)) run(() => del(path).then(reload), 'Usunięto') }}>{action}</button></div>
+}
 const Payments = ({ list }) => list.length > 0 && <section className="panel"><h2>Płatności</h2><ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section>
 // Szkic treningu to udogodnienie: bez dostępu do pamięci przeglądarki trening działa dalej
 const saveDraft = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k) } catch { /* pamięć zablokowana lub pełna */ } }
@@ -70,13 +74,13 @@ function Habit({ h, date, reload }) {
     <div className="meter"><i style={{ width: Math.min(100, v / h.target * 100) + '%' }} /></div></div>
 }
 
-function Training({ d, draftKey }) {
+function Training({ d, draftKey, reload }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || []
   return <><Head title="Trening" sub={d.plan?.name} />{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span>{i.name}</span><b>{i.sets} × {i.reps}</b></li>)}</ul></section>)}</div>}
-    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><div className="stack tight">{d.workouts.map((w) => <WorkoutCard key={w.id} w={w} />)}</div></>}</>
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><div className="stack tight">{d.workouts.map((w) => <WorkoutCard key={w.id} w={w}><Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload} /></WorkoutCard>)}</div></>}</>
 }
 
 function Session({ d, reload, draftKey }) {
@@ -94,17 +98,26 @@ function SessionForm({ d, reload, draftKey, k, day }) {
     return { planId: d.plan.id, updated: d.plan.updated, day: k, name: day.name, start: Date.now(), note: '',
       rows: day.items.map((i) => { const p = prevOf(i.exerciseId); return Array.from({ length: i.sets }, (_, n) => ({ w: String((p[n] || p.at(-1))?.w || ''), r: '', done: false })) }) }
   })
-  const [rest, setRest] = useState(null), [, tick] = useState(0)
+  const [rest, setRest] = useState(null), [, tick] = useState(0), [sum, setSum] = useState(null)
+  // Ekran nie gaśnie między seriami (tam, gdzie przeglądarka to potrafi)
+  useEffect(() => {
+    let lock, gone = false
+    const on = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l }).catch(() => {}) }
+    on(); document.addEventListener('visibilitychange', on)
+    return () => { gone = true; document.removeEventListener('visibilitychange', on); lock?.release().catch(() => {}) }
+  }, [])
   const touched = s.note || s.rows.some((r) => r.some((x) => x.done || x.r))
-  useEffect(() => { if (touched) saveDraft(draftKey, s) }, [s])
+  useEffect(() => { if (touched && !sum) saveDraft(draftKey, s) }, [s])
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
   useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); toast('Koniec przerwy, następna seria') } }, [left, rest])
   const set = (i, n, p) => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a !== i ? r : r.map((x, b) => b === n ? { ...x, ...p } : x)) }))
   const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
+  const leave = async () => { await reload(); nav('/') }
   const finish = async () => {
     const body = { date: iso(new Date(s.start)), day: day.name, note: s.note, minutes: Math.min(mins, 1440), items: day.items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
-    if (await run(() => post('/my/workouts', body), 'Trening zapisany')) { saveDraft(draftKey, null); await reload(); nav('/') }
+    const r = await run(() => post('/my/workouts', body))
+    if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
   return <><Head title={day.name} sub={`${count} z ${total} serii · ${mins} min`} /><div className="stack">
     {day.items.map((it, i) => { const p = prevOf(it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1
@@ -114,11 +127,14 @@ function SessionForm({ d, reload, draftKey, k, day }) {
           {s.rows[i].map((x, n) => <div className={'srow' + (x.done ? ' done' : '')} key={n}><span className="num">{n + 1}</span><span className="muted">{p[n] ? (p[n].w ? `${nf(p[n].w, 2)} × ${nf(p[n].r)}` : nf(p[n].r)) : '–'}</span>
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onChange={(e) => set(i, n, { w: e.target.value })} />
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, powtórzenia`} placeholder={String(low)} value={x.r} onChange={(e) => set(i, n, { r: e.target.value })} />
-            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div></section> })}
+            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div>
+        <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}</div></section> })}
     <section className="panel"><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
     <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
     {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening') } }}>Porzuć trening</button>}
+    {sum && <Modal title="Trening zapisany" onClose={leave}><dl className="facts"><div><dt>Serie</dt><dd><b className="num">{sum.sets}</b></dd></div><div><dt>Objętość</dt><dd><b className="num">{nf(sum.kg, 0)}</b> kg</dd></div><div><dt>Czas</dt><dd><b className="num">{sum.mins}</b> min</dd></div></dl>
+      {sum.records.length > 0 && <div className="reply"><strong><Icon n="cup" size={18} /> {sum.records.length > 1 ? 'Nowe rekordy' : 'Nowy rekord'}</strong>{sum.records.map((r) => <p key={r.name}>{r.name}: {nf(r.w, 2)} kg <span className="muted">(poprzednio {nf(r.before, 2)} kg)</span></p>)}</div>}<div className="actions gap"><button className="btn primary big-btn" onClick={leave}>Gotowe</button></div></Modal>}
   </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
 }
 
@@ -131,14 +147,16 @@ async function toJpeg(file) {
     return c.toDataURL('image/jpeg', 0.82)
   } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }
 }
-function ReportForm({ d, reload }) {
+function ReportForm({ d, reload, draftKey }) {
+  const [old] = useState(() => loadDraft(draftKey) || {}), keep = (e) => saveDraft(draftKey, Object.fromEntries([...new FormData(e.currentTarget)].filter(([, x]) => typeof x === 'string')))
   const [photos, setPhotos] = useState({}), [run, busy] = useAction(), nav = useNavigate(), last = d.reports[0]?.data
   const pick = (side) => async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const j = await toJpeg(f); setPhotos((p) => ({ ...p, [side]: j })) }) }
-  const submit = async (e) => { const { note, ...data } = formData(e); if (await run(() => post('/my/reports', { date: iso(), data, note, photos }), 'Raport wysłany')) { await reload(); nav('/postepy') } }
-  return <><Head title="Raport" sub={d.reports[0] ? `Poprzedni: ${dLong(d.reports[0].date)}` : 'Pierwszy raport to Twój punkt startu'} /><form className="stack" onSubmit={submit}>
-    <section className="panel"><h2>Pomiary</h2><p className="muted">Wymagana jest tylko waga.</p><div className="grid2">{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} name={k} label={l} suffix={u} type="number" step="0.1" min={k === 'arm' ? 5 : k === 'thigh' ? 10 : 20} max={k === 'weight' ? 400 : k === 'arm' ? 100 : k === 'thigh' ? 150 : 300} inputMode="decimal" required={k === 'weight'} hint={last?.[k] != null ? `ostatnio ${nf(last[k])}` : undefined} />)}</div></section>
-    <section className="panel"><h2>Jak minął ten czas?</h2>{Object.entries(SCORES).map(([k, l]) => <fieldset className="rate" key={k}><legend>{l} <span className="muted">{k === 'stress' ? '1 niski, 5 wysoki' : '1 słabo, 5 świetnie'}</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} value={n} required /><span>{n}</span></label>)}</div></fieldset>)}</section>
+  const submit = async (e) => { const { note, ...data } = formData(e); data.answers = d.questions.map((q, i) => ({ q, a: data['q' + i] })); if (await run(() => post('/my/reports', { date: iso(), data, note, photos }), 'Raport wysłany')) { saveDraft(draftKey, null); await reload(); nav('/postepy') } }
+  return <><Head title="Raport" sub={d.reports[0] ? `Poprzedni: ${dLong(d.reports[0].date)}` : 'Pierwszy raport to Twój punkt startu'} /><form className="stack" onSubmit={submit} onInput={keep}>
+    <section className="panel"><h2>Pomiary</h2><p className="muted">Wymagana jest tylko waga.</p><div className="grid2">{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} name={k} defaultValue={old[k]} label={l} suffix={u} type="number" step="0.1" min={k === 'arm' ? 5 : k === 'thigh' ? 10 : 20} max={k === 'weight' ? 400 : k === 'arm' ? 100 : k === 'thigh' ? 150 : 300} inputMode="decimal" required={k === 'weight'} hint={last?.[k] != null ? `ostatnio ${nf(last[k])}` : undefined} />)}</div></section>
+    <section className="panel"><h2>Jak minął ten czas?</h2>{Object.entries(SCORES).map(([k, l]) => <fieldset className="rate" key={k}><legend>{l} <span className="muted">{k === 'stress' ? '1 niski, 5 wysoki' : '1 słabo, 5 świetnie'}</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} value={n} defaultChecked={old[k] === String(n)} required /><span>{n}</span></label>)}</div></fieldset>)}</section>
+    {d.questions.length > 0 && <section className="panel form"><h2>Pytania od trenera</h2>{d.questions.map((q, i) => <Field textarea rows={2} key={q} name={'q' + i} label={q} defaultValue={old['q' + i]} maxLength={2000} />)}</section>}
     <section className="panel"><h2>Zdjęcia sylwetki</h2><p className="muted">Opcjonalnie. Widzisz je tylko Ty i Twój trener.</p><div className="upl">{Object.entries(SIDES).map(([k, l]) => <div key={k}><label className={photos[k] ? 'has' : ''}>{photos[k] ? <img src={photos[k]} alt={l} /> : <><Icon n="plus" />{l}</>}<input type="file" accept="image/*" aria-label={`Zdjęcie: ${l}`} onChange={pick(k)} /></label>{photos[k] && <button type="button" className="link" onClick={() => setPhotos({ ...photos, [k]: null })}>Usuń</button>}</div>)}</div></section>
-    <section className="panel"><Field textarea name="note" rows={5} maxLength={4000} label="Co chcesz przekazać trenerowi?" suffix="opcjonalnie" /></section>
+    <section className="panel"><Field textarea name="note" defaultValue={old.note} rows={5} maxLength={4000} label="Co chcesz przekazać trenerowi?" suffix="opcjonalnie" /></section>
     <button className="btn primary big-btn" disabled={busy}>Wyślij raport</button></form></>
 }

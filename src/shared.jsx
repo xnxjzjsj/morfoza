@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { post, patch, useApi, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
-import { Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { put, api, post, patch, useApi, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { Modal, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 
+const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 export function Chat({ clientId, onRead }) {
   const q = useApi(`/messages/${clientId}`, 5000)
   const [text, setText] = useState(''), [run, busy] = useAction(), end = useRef()
@@ -13,7 +14,7 @@ export function Chat({ clientId, onRead }) {
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
-        <div className={'msg' + (m.mine ? ' mine' : '')}><p>{m.text}</p><small>{dTime(m.sent)}{m.mine ? m.read ? ' · odczytano' : ' · wysłano' : ''}</small></div></div> })}
+        <div className={'msg' + (m.mine ? ' mine' : '')}><p>{linkify(m.text)}</p><small>{dTime(m.sent)}{m.mine ? m.read ? ' · odczytano' : ' · wysłano' : ''}</small></div></div> })}
       <div ref={end} /></>}</Load></div>
     <form className="compose" onSubmit={send}><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
@@ -55,28 +56,53 @@ function Compare({ reports }) {
 }
 
 export function ReportCard({ r, prev, children }) {
-  return <article className="panel report"><h3>{dLong(r.date)}</h3>
+  return <article className="panel report"><h2>{dLong(r.date)}</h2>
     <dl className="facts">{Object.entries(MEASURES).filter(([k]) => r.data[k] != null).map(([k, [l, u]]) => { const d = prev?.data[k] != null ? r.data[k] - prev.data[k] : 0
       return <div key={k}><dt>{l}</dt><dd><b className="num">{nf(r.data[k])}</b> {u}{Math.abs(d) >= 0.05 && <small> {d > 0 ? '+' : ''}{nf(d)}</small>}</dd></div> })}</dl>
     <dl className="scores">{Object.entries(SCORES).map(([k, l]) => <div key={k}><dt>{l}</dt><dd><span className="pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= r.data[k] ? 'on' : ''} />)}</span>{r.data[k]}/5</dd></div>)}</dl>
+    {r.data.answers?.map((x, i) => <div className="answer" key={i}><small>{x.q}</small><p className="pre">{x.a}</p></div>)}
     {r.note && <p className="quote">{r.note}</p>}
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
     {r.reply && <div className="reply"><strong>Odpowiedź trenera</strong><p>{r.reply}</p></div>}{children}</article>
 }
-export const WorkoutCard = ({ w }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> <span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}</details>
+export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg</span></summary>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> <span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
-export const DietView = ({ diet }) => <div className="stack">
-  <section className="panel"><h2>{diet.name}</h2><MacroBar sum={macros(diet.data.meals.flatMap((m) => m.items))} target={diet.data.target} />{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
+function Shopping({ diet, onClose }) {
+  const [days, setDays] = useState(3), [run] = useAction(), sum = new Map()
+  for (const i of diet.data.meals.flatMap((m) => m.items)) sum.set(i.name, (sum.get(i.name) || 0) + i.grams * days)
+  const list = [...sum].filter(([, g]) => g > 0).sort((a, b) => a[0].localeCompare(b[0], 'pl')), amount = (g) => g >= 1000 ? `${nf(g / 1000, 2)} kg` : `${nf(g, 0)} g`
+  return <Modal title="Lista zakupów" onClose={onClose}><div className="between"><span id="days">Na ile dni?</span><div className="seg" role="group" aria-labelledby="days">{[1, 3, 5, 7].map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}</div></div>
+    <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
+}
+export const DietView = ({ diet }) => { const [shop, setShop] = useState(false); return <div className="stack">
+  <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} onClose={() => setShop(false)} />}<MacroBar sum={macros(diet.data.meals.flatMap((m) => m.items))} target={diet.data.target} />{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
   {diet.data.meals.map((m, k) => <section className="panel" key={k}><div className="between"><h3>{m.name}</h3><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
-    <ul className="ingredients">{m.items.map((i, j) => <li key={j}><span>{i.name}</span><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div>
+    <ul className="ingredients">{m.items.map((i, j) => <li key={j}><span>{i.name}</span><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div> }
+
+const dl = (path, label) => !import.meta.env.VITE_PREVIEW && <a className="btn" href={'/api' + path} download>{label}</a>
+export { dl as DownloadLink }
 
 export function Account({ user, setUser, onLogout }) {
-  const [run, busy] = useAction()
-  const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); f.password.value = f.newPassword.value = '' }, 'Zapisano') }
-  return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email} />
-    <form className="panel narrow form" onSubmit={save}><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} />
-      <h2>Zmiana hasła</h2><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} hint="Co najmniej 8 znaków. Zostaw puste, żeby nie zmieniać. Zmiana wyloguje inne urządzenia." />
-      <div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
-    <button className="btn" onClick={onLogout}><Icon n="out" /> Wyloguj się</button></>
+  const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
+  const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
+  const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
+  return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email}><button className="btn" onClick={onLogout}><Icon n="out" size={18} /> Wyloguj się</button></Head>
+    <div className="cards">
+      <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
+      <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
+      {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
+      {trainer && <Questions />}
+      <section className="panel"><h2>Urządzenia i dane</h2><p className="muted">{trainer ? 'Dane podopiecznego pobierzesz z jego profilu, w oknie „Edytuj dane”.' : 'Kopia zawiera plany, treningi, raporty i wiadomości, bez zdjęć. Żeby usunąć konto, napisz do trenera.'}</p>
+        <div className="actions start gap"><button className="btn" disabled={busy} onClick={() => run(async () => { const { count } = await post('/me/logout-others'); toast(count ? 'Wylogowano inne urządzenia' : 'Nie ma innych zalogowanych urządzeń') })}>Wyloguj inne urządzenia</button>{!trainer && dl('/my/export', 'Pobierz moje dane')}{trainer && <button className="btn danger" onClick={() => setM('del')}>Usuń konto</button>}</div></section>
+    </div>
+    {m === 'code' && <Modal title="Kod odzyskiwania" onClose={() => setM(null)}><form className="form" onSubmit={secure(async (b) => { const r = await post('/me/recovery', b); setUser({ ...user, recovery: true }); setM(r) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button className="btn primary" disabled={busy}>Pokaż kod</button></div></form></Modal>}
+    {m?.code && <Modal title="Zapisz ten kod" onClose={() => setM(null)}><p className="code num">{m.code}</p><p>Zobaczysz go tylko teraz. Trzymaj go poza telefonem, na przykład w menedżerze haseł. Działa jeden raz.</p><div className="actions"><button className="btn" onClick={() => run(() => navigator.clipboard.writeText(m.code), 'Skopiowano kod')}>Kopiuj</button><button className="btn primary" onClick={() => setM(null)}>Kod zapisany</button></div></Modal>}
+    {m === 'del' && <Modal title="Usunąć konto trenera?" onClose={() => setM(null)}><p>Znikną wszyscy podopieczni, ich treningi, raporty, zdjęcia i wiadomości. Tego nie da się cofnąć.</p><form className="form" onSubmit={secure(async (b) => { await api('DELETE', '/me', b); setUser(null) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button type="button" className="btn" onClick={() => setM(null)}>Anuluj</button><button className="btn danger" disabled={busy}>Usuń konto na stałe</button></div></form></Modal>}</>
+}
+function Questions() {
+  const q = useApi('/questions'), [list, setList] = useState(null), [run, busy] = useAction(), l = list || q.data || []
+  return <form className="panel form" onSubmit={(e) => { e.preventDefault(); const questions = l.filter((x) => x.trim()); run(async () => { await put('/questions', { questions }); setList(questions) }, 'Zapisano pytania') }}><h2>Własne pytania w raporcie</h2><p className="muted">Podopieczni zobaczą je w każdym raporcie, obok pomiarów i ocen.</p>
+    {l.map((x, i) => <div className="qrow" key={i}><input aria-label={`Pytanie ${i + 1}`} value={x} maxLength={200} placeholder="Na przykład: Jak trawienie?" onChange={(e) => setList(l.map((y, k) => k === i ? e.target.value : y))} /><IconBtn n="trash" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(l.filter((_, k) => k !== i))} /></div>)}
+    <div className="actions start"><button type="button" className="btn" disabled={!q.data || l.length >= 10} onClick={() => setList([...l, ''])}><Icon n="plus" size={18} /> Dodaj pytanie</button><button className="btn primary" disabled={busy || !list}>Zapisz pytania</button></div></form>
 }

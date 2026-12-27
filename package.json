@@ -12,7 +12,8 @@
     "start": "node server/index.js",
     "seed": "node server/seed.js",
     "test": "node --test test/*.test.js",
-    "build:preview": "vite build --config preview/vite.config.js"
+    "build:preview": "vite build --config preview/vite.config.js",
+    "backup": "node server/backup.js"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.1",
