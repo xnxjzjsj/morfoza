@@ -34,12 +34,14 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 | `DB_PATH` | plik bazy SQLite, domyślnie `data/morfoza.db`; zawiera też zdjęcia |
 | `COOKIE_SECURE` | `1` = ciasteczko sesji tylko przez HTTPS (domyślnie włączone w Dockerze) |
 | `TRUST_PROXY` | liczba serwerów proxy przed aplikacją, np. `1`; potrzebna do poprawnego limitu prób logowania |
+| `IP_HEADER` | zamiast `TRUST_PROXY`: nagłówek z adresem użytkownika, np. `cf-connecting-ip` za Cloudflare |
+| `BACKUP_DIR`, `BACKUP_KEEP` | katalog codziennych kopii robionych przez aplikację i ich liczba (domyślnie 14) |
 | `REGISTRATION` | `closed` = nikt nowy nie założy konta trenera; ustaw po założeniu własnego |
 | `TZ_APP` | strefa czasowa terminów, domyślnie `Europe/Warsaw` |
 
 ### Kopie zapasowe
 
-`npm run backup -- /ścieżka/kopii` zapisuje spójną kopię bazy bez zatrzymywania aplikacji i zostawia 14 ostatnich. Uruchamiaj to codziennie (np. cron) i trzymaj kopie poza serwerem. Kopia zawiera dane o zdrowiu i nie jest zaszyfrowana. Przywracanie: zatrzymaj aplikację, usuń pliki `morfoza.db-wal` i `morfoza.db-shm`, podmień plik bazy i uruchom ponownie.
+`npm run backup -- /ścieżka/kopii` zapisuje spójną kopię bazy bez zatrzymywania aplikacji i zostawia 14 ostatnich. Z ustawionym `BACKUP_DIR` aplikacja robi to sama raz dziennie. Kopie na tym samym dysku nie chronią przed jego utratą, więc co jakiś czas pobieraj je poza serwer. Kopia zawiera dane o zdrowiu i nie jest zaszyfrowana. Przywracanie: zatrzymaj aplikację, usuń pliki `morfoza.db-wal` i `morfoza.db-shm`, podmień plik bazy i uruchom ponownie.
 
 ### Dostęp do kont
 
@@ -48,7 +50,7 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
 
-Na render.com możesz użyć gotowego `render.yaml` (New → Blueprint). Ta konfiguracja nie była jeszcze sprawdzona na żywo.
+Na render.com możesz użyć gotowego `render.yaml` (New → Blueprint, wybierz gałąź z kodem). Ta konfiguracja nie była jeszcze sprawdzona na żywo. Dysk jest podłączony do jednej instancji, więc każde wdrożenie oznacza kilka sekund przerwy.
 
 ## Podgląd bez serwera
 

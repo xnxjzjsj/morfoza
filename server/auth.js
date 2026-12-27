@@ -40,7 +40,10 @@ export const currentUser = (db, req) => db.get(
   `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
    WHERE s.hash = ? AND s.expires > ? AND u.archived = 0`, sha(tokenOf(req)), Date.now())
 
-export function limiter(max, windowMs, key = (req) => req.ip) {
+// Za Cloudflare (np. na Renderze) liczba pośredników bywa różna, więc adres bierzemy z ich nagłówka.
+// Ustawiaj IP_HEADER tylko wtedy, gdy cały ruch przechodzi przez serwer, który ten nagłówek nadpisuje.
+const ipOf = (req) => (process.env.IP_HEADER && req.get(process.env.IP_HEADER)) || req.ip
+export function limiter(max, windowMs, key = ipOf) {
   const hits = new Map()
   return (req, res, next) => {
     const now = Date.now()

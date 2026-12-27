@@ -16,4 +16,7 @@ services:
       - { key: NODE_VERSION, value: "22" }
       - { key: DB_PATH, value: /var/data/morfoza.db }
       - { key: COOKIE_SECURE, value: "1" }
-      - { key: TRUST_PROXY, value: "1" }
+      - { key: IP_HEADER, value: cf-connecting-ip } # Render stoi za Cloudflare
+      - { key: BACKUP_DIR, value: /var/data/kopie }
+      - { key: BACKUP_KEEP, value: "2" } # kopie leżą na tym samym dysku 1 GB
+      - { key: REGISTRATION, value: open } # po założeniu konta trenera zmień w render.yaml na closed

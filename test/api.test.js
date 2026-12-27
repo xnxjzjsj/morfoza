@@ -188,6 +188,15 @@ test('limity: zapisy na użytkownika, zamknięta rejestracja, wygasłe zaproszen
   closed.close(); base = old
 })
 
+test('IP_HEADER rozdziela limit prób między adresy', async () => {
+  const db = openDb(':memory:'), s = createApp(db, { authLimit: 2 }).listen(0); await new Promise((r) => s.once('listening', r))
+  process.env.IP_HEADER = 'cf-connecting-ip'
+  const hit = async (ip, email) => (await fetch(`http://localhost:${s.address().port}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ email, password: 'x' }) })).status
+  try {
+    assert.deepEqual([await hit('1.1.1.1', 'a@x.pl'), await hit('1.1.1.1', 'b@x.pl'), await hit('1.1.1.1', 'c@x.pl'), await hit('2.2.2.2', 'd@x.pl')], [401, 401, 429, 401])
+  } finally { delete process.env.IP_HEADER; s.close() }
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
