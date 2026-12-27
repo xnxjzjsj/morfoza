@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>Morfoza: podgląd</title>
+  <meta name="claude:search" content="Podgląd aplikacji Morfoza dla trenera online i jego podopiecznych, z fikcyjnymi danymi demo. Przełącznik u góry zmienia rolę: trener układa plany i diety, odpowiada na raporty i pilnuje płatności, podopieczny zapisuje treningi, nawyki i raporty. Aplikacja fitness na telefon i komputer, granatowo-turkusowa z żółtym akcentem.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    #podglad { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; background: #f2b233; color: #2b1d00; font: 600 14px/1.3 Barlow, system-ui, sans-serif }
+    #podglad span { flex: 1 1 auto } #podglad button { min-height: 44px; padding: 4px 12px; border: 1px solid #2b1d00; border-radius: 8px; background: none; color: inherit; font: inherit }
+    #podglad [aria-pressed=true] { background: #2b1d00; color: #fff }
+    :root[data-theme=dark] { --bg: #0f1a20; --surface: #18242c; --sunk: #22323b; --line: #2f424c; --ink: #e6eef1; --mute: #9fb3bb; --brand: #5cc4da; --on-brand: #05222b; --brand-soft: #17404c; --night: #0a1318; --bad: #ff9a90; --bad-soft: #46211f; --good: #7fd6a0; --warn-soft: #40341a; --p: #00a1ba; --f: #c9752a; --c: #9a78dc; color-scheme: dark !important }
+    :root[data-theme=light] { color-scheme: light !important }
+  </style>
+</head>
+<body>
+  <div id="podglad"><span>Demo</span><button data-i="0">Trener</button><button data-i="1">Podopieczny</button><button>Od nowa</button></div>
+  <div id="root"><p style="padding:40px;text-align:center">Uruchamiam aplikację…</p></div>
+  <script type="module" src="./main.jsx"></script>
+</body>
+</html>

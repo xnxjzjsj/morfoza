@@ -38,8 +38,15 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
 
+Na render.com możesz użyć gotowego `render.yaml` (New → Blueprint). Ta konfiguracja nie była jeszcze sprawdzona na żywo.
+
+## Podgląd bez serwera
+
+`npm run build:preview` tworzy `dist-preview/index.html`: jeden plik z interfejsem, kodem serwera i bazą demo działającymi w przeglądarce. Dane zostają na urządzeniu, więc służy tylko do oglądania aplikacji.
+
 ## Budowa
 
 - `server/`: Express i wbudowany w Node SQLite; `app.js` to API, `validate.js` sprawdza dane wejściowe, `library.js` to baza startowa
 - `src/trainer`, `src/client`: panel trenera i aplikacja podopiecznego (React)
+- `preview/`: zamienniki modułów Node dla podglądu bez serwera
 - `test/`: testy API, w tym rozdzielenia danych między trenerami

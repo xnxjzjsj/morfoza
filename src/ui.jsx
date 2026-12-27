@@ -55,6 +55,15 @@ export function Confirm({ title, text, action, onYes, onClose }) {
   return <Modal title={title} onClose={onClose}><p>{text}</p><div className="actions"><button className="btn" onClick={onClose}>Anuluj</button>
     <button className="btn danger" disabled={busy} onClick={async () => { if (await run(onYes)) onClose() }}>{action}</button></div></Modal>
 }
+// Potwierdzenie w kodzie: if (await ask('Usunąć notatkę?', 'Usuń')) …
+const AskCtx = createContext()
+export const useAsk = () => useContext(AskCtx)
+export function AskProvider({ children }) {
+  const [q, set] = useState(null)
+  const ask = useRef((title, action) => new Promise((done) => set({ title, action, done }))).current
+  const end = (yes) => { q.done(yes); set(null) }
+  return <AskCtx.Provider value={ask}>{children}{q && <Modal title={q.title} onClose={() => end(false)}><div className="actions"><button type="button" className="btn" onClick={() => end(false)}>Anuluj</button><button type="button" className="btn danger" onClick={() => end(true)}>{q.action}</button></div></Modal>}</AskCtx.Provider>
+}
 export const Empty = ({ title, children }) => <div className="empty"><strong>{title}</strong>{children && <div>{children}</div>}</div>
 export function Load({ q, children }) {
   if (q.error) return <Empty title="Nie udało się wczytać danych">{q.error.message} <button className="link" onClick={q.reload}>Spróbuj ponownie</button></Empty>

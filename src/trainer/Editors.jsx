@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { del, dLong, macros, nf, plural, post, put, useApi } from '../lib.js'
-import { Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
+import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
 export const blank = (kind) => kind === 'plany' ? { note: '', days: [{ name: 'Trening A', items: [] }] } : { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: ['Śniadanie', 'Obiad', 'Kolacja'].map((name) => ({ name, recipe: '', items: [] })) }
@@ -25,6 +25,7 @@ const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i)
 function EditorForm({ kind, doc }) {
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
   const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null)
+  const ask = useAsk()
   const blocker = useBlocker(dirty)
   useEffect(() => { if (!dirty) return; const f = (e) => e.preventDefault(); window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f) }, [dirty])
   const change = (fn) => { setD(fn); setDirty(true) }
@@ -41,7 +42,7 @@ function EditorForm({ kind, doc }) {
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
     {!plan && <section className="panel"><h2>Bilans dnia</h2><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div></section>}
     {d[group].map((x, g) => <section className="panel" key={x.key}><div className="between gh"><input className="gname" aria-label={plan ? 'Nazwa dnia' : 'Nazwa posiłku'} value={x.name} required maxLength={200} onChange={(e) => setGroup(g, { name: e.target.value })} />{!plan && <span className="muted">{nf(macros(x.items).kcal, 0)} kcal</span>}<span className="tools">{moves(x.name, d[group], g, setGroups)}
-      {plan && <IconBtn n="copy" label={`Powiel: ${x.name}`} disabled={d.days.length >= 14} onClick={() => setGroups((l) => [...l, ...withKeys([{ ...x, name: x.name + ' (kopia)' }])])} />}<IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => (!x.items.length || confirm(`Usunąć „${x.name}”?`)) && setGroups((l) => l.filter((_, k) => k !== g))} /></span></div>
+      {plan && <IconBtn n="copy" label={`Powiel: ${x.name}`} disabled={d.days.length >= 14} onClick={() => setGroups((l) => [...l, ...withKeys([{ ...x, name: x.name + ' (kopia)' }])])} />}<IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={async () => (!x.items.length || await ask(`Usunąć „${x.name}”?`, 'Usuń')) && setGroups((l) => l.filter((y) => y.key !== x.key))} /></span></div>
       {x.items.map((it, i) => <div className="eitem" key={it.key}><div className="between"><b>{it.name}</b><span className="tools">{moves(it.name, x.items, i, (fn) => setGroup(g, (y) => ({ items: fn(y.items) })))}<IconBtn n="x" label={`Usuń: ${it.name}`} onClick={() => setGroup(g, (y) => ({ items: y.items.filter((_, k) => k !== i) }))} /></span></div>
         <div className="minis">{plan ? <>{numIn(g, i, it, 'sets', 'Serie', { type: 'number', min: 1, max: 20, required: true })}{numIn(g, i, it, 'reps', 'Powtórzenia', { required: true, maxLength: 30 })}{numIn(g, i, it, 'rir', 'RIR', { maxLength: 10 })}{numIn(g, i, it, 'rest', 'Przerwa, s', { type: 'number', min: 0, max: 900, required: true })}{numIn(g, i, it, 'note', 'Uwaga', { maxLength: 500, className: 'long' })}</>
           : <>{numIn(g, i, it, 'grams', 'Gramy', { type: 'number', min: 0, max: 5000, step: 'any', required: true })}{(() => { const s = macros([it]); return <span className="muted">{nf(s.kcal, 0)} kcal · B {nf(s.p)} · T {nf(s.f)} · W {nf(s.c)}</span> })()}</>}</div></div>)}

@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { get, post, useApi } from './lib.js'
-import { Empty, Field, formData, Load, ToastProvider, useAction } from './ui.jsx'
+import { AskProvider, Empty, Field, formData, Load, ToastProvider, useAction } from './ui.jsx'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
 
@@ -50,5 +50,9 @@ function App() {
     {user && <><Route path="/rejestracja" element={<Navigate to="/" />} /><Route path="/*" element={<Area user={user} setUser={setUser} onLogout={logout} />} /></>}
   </Routes>
 }
-const router = createBrowserRouter([{ path: '*', element: <ToastProvider><App /></ToastProvider> }])
-createRoot(document.getElementById('root')).render(<RouterProvider router={router} />)
+export function mount() {
+  const root = createRoot(document.getElementById('root'))
+  root.render(<RouterProvider router={createBrowserRouter([{ path: '*', element: <ToastProvider><AskProvider><App /></AskProvider></ToastProvider> }])} />)
+  return () => root.unmount()
+}
+if (!import.meta.env.VITE_PREVIEW) mount()

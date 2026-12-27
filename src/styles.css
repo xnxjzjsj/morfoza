@@ -6,7 +6,7 @@
   --p: #0081a0; --f: #cb7414; --c: #7a4fc0; --r: 12px;
   font: 400 16px/1.5 Barlow, system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) { :root {
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
   --bg: #0f1a20; --surface: #18242c; --sunk: #22323b; --line: #2f424c; --ink: #e6eef1; --mute: #9fb3bb;
   --brand: #5cc4da; --on-brand: #05222b; --brand-soft: #17404c; --night: #0a1318; --bad: #ff9a90; --bad-soft: #46211f; --good: #7fd6a0; --warn-soft: #40341a;
   --p: #00a1ba; --f: #c9752a; --c: #9a78dc;
@@ -124,3 +124,4 @@ aside nav { display: grid; gap: 2px } aside nav a { display: flex; align-items: 
 aside nav a { position: relative } aside .ni { position: static } aside .ni .badge { top: 12px; left: auto; right: 12px }
 .panel > .rows:only-child > li:first-child { padding-top: 0 } .panel > .rows > li:last-child { padding-bottom: 0 } .rows.links > li { padding: 0 }
 .who .tag { display: inline-block; margin-top: 4px }
+.capp:has(.rest) .cmain { padding-bottom: calc(180px + env(safe-area-inset-bottom)) }

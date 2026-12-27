@@ -2,3 +2,5 @@ node_modules
 dist
 data
 .git
+dist-preview
+preview

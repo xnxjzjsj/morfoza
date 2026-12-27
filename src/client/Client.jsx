@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, dLong, dWeek, iso, macros, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
-import { Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
+import { useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { Account, Chat, DietView, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -29,6 +29,8 @@ export default function Client({ user, setUser, onLogout }) {
 }
 
 const Payments = ({ list }) => list.length > 0 && <section className="panel"><h2>Płatności</h2><ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section>
+// Szkic treningu to udogodnienie: bez dostępu do pamięci przeglądarki trening działa dalej
+const saveDraft = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k) } catch { /* pamięć zablokowana lub pełna */ } }
 const loadDraft = (k) => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
 // Kolejny dzień planu po ostatnio wykonanym
 const nextDay = (d) => {
@@ -79,7 +81,7 @@ function Session({ d, reload, draftKey }) {
   return <SessionForm key={`${d.plan.id}-${k}`} {...{ d, reload, draftKey, k, day }} />
 }
 function SessionForm({ d, reload, draftKey, k, day }) {
-  const lib = useApi('/exercises'), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
+  const ask = useAsk(), lib = useApi('/exercises'), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
   const prevOf = (id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.sets } return [] }
   const [s, setS] = useState(() => {
     const dr = loadDraft(draftKey)
@@ -90,7 +92,7 @@ function SessionForm({ d, reload, draftKey, k, day }) {
   })
   const [rest, setRest] = useState(null), [, tick] = useState(0)
   const touched = s.note || s.rows.some((r) => r.some((x) => x.done || x.r))
-  useEffect(() => { if (touched) localStorage.setItem(draftKey, JSON.stringify(s)) }, [s])
+  useEffect(() => { if (touched) saveDraft(draftKey, s) }, [s])
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
   useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); toast('Koniec przerwy, następna seria') } }, [left, rest])
@@ -98,7 +100,7 @@ function SessionForm({ d, reload, draftKey, k, day }) {
   const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
   const finish = async () => {
     const body = { date: iso(new Date(s.start)), day: day.name, note: s.note, minutes: Math.min(mins, 1440), items: day.items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
-    if (await run(() => post('/my/workouts', body), 'Trening zapisany')) { localStorage.removeItem(draftKey); await reload(); nav('/') }
+    if (await run(() => post('/my/workouts', body), 'Trening zapisany')) { saveDraft(draftKey, null); await reload(); nav('/') }
   }
   return <><Head title={day.name} sub={`${count} z ${total} serii · ${mins} min`} /><div className="stack">
     {day.items.map((it, i) => { const p = prevOf(it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1
@@ -112,7 +114,7 @@ function SessionForm({ d, reload, draftKey, k, day }) {
     <section className="panel"><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
     <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
-    {touched && <button className="link center" onClick={() => { if (confirm('Porzucić ten trening? Wpisane serie znikną.')) { localStorage.removeItem(draftKey); nav('/trening') } }}>Porzuć trening</button>}
+    {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening') } }}>Porzuć trening</button>}
   </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
 }
 

@@ -1,0 +1,19 @@
+# Blueprint dla render.com. Dysk (baza i zdjęcia) wymaga płatnego planu; na darmowym dane znikają po restarcie.
+services:
+  - type: web
+    name: morfoza
+    runtime: node
+    region: frankfurt
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    disk:
+      name: dane
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: DB_PATH, value: /var/data/morfoza.db }
+      - { key: COOKIE_SECURE, value: "1" }
+      - { key: TRUST_PROXY, value: "1" }

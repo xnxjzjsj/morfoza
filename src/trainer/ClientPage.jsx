@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, dLong, dShort, iso, nf, patch, post, put, del, useApi } from '../lib.js'
-import { Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
 import { blank } from './Editors.jsx'
@@ -37,16 +37,16 @@ function Reply({ r, reload }) {
   return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" required maxLength={4000} /><div className="actions"><button className="btn primary" disabled={busy}>Wyślij odpowiedź</button></div></form>
 }
 function Overview({ c, reload }) {
-  const [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = c.reports.filter((r) => r.data.weight)
+  const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = c.reports.filter((r) => r.data.weight)
   const act = (fn, ok) => run(() => fn().then(reload), ok)
   return <><dl className="kpis"><div><dt>Waga</dt><dd className="num">{w.length ? nf(w[0].data.weight) + ' kg' : '–'}</dd>{w.length > 1 && <small>{nf(w[0].data.weight - w.at(-1).data.weight)} kg od {dShort(w.at(-1).date)}</small>}</div><div><dt>Ostatni trening</dt><dd className="num">{ago(c.workouts[0]?.date)}</dd></div><div><dt>Następny raport</dt><dd className="num">{ago(c.nextReport)}</dd></div></dl>
     <div className="split"><div className="stack">
       {c.health && <section className="panel health"><h2><Icon n="alert" /> Zdrowie i ograniczenia</h2><p className="pre">{c.health}</p></section>}
       <section className="panel"><div className="between"><h2>Nawyki</h2><button className="btn small" onClick={() => setAdd(!add)}>{add ? 'Anuluj' : 'Dodaj nawyk'}</button></div>
         {add && <form className="form inline" onSubmit={async (e) => { const b = formData(e); if (await act(() => post(`/clients/${c.id}/habits`, b), 'Dodano nawyk')) setAdd(false) }}><Field label="Nazwa" name="name" placeholder="Kroki" required maxLength={80} /><Field label="Cel dzienny" name="target" type="number" min="0.01" step="any" required /><Field label="Jednostka" name="unit" maxLength={20} /><button className="btn primary" disabled={busy}>Dodaj</button></form>}
-        {c.habits.length ? <div className="scroll"><table className="habits"><thead><tr><th>Nawyk</th>{week.map((d) => <th key={d} className="r">{dShort(d)}</th>)}<th /></tr></thead><tbody>{c.habits.map((h) => <tr key={h.id}><td><b>{h.name}</b><small>cel {nf(h.target, 2)} {h.unit}</small></td>{week.map((d) => { const v = h.logs[d]; return <td key={d} className={'r' + (v >= h.target ? ' hit' : '')}>{v === undefined ? '–' : <>{v >= h.target && <Icon n="check" size={13} />}{nf(v, 2)}</>}</td> })}<td><IconBtn n="trash" label={`Usuń nawyk: ${h.name}`} onClick={() => confirm(`Usunąć nawyk „${h.name}” razem z historią?`) && act(() => del(`/habits/${h.id}`), 'Usunięto nawyk')} /></td></tr>)}</tbody></table></div> : !add && <Empty title="Brak nawyków">Dodaj na przykład kroki, wodę lub sen.</Empty>}</section></div>
+        {c.habits.length ? <div className="scroll"><table className="habits"><thead><tr><th>Nawyk</th>{week.map((d) => <th key={d} className="r">{dShort(d)}</th>)}<th /></tr></thead><tbody>{c.habits.map((h) => <tr key={h.id}><td><b>{h.name}</b><small>cel {nf(h.target, 2)} {h.unit}</small></td>{week.map((d) => { const v = h.logs[d]; return <td key={d} className={'r' + (v >= h.target ? ' hit' : '')}>{v === undefined ? '–' : <>{v >= h.target && <Icon n="check" size={13} />}{nf(v, 2)}</>}</td> })}<td><IconBtn n="trash" label={`Usuń nawyk: ${h.name}`} onClick={async () => await ask(`Usunąć nawyk „${h.name}” razem z historią?`, 'Usuń nawyk') && act(() => del(`/habits/${h.id}`), 'Usunięto nawyk')} /></td></tr>)}</tbody></table></div> : !add && <Empty title="Brak nawyków">Dodaj na przykład kroki, wodę lub sen.</Empty>}</section></div>
       <section className="panel"><h2>Notatki</h2><p className="muted">Widzisz je tylko Ty.</p><form className="form" onSubmit={async (e) => { const f = e.currentTarget, b = formData(e); if (await act(() => post(`/clients/${c.id}/notes`, b))) f.reset() }}><Field textarea label="Nowa notatka" name="text" required maxLength={4000} /><div className="actions"><button className="btn" disabled={busy}>Dodaj notatkę</button></div></form>
-        <ul className="rows">{c.notes.map((n) => <li key={n.id}><span><span className="pre">{n.text}</span><small>{dLong(n.created)}</small></span><IconBtn n="trash" label="Usuń notatkę" onClick={() => confirm('Usunąć notatkę?') && act(() => del(`/notes/${n.id}`))} /></li>)}</ul></section></div></>
+        <ul className="rows">{c.notes.map((n) => <li key={n.id}><span><span className="pre">{n.text}</span><small>{dLong(n.created)}</small></span><IconBtn n="trash" label="Usuń notatkę" onClick={async () => await ask('Usunąć notatkę?', 'Usuń notatkę') && act(() => del(`/notes/${n.id}`))} /></li>)}</ul></section></div></>
 }
 function Docs({ kind, list, c, reload }) {
   const plan = kind === 'plany', path = plan ? '/plans' : '/diets', tpl = useApi(path), nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [rm, setRm] = useState(null)

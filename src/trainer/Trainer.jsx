@@ -58,6 +58,7 @@ function Clients() {
 }
 export function InviteBox({ client }) {
   const [run] = useAction(), url = inviteUrl(client.invite)
+  if (import.meta.env.VITE_PREVIEW) return <><p>W prawdziwej aplikacji pojawi się tu link do wysłania. W podglądzie otworzysz zaproszenie od razu, jako podopieczny.</p><Link className="btn primary" to={`/dolacz/${client.invite}`}>Otwórz zaproszenie</Link></>
   return <><p>{client.name} ustawi hasło po otwarciu tego linku. Działa jeden raz.</p><div className="copy"><input readOnly value={url} aria-label="Link z zaproszeniem" onFocus={(e) => e.target.select()} /><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(url).catch(() => { throw new Error('Zaznacz link i skopiuj go ręcznie.') }), 'Skopiowano link')}><Icon n="copy" /> Kopiuj</button></div></>
 }
 
