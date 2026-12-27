@@ -1,0 +1,95 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { EXERCISES, PRODUCTS } from './library.js'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('trainer','client')),
+  name TEXT NOT NULL, email TEXT UNIQUE, pass TEXT, invite TEXT UNIQUE,
+  trainer_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  phone TEXT NOT NULL DEFAULT '', goal TEXT NOT NULL DEFAULT '', health TEXT NOT NULL DEFAULT '',
+  report_every INTEGER NOT NULL DEFAULT 7, start_date TEXT, archived INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions (
+  hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS exercises (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, muscle TEXT NOT NULL, equipment TEXT NOT NULL DEFAULT '', tip TEXT NOT NULL DEFAULT '', video TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, kcal REAL NOT NULL, p REAL NOT NULL, f REAL NOT NULL, c REAL NOT NULL);
+-- client_id NULL oznacza szablon; treść planu i diety to dokument JSON
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS diets (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS workouts (
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, day TEXT NOT NULL, items TEXT NOT NULL, minutes INTEGER, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, data TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', reply TEXT, replied TEXT);
+CREATE TABLE IF NOT EXISTS photos (
+  id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  side TEXT NOT NULL, jpeg BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS habits (
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, target REAL NOT NULL, unit TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS habit_logs (
+  habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE, date TEXT NOT NULL, value REAL NOT NULL,
+  PRIMARY KEY (habit_id, date));
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_trainer INTEGER NOT NULL, text TEXT NOT NULL, sent TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, date TEXT NOT NULL, time TEXT NOT NULL, minutes INTEGER NOT NULL);
+-- kwoty w groszach
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, amount INTEGER NOT NULL, due TEXT NOT NULL, paid TEXT);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS i_users ON users(trainer_id);
+CREATE INDEX IF NOT EXISTS i_plans ON plans(client_id);
+CREATE INDEX IF NOT EXISTS i_diets ON diets(client_id);
+CREATE INDEX IF NOT EXISTS i_workouts ON workouts(client_id, date);
+CREATE INDEX IF NOT EXISTS i_reports ON reports(client_id, date);
+CREATE INDEX IF NOT EXISTS i_messages ON messages(client_id, id);
+CREATE INDEX IF NOT EXISTS i_payments ON payments(trainer_id, due);
+CREATE INDEX IF NOT EXISTS i_events ON events(trainer_id, date);
+`
+
+export function openDb(path) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const raw = new DatabaseSync(path)
+  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;')
+  raw.exec(SCHEMA)
+  const db = {
+    all: (sql, ...a) => raw.prepare(sql).all(...a),
+    get: (sql, ...a) => raw.prepare(sql).get(...a),
+    run: (sql, ...a) => raw.prepare(sql).run(...a),
+    insert(table, row) {
+      const k = Object.keys(row)
+      const r = raw.prepare(`INSERT INTO ${table} (${k}) VALUES (${k.map(() => '?')})`).run(...Object.values(row))
+      return Number(r.lastInsertRowid)
+    },
+    tx(fn) {
+      raw.exec('BEGIN IMMEDIATE')
+      try { const r = fn(); raw.exec('COMMIT'); return r } catch (e) { raw.exec('ROLLBACK'); throw e }
+    },
+    close: () => raw.close(),
+  }
+  if (!db.get('SELECT 1 FROM exercises')) db.tx(() => {
+    for (const [name, muscle, equipment, tip] of EXERCISES) db.insert('exercises', { name, muscle, equipment, tip })
+    for (const [name, kcal, p, f, c] of PRODUCTS) db.insert('products', { name, kcal, p, f, c })
+  })
+  return db
+}

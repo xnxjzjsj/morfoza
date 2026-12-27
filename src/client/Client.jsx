@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { addDays, ago, dLong, dWeek, iso, macros, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
+import { Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
+import { Account, Chat, DietView, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
+
+export default function Client({ user, setUser, onLogout }) {
+  const q = useApi('/my/home'), unread = useApi('/unread', 15000)
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const wrap = (render) => <Load q={q}>{render}</Load>
+  const draftKey = `morfoza-trening-${user.id}`
+  return <div className="capp">
+    <header className="ctop"><Link to="/" className="brand"><img src="/icon.svg" alt="" width="28" height="28" />Morfoza</Link><Link to="/konto" className="iconbtn" aria-label="Konto"><Icon n="user" /></Link></header>
+    <main className="cmain"><Routes>
+      <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} />)} />
+      <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} />)} />
+      <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} />)} />
+      <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta" /><DietView diet={d.diet} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
+      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]} />)}</div></>)} />
+      <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} />)} />
+      <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
+      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} />{wrap((d) => <Payments list={d.payments} />)}</>} />
+      <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
+    </Routes></main>
+    <nav className="cnav" aria-label="Główna">{[['/', 'home', 'Dziś'], ['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/postepy', 'chart', 'Postępy'], ['/czat', 'chat', 'Czat']].map(([to, n, l]) =>
+      <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} size={22} />{to === '/czat' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>)}</nav>
+  </div>
+}
+
+const Payments = ({ list }) => list.length > 0 && <section className="panel"><h2>Płatności</h2><ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section>
+const loadDraft = (k) => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
+// Kolejny dzień planu po ostatnio wykonanym
+const nextDay = (d) => {
+  const days = d.plan.data.days, i = days.findIndex((x) => x.name === d.workouts[0]?.day)
+  for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
+  return 0
+}
+
+function Today({ d, user, reload, draftKey }) {
+  const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
+  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
+  const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
+  return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
+    <div className="stack">
+      {draft && has && draft.planId === d.plan.id && d.plan.data.days[draft.day]?.items.length ? <section className="hero"><small>Trening w toku</small><h2>{draft.name}</h2><Link className="btn accent big-btn" to={`/trening/${draft.day}`}>Wróć do treningu</Link></section>
+        : done ? <section className="hero"><small>Na dziś zrobione</small><h2>{done.day}</h2><p>{plural(done.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} za Tobą. Teraz regeneracja.</p></section>
+        : day?.items.length ? <section className="hero"><small>Następny trening</small><h2>{day.name}</h2><p>{day.items.slice(0, 3).map((i) => i.name).join(', ')}{day.items.length > 3 && ` i ${day.items.length - 3} więcej`}</p><Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link></section>
+        : <Empty title="Plan treningowy jest w przygotowaniu">Trener udostępni go tutaj.</Empty>}
+      {d.nextReport <= today && <Link className="notice" to="/raport"><Icon n="report" /><span><b>Czas na raport</b><small>{d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`}</small></span><Icon n="right" /></Link>}
+      {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
+      {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
+      {d.diet && <Link className="panel linkpanel" to="/dieta"><div className="between"><h2>Posiłki</h2><span className="muted">{nf(macros(d.diet.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal</span></div><ul className="ingredients">{d.diet.data.meals.map((m, i) => <li key={i}><span>{m.name}</span><b>{nf(macros(m.items).kcal, 0)} kcal</b></li>)}</ul></Link>}
+      {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small></span><b className="num">{e.time}</b></li>)}</ul></section>}
+    </div></>
+}
+function Habit({ h, date, reload }) {
+  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), [run] = useAction()
+  useEffect(() => setVal(v), [v])
+  const step = h.target >= 1000 ? 1000 : h.target >= 100 ? 50 : h.target >= 10 ? 5 : h.target > 1 ? 0.5 : 1
+  const save = async (n) => { const x = Math.max(0, Math.round(n * 100) / 100); setVal(x); if (x !== v && !await run(() => put(`/my/habits/${h.id}`, { date, value: x }))) setVal(v); reload() }
+  return <div className="habit"><div className="between"><span><b>{h.name}</b> <span className="muted">{nf(v, 2)} z {nf(h.target, 2)} {h.unit}</span>{v >= h.target && <span className="ok"><Icon n="check" size={16} /> cel</span>}</span>
+    <span className="stepper"><button type="button" aria-label={`${h.name}: mniej`} onClick={() => save(Number(val) - step)}>−</button><input aria-label={h.name} type="number" min="0" step="any" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => save(Number(val) || 0)} /><button type="button" aria-label={`${h.name}: więcej`} onClick={() => save(Number(val) + step)}>+</button></span></div>
+    <div className="meter"><i style={{ width: Math.min(100, v / h.target * 100) + '%' }} /></div></div>
+}
+
+function Training({ d, draftKey }) {
+  const draft = loadDraft(draftKey), days = d.plan?.data.days || []
+  return <><Head title="Trening" sub={d.plan?.name} />{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
+    {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
+    {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
+      <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span>{i.name}</span><b>{i.sets} × {i.reps}</b></li>)}</ul></section>)}</div>}
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><div className="stack tight">{d.workouts.map((w) => <WorkoutCard key={w.id} w={w} />)}</div></>}</>
+}
+
+function Session({ d, reload, draftKey }) {
+  const k = Number(useParams().day), day = d.plan?.data.days[k]
+  if (!day?.items.length) return <Empty title="Ten trening nie ma ćwiczeń"><Link to="/trening">Wróć do planu</Link></Empty>
+  return <SessionForm key={`${d.plan.id}-${k}`} {...{ d, reload, draftKey, k, day }} />
+}
+function SessionForm({ d, reload, draftKey, k, day }) {
+  const lib = useApi('/exercises'), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
+  const prevOf = (id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.sets } return [] }
+  const [s, setS] = useState(() => {
+    const dr = loadDraft(draftKey)
+    // Szkic pasuje tylko do tej samej wersji planu
+    if (dr && dr.planId === d.plan.id && dr.day === k && dr.updated === d.plan.updated) return dr
+    return { planId: d.plan.id, updated: d.plan.updated, day: k, name: day.name, start: Date.now(), note: '',
+      rows: day.items.map((i) => { const p = prevOf(i.exerciseId); return Array.from({ length: i.sets }, (_, n) => ({ w: String((p[n] || p.at(-1))?.w || ''), r: '', done: false })) }) }
+  })
+  const [rest, setRest] = useState(null), [, tick] = useState(0)
+  const touched = s.note || s.rows.some((r) => r.some((x) => x.done || x.r))
+  useEffect(() => { if (touched) localStorage.setItem(draftKey, JSON.stringify(s)) }, [s])
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
+  useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); toast('Koniec przerwy, następna seria') } }, [left, rest])
+  const set = (i, n, p) => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a !== i ? r : r.map((x, b) => b === n ? { ...x, ...p } : x)) }))
+  const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
+  const finish = async () => {
+    const body = { date: iso(new Date(s.start)), day: day.name, note: s.note, minutes: Math.min(mins, 1440), items: day.items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
+    if (await run(() => post('/my/workouts', body), 'Trening zapisany')) { localStorage.removeItem(draftKey); await reload(); nav('/') }
+  }
+  return <><Head title={day.name} sub={`${count} z ${total} serii · ${mins} min`} /><div className="stack">
+    {day.items.map((it, i) => { const p = prevOf(it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1
+      return <section className="panel ex" key={i}><h2>{it.name}</h2><p className="muted">{it.sets} × {it.reps}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}</p>
+        {it.note && <p className="quote">{it.note}</p>}{info && (info.tip || info.video) && <p className="tiptext">{info.tip} {info.video && <a href={info.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}
+        <div className="sets"><div className="srow shead" aria-hidden="true"><span>Seria</span><span>Ostatnio</span><span>kg</span><span>Powt.</span><span /></div>
+          {s.rows[i].map((x, n) => <div className={'srow' + (x.done ? ' done' : '')} key={n}><span className="num">{n + 1}</span><span className="muted">{p[n] ? (p[n].w ? `${nf(p[n].w, 2)} × ${nf(p[n].r)}` : nf(p[n].r)) : '–'}</span>
+            <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onChange={(e) => set(i, n, { w: e.target.value })} />
+            <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, powtórzenia`} placeholder={String(low)} value={x.r} onChange={(e) => set(i, n, { r: e.target.value })} />
+            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div></section> })}
+    <section className="panel"><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
+    <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
+    {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
+    {touched && <button className="link center" onClick={() => { if (confirm('Porzucić ten trening? Wpisane serie znikną.')) { localStorage.removeItem(draftKey); nav('/trening') } }}>Porzuć trening</button>}
+  </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
+}
+
+async function toJpeg(file) {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image(); img.src = url; await img.decode()
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.82)
+  } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }
+}
+function ReportForm({ d, reload }) {
+  const [photos, setPhotos] = useState({}), [run, busy] = useAction(), nav = useNavigate(), last = d.reports[0]?.data
+  const pick = (side) => async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const j = await toJpeg(f); setPhotos((p) => ({ ...p, [side]: j })) }) }
+  const submit = async (e) => { const { note, ...data } = formData(e); if (await run(() => post('/my/reports', { date: iso(), data, note, photos }), 'Raport wysłany')) { await reload(); nav('/postepy') } }
+  return <><Head title="Raport" sub={d.reports[0] ? `Poprzedni: ${dLong(d.reports[0].date)}` : 'Pierwszy raport to Twój punkt startu'} /><form className="stack" onSubmit={submit}>
+    <section className="panel"><h2>Pomiary</h2><p className="muted">Wymagana jest tylko waga.</p><div className="grid2">{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} name={k} label={l} suffix={u} type="number" step="0.1" min={k === 'arm' ? 5 : k === 'thigh' ? 10 : 20} max={k === 'weight' ? 400 : k === 'arm' ? 100 : k === 'thigh' ? 150 : 300} inputMode="decimal" required={k === 'weight'} hint={last?.[k] != null ? `ostatnio ${nf(last[k])}` : undefined} />)}</div></section>
+    <section className="panel"><h2>Jak minął ten czas?</h2>{Object.entries(SCORES).map(([k, l]) => <fieldset className="rate" key={k}><legend>{l} <span className="muted">{k === 'stress' ? '1 niski, 5 wysoki' : '1 słabo, 5 świetnie'}</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} value={n} required /><span>{n}</span></label>)}</div></fieldset>)}</section>
+    <section className="panel"><h2>Zdjęcia sylwetki</h2><p className="muted">Opcjonalnie. Widzisz je tylko Ty i Twój trener.</p><div className="upl">{Object.entries(SIDES).map(([k, l]) => <div key={k}><label className={photos[k] ? 'has' : ''}>{photos[k] ? <img src={photos[k]} alt={l} /> : <><Icon n="plus" />{l}</>}<input type="file" accept="image/*" aria-label={`Zdjęcie: ${l}`} onChange={pick(k)} /></label>{photos[k] && <button type="button" className="link" onClick={() => setPhotos({ ...photos, [k]: null })}>Usuń</button>}</div>)}</div></section>
+    <section className="panel"><Field textarea name="note" rows={5} maxLength={4000} label="Co chcesz przekazać trenerowi?" suffix="opcjonalnie" /></section>
+    <button className="btn primary big-btn" disabled={busy}>Wyślij raport</button></form></>
+}

@@ -1,0 +1,81 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { del, dLong, macros, nf, plural, post, put, useApi } from '../lib.js'
+import { Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
+
+const PATH = { plany: '/plans', diety: '/diets' }
+export const blank = (kind) => kind === 'plany' ? { note: '', days: [{ name: 'Trening A', items: [] }] } : { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: ['Śniadanie', 'Obiad', 'Kolacja'].map((name) => ({ name, recipe: '', items: [] })) }
+const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Biceps', 'Triceps', 'Brzuch', 'Cardio', 'Inne']
+
+export function Templates({ kind }) {
+  const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), plan = kind === 'plany'
+  const create = async () => { const r = await run(() => post(PATH[kind], { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind) })); if (r) nav(`/${kind}/${r.id}`) }
+  return <><Head title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
+    <Load q={q}>{(list) => !list.length ? <Empty title="Nie masz jeszcze szablonów">Ułóż pierwszy, a potem przypisuj go jednym kliknięciem.</Empty> : <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{plan ? `${plural(d.data.days.length, 'dzień', 'dni', 'dni')}, ${plural(d.data.days.reduce((s, x) => s + x.items.length, 0), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : `${nf(macros(d.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal, ${plural(d.data.meals.length, 'posiłek', 'posiłki', 'posiłków')}`}, zmieniono {dLong(d.updated)}</small></span>
+      <IconBtn n="copy" label={`Powiel: ${d.name}`} disabled={busy} onClick={() => run(() => post(`${PATH[kind]}/${d.id}/copy`).then(q.reload), 'Powielono szablon')} /><IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section>}</Load>
+    {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Kopie przypisane podopiecznym zostaną bez zmian." action="Usuń szablon" onClose={() => setRm(null)} onYes={() => del(`${PATH[kind]}/${rm.id}`).then(q.reload)} />}</>
+}
+
+export function Editor({ kind }) {
+  const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`)
+  return <Load q={q}>{(d) => <EditorForm key={d.id} kind={kind} doc={d} />}</Load>
+}
+let uid = 0
+const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i) => ({ ...i, key: ++uid })) }))
+function EditorForm({ kind, doc }) {
+  const plan = kind === 'plany', group = plan ? 'days' : 'meals'
+  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null)
+  const blocker = useBlocker(dirty)
+  useEffect(() => { if (!dirty) return; const f = (e) => e.preventDefault(); window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f) }, [dirty])
+  const change = (fn) => { setD(fn); setDirty(true) }
+  const setGroups = (fn) => change((o) => ({ ...o, [group]: fn(o[group]) }))
+  const setGroup = (g, p) => setGroups((l) => l.map((x, k) => k === g ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x))
+  const setItem = (g, i, p) => setGroup(g, (x) => ({ items: x.items.map((y, k) => k === i ? { ...y, ...p } : y) }))
+  const swap = (l, a, b) => { if (b < 0 || b >= l.length) return l; const c = [...l]; [c[a], c[b]] = [c[b], c[a]]; return c }
+  const save = (e) => { e.preventDefault(); run(async () => { await put(`${PATH[kind]}/${doc.id}`, { name, data: d }); setDirty(false) }, 'Zapisano') }
+  const add = (x) => { setGroup(pick, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, sets: 3, reps: '8-12', rir: '2', rest: 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
+  const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
+  const numIn = (g, i, it, key, label, p) => <label className="mini"><span>{label}</span><input value={it[key]} aria-label={`${it.name}: ${label}`} onChange={(e) => setItem(g, i, { [key]: e.target.value })} {...p} /></label>
+  return <form className="editor" onSubmit={save}>
+    <Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link>
+    <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
+    {!plan && <section className="panel"><h2>Bilans dnia</h2><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div></section>}
+    {d[group].map((x, g) => <section className="panel" key={x.key}><div className="between gh"><input className="gname" aria-label={plan ? 'Nazwa dnia' : 'Nazwa posiłku'} value={x.name} required maxLength={200} onChange={(e) => setGroup(g, { name: e.target.value })} />{!plan && <span className="muted">{nf(macros(x.items).kcal, 0)} kcal</span>}<span className="tools">{moves(x.name, d[group], g, setGroups)}
+      {plan && <IconBtn n="copy" label={`Powiel: ${x.name}`} disabled={d.days.length >= 14} onClick={() => setGroups((l) => [...l, ...withKeys([{ ...x, name: x.name + ' (kopia)' }])])} />}<IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => (!x.items.length || confirm(`Usunąć „${x.name}”?`)) && setGroups((l) => l.filter((_, k) => k !== g))} /></span></div>
+      {x.items.map((it, i) => <div className="eitem" key={it.key}><div className="between"><b>{it.name}</b><span className="tools">{moves(it.name, x.items, i, (fn) => setGroup(g, (y) => ({ items: fn(y.items) })))}<IconBtn n="x" label={`Usuń: ${it.name}`} onClick={() => setGroup(g, (y) => ({ items: y.items.filter((_, k) => k !== i) }))} /></span></div>
+        <div className="minis">{plan ? <>{numIn(g, i, it, 'sets', 'Serie', { type: 'number', min: 1, max: 20, required: true })}{numIn(g, i, it, 'reps', 'Powtórzenia', { required: true, maxLength: 30 })}{numIn(g, i, it, 'rir', 'RIR', { maxLength: 10 })}{numIn(g, i, it, 'rest', 'Przerwa, s', { type: 'number', min: 0, max: 900, required: true })}{numIn(g, i, it, 'note', 'Uwaga', { maxLength: 500, className: 'long' })}</>
+          : <>{numIn(g, i, it, 'grams', 'Gramy', { type: 'number', min: 0, max: 5000, step: 'any', required: true })}{(() => { const s = macros([it]); return <span className="muted">{nf(s.kcal, 0)} kcal · B {nf(s.p)} · T {nf(s.f)} · W {nf(s.c)}</span> })()}</>}</div></div>)}
+      <button type="button" className="btn small" onClick={() => setPick(g)}><Icon n="plus" size={16} /> {plan ? 'Dodaj ćwiczenie' : 'Dodaj produkt'}</button>
+      {!plan && <Field textarea label="Przygotowanie" suffix="opcjonalnie" value={x.recipe} maxLength={3000} onChange={(e) => setGroup(g, { recipe: e.target.value })} />}</section>)}
+    <button type="button" className="btn addg" disabled={d[group].length >= (plan ? 14 : 12)} onClick={() => setGroups((l) => [...l, { key: ++uid, name: plan ? `Trening ${String.fromCharCode(65 + l.length)}` : 'Posiłek', items: [], ...(!plan && { recipe: '' }) }])}><Icon n="plus" /> {plan ? 'Dodaj dzień treningowy' : 'Dodaj posiłek'}</button>
+    <section className="panel"><Field textarea label="Uwagi do całości" suffix="opcjonalnie" value={d.note} maxLength={4000} onChange={(e) => change({ ...d, note: e.target.value })} /></section>
+    <div className="savebar"><span className="muted">{dirty ? 'Masz niezapisane zmiany' : 'Wszystko zapisane'}</span>{doc.client_id && <button type="button" className="btn" disabled={busy || dirty} onClick={() => run(() => post(`${PATH[kind]}/${doc.id}/copy`), 'Zapisano jako szablon')}>Zapisz jako szablon</button>}<button className="btn primary" disabled={busy || !dirty}>Zapisz</button></div>
+    {pick !== null && <Picker kind={plan ? 'exercises' : 'products'} into={d[group][pick].name} onPick={add} onClose={() => setPick(null)} />}
+    {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => blocker.proceed()}>Wyjdź bez zapisu</button></div></Modal>}
+  </form>
+}
+
+function useSearch(list, food) {
+  const [t, setT] = useState(''), [m, setM] = useState('')
+  const found = useMemo(() => (list || []).filter((x) => x.name.toLowerCase().includes(t.toLowerCase().trim()) && (!m || x.muscle === m)), [list, t, m])
+  return [found, <div className="filters"><input type="search" onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder={food ? 'Szukaj produktu' : 'Szukaj ćwiczenia'} aria-label="Szukaj" value={t} onChange={(e) => setT(e.target.value)} />{!food && <select aria-label="Partia" value={m} onChange={(e) => setM(e.target.value)}><option value="">Wszystkie partie</option>{MUSCLES.map((x) => <option key={x}>{x}</option>)}</select>}</div>]
+}
+const sub = (x, food) => food ? `${nf(x.kcal, 0)} kcal · B ${nf(x.p)} · T ${nf(x.f)} · W ${nf(x.c)} na 100 g` : [x.muscle, x.equipment].filter(Boolean).join(', ')
+function Picker({ kind, into, onPick, onClose }) {
+  const food = kind === 'products', q = useApi('/' + kind), [found, filters] = useSearch(q.data, food), [n, setN] = useState({})
+  return <Modal title={`Dodaj do: ${into}`} onClose={onClose} wide>{filters}<div className="pick"><Load q={q}>{() => found.length ? <ul className="rows">{found.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{sub(x, food)}</small></span><button type="button" className="btn small" aria-label={`Dodaj: ${x.name}`} onClick={() => { onPick(x); setN({ ...n, [x.id]: (n[x.id] || 0) + 1 }) }}>{n[x.id] ? <><Icon n="check" size={16} /> Dodano{n[x.id] > 1 && ` ×${n[x.id]}`}</> : 'Dodaj'}</button></li>)}</ul> : <Empty title="Nic nie znaleziono">Własne pozycje dodasz w zakładce Baza.</Empty>}</Load></div><div className="actions"><button type="button" className="btn primary" onClick={onClose}>Gotowe</button></div></Modal>
+}
+
+export function Library() {
+  const [kind, setKind] = useState('exercises')
+  return <><Head title="Baza" sub="Ćwiczenia i produkty, z których układasz plany" /><div className="filters"><div className="seg" role="group" aria-label="Rodzaj">{[['exercises', 'Ćwiczenia'], ['products', 'Produkty']].map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div></div><LibraryList key={kind} kind={kind} /></>
+}
+function LibraryList({ kind }) {
+  const food = kind === 'products', q = useApi('/' + kind), [found, filters] = useSearch(q.data, food), [add, setAdd] = useState(false), [rm, setRm] = useState(null), [run, busy] = useAction()
+  const create = async (e) => { const b = formData(e); if (await run(() => post('/' + kind, b).then(q.reload), 'Dodano do bazy')) setAdd(false) }
+  return <>{filters}<div className="actions start"><button className="btn primary" onClick={() => setAdd(true)}><Icon n="plus" /> {food ? 'Dodaj produkt' : 'Dodaj ćwiczenie'}</button></div>
+    <Load q={q}>{() => found.length ? <section className="panel"><ul className="rows">{found.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{sub(x, food)}</small>{x.tip && <small>{x.tip}</small>}</span>{x.video && <a href={x.video} target="_blank" rel="noreferrer">Film</a>}{!!x.own && <><span className="tag">własne</span><IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => setRm(x)} /></>}</li>)}</ul></section> : <Empty title="Nic nie znaleziono" />}</Load>
+    {add && <Modal title={food ? 'Nowy produkt' : 'Nowe ćwiczenie'} onClose={() => setAdd(false)}><form className="form" onSubmit={create}><Field label="Nazwa" name="name" required maxLength={120} />{food ? <><p className="muted">Wartości na 100 g</p><div className="grid2">{[['kcal', 'Kalorie, kcal', 900], ['p', 'Białko, g', 100], ['f', 'Tłuszcz, g', 100], ['c', 'Węglowodany, g', 100]].map(([k, l, max]) => <Field key={k} label={l} name={k} type="number" min="0" max={max} step="any" required />)}</div></>
+      : <><div className="grid2"><Field label="Partia" name="muscle" options={MUSCLES} /><Field label="Sprzęt" suffix="opcjonalnie" name="equipment" maxLength={60} /></div><Field textarea label="Wskazówka dla podopiecznego" suffix="opcjonalnie" name="tip" maxLength={1000} /><Field label="Link do filmu" suffix="opcjonalnie" name="video" type="url" placeholder="https://" /></>}<div className="actions"><button className="btn primary" disabled={busy}>Dodaj</button></div></form></Modal>}
+    {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Pozycja zniknie z bazy, ale zostanie w planach, w których już jest." action="Usuń" onClose={() => setRm(null)} onYes={() => del(`/${kind}/${rm.id}`).then(q.reload)} />}</>
+}

@@ -1,0 +1,109 @@
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { nf, dShort, dLong } from './lib.js'
+
+const P = {
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 6.500M18 14.500c2.100.700 3.500 2.700 3.500 5.500',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', lift: 'M3 12h18M6 7v10M18 7v10M3 9.500v5M21 9.500v5', food: 'M6 3v7a2.500 2.500 0 005 0V3M8.500 3v18M17 21v-8M17 13c-2 0-3-1.500-3-5s1.500-5 3-5z',
+  book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', money: 'M3 7h18v11H3zM12 15a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-6.500 8-6.500s8 2.500 8 6.500',
+  plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', menu: 'M4 7h16M4 12h16M4 17h16', chart: 'M4 4v16h16M8 15l4-5 3 3 5-7', send: 'M4 12l16-8-5 16-3-7z', alert: 'M12 4l9 16H3zM12 10v4M12 17v.500', report: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
+}
+export const Icon = ({ n, size = 20 }) => <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
+export const IconBtn = ({ n, label, ...p }) => <button type="button" className="iconbtn" aria-label={label} title={label} {...p}><Icon n={n} size={18} /></button>
+
+const ToastCtx = createContext()
+export const useToast = () => useContext(ToastCtx)
+export function ToastProvider({ children }) {
+  const [t, set] = useState(null)
+  const timer = useRef()
+  const show = useRef((text, bad = false) => { clearTimeout(timer.current); set({ text, bad }); timer.current = setTimeout(() => set(null), bad ? 6000 : 3000) }).current
+  return <ToastCtx.Provider value={show}>{children}<div className="toasts" role="status">{t && <div className={'toast' + (t.bad ? ' bad' : '')}>{t.text}</div>}</div></ToastCtx.Provider>
+}
+// Uruchamia akcję, blokuje przycisk na czas trwania i pokazuje wynik
+export function useAction() {
+  const toast = useToast()
+  const [busy, set] = useState(false)
+  const lock = useRef(false)
+  const run = async (fn, ok) => {
+    if (lock.current) return
+    lock.current = true; set(true)
+    try { const r = await fn(); if (ok) toast(ok); return r ?? true } catch (e) { toast(e.message, true) } finally { lock.current = false; set(false) }
+  }
+  return [run, busy]
+}
+
+export function Field({ label, hint, textarea, options, suffix, className = '', ...p }) {
+  const id = useId()
+  const props = { id, ...p, 'aria-describedby': hint ? id + 'h' : undefined }
+  return <div className={'field ' + className}>
+    <label htmlFor={id}>{label}{suffix && <span className="muted"> ({suffix})</span>}</label>
+    {options ? <select {...props}>{options.map((o) => Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>)}</select>
+      : textarea ? <textarea rows={3} {...props} /> : <input {...props} />}
+    {hint && <small id={id + 'h'}>{hint}</small>}
+  </div>
+}
+export const formData = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) }
+
+export function Modal({ title, onClose, children, wide }) {
+  const ref = useRef()
+  useEffect(() => { const d = ref.current; d.showModal(); return () => d.close() }, [])
+  return <dialog ref={ref} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
+    <div className="dialog"><header><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
+  </dialog>
+}
+export function Confirm({ title, text, action, onYes, onClose }) {
+  const [run, busy] = useAction()
+  return <Modal title={title} onClose={onClose}><p>{text}</p><div className="actions"><button className="btn" onClick={onClose}>Anuluj</button>
+    <button className="btn danger" disabled={busy} onClick={async () => { if (await run(onYes)) onClose() }}>{action}</button></div></Modal>
+}
+export const Empty = ({ title, children }) => <div className="empty"><strong>{title}</strong>{children && <div>{children}</div>}</div>
+export function Load({ q, children }) {
+  if (q.error) return <Empty title="Nie udało się wczytać danych">{q.error.message} <button className="link" onClick={q.reload}>Spróbuj ponownie</button></Empty>
+  return q.data ? children(q.data) : <div className="loading" role="status">Wczytuję…</div>
+}
+export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
+export const Head = ({ title, sub, children }) => <header className="head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header>
+
+export function MacroBar({ sum, target }) {
+  const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }
+  const all = kcal.p + kcal.f + kcal.c || 1
+  return <div className="macro">
+    <div className="macro-top"><b className="num">{nf(sum.kcal, 0)}</b> <span className="muted">{target ? `z ${nf(target.kcal, 0)} ` : ''}kcal</span></div>
+    <div className="macro-bar" aria-hidden="true">{['p', 'f', 'c'].map((k) => kcal[k] > 0 && <i key={k} className={'m-' + k} style={{ flexGrow: kcal[k] / all }} />)}</div>
+    <div className="macro-legend">{[['p', 'Białko'], ['f', 'Tłuszcz'], ['c', 'Węgle']].map(([k, l]) => <span key={k}><i className={'m-' + k} />{l} <b>{nf(sum[k], 0)}{target && <small> / {nf(target[k], 0)}</small>} g</b></span>)}</div>
+  </div>
+}
+
+// Jedna seria, jedna oś. points: [{date, value}] rosnąco po dacie
+export function LineChart({ points, unit, label }) {
+  const box = useRef(), [w, setW] = useState(560), [hover, setHover] = useState(null)
+  useEffect(() => {
+    const o = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)))
+    o.observe(box.current); return () => o.disconnect()
+  }, [])
+  const enough = points.length >= 2
+  const H = 200, L = 44, R = 54, T = 16, B = 28
+  const xs = points.map((p) => Date.parse(p.date)), ys = points.map((p) => p.value)
+  const lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(hi - lo, 1)
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => span / s <= 4) || span / 4
+  const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step)
+  const X = (i) => L + (w - L - R) * (xs[i] - xs[0]) / Math.max(xs.at(-1) - xs[0], 1), Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0))
+  const ticks = []; for (let v = y0; v <= y1 + step / 9; v += step) ticks.push(v)
+  const last = points.length - 1
+  const move = (e) => { const x = e.clientX - box.current.getBoundingClientRect().left; let b = 0; xs.forEach((_, i) => { if (Math.abs(X(i) - x) < Math.abs(X(b) - x)) b = i }); setHover(b) }
+  const key = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); setHover((h) => Math.min(last, Math.max(0, (h ?? last) + d))) } }
+  const h = hover !== null && points[hover] ? hover : null
+  return <div className="chart" ref={box}>
+    {!enough ? <p className="muted">Wykres pojawi się po dwóch pomiarach.</p> : <>
+      <svg width={w} height={H} role="img" tabIndex={0} onKeyDown={key} onBlur={() => setHover(null)} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}
+        aria-label={`${label}: od ${nf(ys[0])} do ${nf(ys[last])} ${unit}, ${dLong(points[0].date)} – ${dLong(points[last].date)}`}>
+        {ticks.map((v) => <g key={v}><line className="grid" x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} /><text x={L - 8} y={Y(v) + 4} textAnchor="end">{nf(v)}</text></g>)}
+        <text x={L} y={H - 6}>{dShort(points[0].date)}</text><text x={w - R} y={H - 6} textAnchor="end">{dShort(points[last].date)}</text>
+        <polyline className="series" points={points.map((p, i) => `${X(i)},${Y(p.value)}`).join(' ')} />
+        {h !== null && <line className="cross" x1={X(h)} x2={X(h)} y1={T} y2={H - B} />}
+        <circle className="dot" cx={X(h ?? last)} cy={Y(ys[h ?? last])} r="5" />
+        {h === null && <text className="end" x={X(last) + 10} y={Y(ys[last]) + 5}>{nf(ys[last])}</text>}
+      </svg>
+      {h !== null && <div className="tip" style={{ left: Math.min(Math.max(X(h), 60), w - 60) }}><b>{nf(ys[h])} {unit}</b>{dLong(points[h].date)}</div>}
+    </>}
+  </div>
+}

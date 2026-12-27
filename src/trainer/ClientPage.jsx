@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { addDays, ago, dLong, dShort, iso, nf, patch, post, put, del, useApi } from '../lib.js'
+import { Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+import { Progress, ReportCard, WorkoutCard } from '../shared.jsx'
+import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
+import { blank } from './Editors.jsx'
+
+export const inviteUrl = (code) => `${location.origin}/dolacz/${code}`
+export const ClientForm = ({ c = {}, onSubmit, busy, submit, isNew }) => <form className="form" onSubmit={(e) => onSubmit(formData(e))}><Field label="Imię i nazwisko" name="name" defaultValue={c.name} required maxLength={80} />
+  <div className="grid2">{isNew && <Field label="E-mail" suffix="opcjonalnie" name="email" type="email" />}<Field label="Telefon" suffix="opcjonalnie" name="phone" type="tel" defaultValue={c.phone} maxLength={40} /><Field label="Początek współpracy" name="start_date" type="date" defaultValue={c.start_date || iso()} required /><Field label="Raport co ile dni" name="report_every" type="number" min="1" max="90" defaultValue={c.report_every || 7} required /></div>
+  <Field label="Cel" name="goal" defaultValue={c.goal} maxLength={500} /><Field textarea label="Zdrowie i ograniczenia" name="health" defaultValue={c.health} maxLength={2000} hint="Kontuzje, choroby, alergie. Widzisz to tylko Ty." /><div className="actions"><button className="btn primary" disabled={busy}>{submit}</button></div></form>
+
+const TABS = [['', 'Przegląd'], ['trening', 'Trening'], ['dieta', 'Dieta'], ['raporty', 'Raporty'], ['postepy', 'Postępy'], ['platnosci', 'Płatności']]
+export default function ClientPage() {
+  const { id, tab = '' } = useParams(), q = useApi(`/clients/${id}`), nav = useNavigate(), [m, setM] = useState(null), [run, busy] = useAction()
+  useEffect(() => { document.querySelector('.tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab, !q.data])
+  const save = async (b, ok = 'Zapisano') => { if (await run(() => patch(`/clients/${id}`, b), ok)) { setM(null); q.reload() } }
+  const invite = async (c) => { if (await run(() => post(`/clients/${id}/invite`))) { await q.reload(); setM('invite') } }
+  return <Load q={q}>{(c) => <><Head title={c.name} sub={c.goal}><Link className="btn" to={`/wiadomosci/${c.id}`}><Icon n="chat" /> Napisz</Link><button className="btn" onClick={() => setM('edit')}>Edytuj dane</button></Head>
+    {!!c.archived && <div className="notice flat"><Icon n="alert" /><span><b>W archiwum</b><small>Podopieczny nie ma dostępu do aplikacji.</small></span><button className="btn small" onClick={() => save({ archived: false }, 'Przywrócono')}>Przywróć</button></div>}
+    {!c.joined && !c.archived && <div className="notice flat"><Icon n="user" /><span><b>Konto czeka na aktywację</b><small>Wyślij link, żeby podopieczny ustawił hasło.</small></span><button className="btn small" onClick={() => setM('invite')}>Pokaż link</button></div>}
+    <nav className="tabs" aria-label="Profil">{TABS.map(([k, l]) => <NavLink key={k} end to={`/podopieczni/${c.id}${k && '/' + k}`}>{l}{k === 'raporty' && c.reports.some((r) => !r.reply) && <i className="dot" title="Czeka na odpowiedź" />}</NavLink>)}</nav>
+    {tab === '' && <Overview c={c} reload={q.reload} />}
+    {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><h2 className="sec">Wykonane treningi</h2>{c.workouts.length ? <div className="stack tight">{c.workouts.map((w) => <WorkoutCard key={w.id} w={w} />)}</div> : <Empty title="Brak zapisanych treningów" />}</>}
+    {tab === 'dieta' && <Docs kind="diety" list={c.diets} c={c} reload={q.reload} />}
+    {tab === 'raporty' && (c.reports.length ? <div className="stack">{c.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={c.reports[i + 1]}>{!r.reply && <Reply r={r} reload={q.reload} />}</ReportCard>)}</div> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
+    {tab === 'postepy' && <Progress {...c} />}
+    {tab === 'platnosci' && <><div className="actions start"><button className="btn primary" onClick={() => setM('pay')}><Icon n="plus" /> Dodaj płatność</button></div>{c.payments.length ? <section className="panel"><PaymentRows list={c.payments} reload={q.reload} /></section> : <Empty title="Brak płatności" />}</>}
+    {m === 'pay' && <PaymentForm clientId={c.id} onDone={q.reload} onClose={() => setM(null)} />}
+    {m === 'invite' && <Modal title="Link dla podopiecznego" onClose={() => setM(null)}><InviteBox client={c} /></Modal>}
+    {m === 'edit' && <Modal title="Dane podopiecznego" onClose={() => setM(null)}><ClientForm c={c} busy={busy} onSubmit={save} submit="Zapisz" /><hr /><div className="actions start">{c.joined && !c.archived && <button className="btn small" disabled={busy} onClick={() => invite(c)}>Link do nowego hasła</button>}{!c.archived && <button className="btn small" disabled={busy} onClick={() => save({ archived: true }, 'Przeniesiono do archiwum')}>Do archiwum</button>}<button className="btn small danger" onClick={() => setM('del')}>Usuń na stałe</button></div></Modal>}
+    {m === 'del' && <Confirm title={`Usunąć: ${c.name}?`} text="Znikną treningi, raporty, zdjęcia, wiadomości i płatności. Tego nie da się cofnąć. Jeśli tylko kończycie współpracę, wybierz archiwum." action="Usuń na stałe" onClose={() => setM(null)} onYes={async () => { await del(`/clients/${c.id}`); nav('/podopieczni') }} />}</>}</Load>
+}
+function Reply({ r, reload }) {
+  const [run, busy] = useAction()
+  return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" required maxLength={4000} /><div className="actions"><button className="btn primary" disabled={busy}>Wyślij odpowiedź</button></div></form>
+}
+function Overview({ c, reload }) {
+  const [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = c.reports.filter((r) => r.data.weight)
+  const act = (fn, ok) => run(() => fn().then(reload), ok)
+  return <><dl className="kpis"><div><dt>Waga</dt><dd className="num">{w.length ? nf(w[0].data.weight) + ' kg' : '–'}</dd>{w.length > 1 && <small>{nf(w[0].data.weight - w.at(-1).data.weight)} kg od {dShort(w.at(-1).date)}</small>}</div><div><dt>Ostatni trening</dt><dd className="num">{ago(c.workouts[0]?.date)}</dd></div><div><dt>Następny raport</dt><dd className="num">{ago(c.nextReport)}</dd></div></dl>
+    <div className="split"><div className="stack">
+      {c.health && <section className="panel health"><h2><Icon n="alert" /> Zdrowie i ograniczenia</h2><p className="pre">{c.health}</p></section>}
+      <section className="panel"><div className="between"><h2>Nawyki</h2><button className="btn small" onClick={() => setAdd(!add)}>{add ? 'Anuluj' : 'Dodaj nawyk'}</button></div>
+        {add && <form className="form inline" onSubmit={async (e) => { const b = formData(e); if (await act(() => post(`/clients/${c.id}/habits`, b), 'Dodano nawyk')) setAdd(false) }}><Field label="Nazwa" name="name" placeholder="Kroki" required maxLength={80} /><Field label="Cel dzienny" name="target" type="number" min="0.01" step="any" required /><Field label="Jednostka" name="unit" maxLength={20} /><button className="btn primary" disabled={busy}>Dodaj</button></form>}
+        {c.habits.length ? <div className="scroll"><table className="habits"><thead><tr><th>Nawyk</th>{week.map((d) => <th key={d} className="r">{dShort(d)}</th>)}<th /></tr></thead><tbody>{c.habits.map((h) => <tr key={h.id}><td><b>{h.name}</b><small>cel {nf(h.target, 2)} {h.unit}</small></td>{week.map((d) => { const v = h.logs[d]; return <td key={d} className={'r' + (v >= h.target ? ' hit' : '')}>{v === undefined ? '–' : <>{v >= h.target && <Icon n="check" size={13} />}{nf(v, 2)}</>}</td> })}<td><IconBtn n="trash" label={`Usuń nawyk: ${h.name}`} onClick={() => confirm(`Usunąć nawyk „${h.name}” razem z historią?`) && act(() => del(`/habits/${h.id}`), 'Usunięto nawyk')} /></td></tr>)}</tbody></table></div> : !add && <Empty title="Brak nawyków">Dodaj na przykład kroki, wodę lub sen.</Empty>}</section></div>
+      <section className="panel"><h2>Notatki</h2><p className="muted">Widzisz je tylko Ty.</p><form className="form" onSubmit={async (e) => { const f = e.currentTarget, b = formData(e); if (await act(() => post(`/clients/${c.id}/notes`, b))) f.reset() }}><Field textarea label="Nowa notatka" name="text" required maxLength={4000} /><div className="actions"><button className="btn" disabled={busy}>Dodaj notatkę</button></div></form>
+        <ul className="rows">{c.notes.map((n) => <li key={n.id}><span><span className="pre">{n.text}</span><small>{dLong(n.created)}</small></span><IconBtn n="trash" label="Usuń notatkę" onClick={() => confirm('Usunąć notatkę?') && act(() => del(`/notes/${n.id}`))} /></li>)}</ul></section></div></>
+}
+function Docs({ kind, list, c, reload }) {
+  const plan = kind === 'plany', path = plan ? '/plans' : '/diets', tpl = useApi(path), nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [rm, setRm] = useState(null)
+  const create = async () => { const r = await run(() => post(path, { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind), clientId: c.id })); if (r) nav(`/${kind}/${r.id}`) }
+  return <><div className="actions start"><button className="btn primary" onClick={() => setPick(true)}>Przypisz z szablonu</button><button className="btn" disabled={busy} onClick={create}>{plan ? 'Ułóż nowy plan' : 'Ułóż nową dietę'}</button></div>
+    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <button className="btn small" disabled={busy} onClick={() => run(() => post(`${path}/${d.id}/activate`).then(reload), 'Zmieniono')}>Aktywuj</button>}
+      <IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section> : <Empty title={plan ? 'Brak planu treningowego' : 'Brak diety'}>Przypisz gotowy szablon albo ułóż coś od zera.</Empty>}
+    {pick && <Modal title="Wybierz szablon" onClose={() => setPick(false)}><p className="muted">Podopieczny dostanie kopię, którą możesz zmieniać bez wpływu na szablon.</p><Load q={tpl}>{(t) => t.length ? <ul className="rows">{t.map((x) => <li key={x.id}><b>{x.name}</b><button className="btn small" disabled={busy} onClick={async () => { if (await run(() => post(`${path}/${x.id}/copy`, { clientId: c.id }).then(reload), 'Przypisano')) setPick(false) }}>Przypisz</button></li>)}</ul> : <Empty title="Nie masz jeszcze szablonów"><Link to={`/${kind}`}>Utwórz pierwszy</Link></Empty>}</Load></Modal>}
+    {rm && <Confirm title={`Usunąć: ${rm.name}?`} text={rm.active ? 'Podopieczny używa tej wersji i straci do niej dostęp. Historia zostanie.' : 'Historia podopiecznego zostanie.'} action="Usuń" onClose={() => setRm(null)} onYes={() => del(`${path}/${rm.id}`).then(reload)} />}</>
+}

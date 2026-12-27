@@ -1,0 +1,54 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export async function api(method, path, body) {
+  let r
+  try {
+    r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) })
+  } catch { throw new Error('Brak połączenia. Sprawdź internet i spróbuj ponownie.') }
+  const data = await r.json().catch(() => ({}))
+  if (r.status === 401 && !['/login', '/me'].includes(path)) window.dispatchEvent(new Event('logged-out'))
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Coś poszło nie tak. Spróbuj ponownie.'), { status: r.status })
+  return data
+}
+export const get = (p) => api('GET', p), post = (p, b) => api('POST', p, b), put = (p, b) => api('PUT', p, b), patch = (p, b) => api('PATCH', p, b), del = (p) => api('DELETE', p)
+
+export function useApi(path, everyMs) {
+  const [state, set] = useState({})
+  const current = useRef(path)
+  current.current = path
+  const reload = useCallback(() => path ? get(path).then(
+    (data) => { if (current.current === path) set({ path, data }) },
+    (error) => { if (current.current === path) set((s) => s.path === path && s.data ? s : { path, error }) }) : Promise.resolve(), [path])
+  useEffect(() => {
+    reload()
+    if (!everyMs) return
+    const t = setInterval(() => document.hidden || reload(), everyMs)
+    return () => clearInterval(t)
+  }, [reload, everyMs])
+  const fresh = state.path === path
+  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
+}
+
+const pad = (n) => String(n).padStart(2, '0')
+export const iso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const toDate = (s) => new Date(s.length === 10 ? s + 'T12:00:00' : s)
+export const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d) }
+const fmt = (o) => { const f = new Intl.DateTimeFormat('pl-PL', o); return (s) => f.format(toDate(s)) }
+export const dShort = fmt({ day: 'numeric', month: 'short' }), dLong = fmt({ day: 'numeric', month: 'long', year: 'numeric' }), dWeek = fmt({ weekday: 'long', day: 'numeric', month: 'long' }), dTime = fmt({ hour: '2-digit', minute: '2-digit' }), dMonth = fmt({ month: 'long', year: 'numeric' })
+export const daysFrom = (s) => Math.round((toDate(iso()) - toDate(s)) / 864e5)
+export function ago(s) {
+  if (!s) return 'jeszcze nie'
+  const n = daysFrom(s)
+  return n === 0 ? 'dzisiaj' : n === 1 ? 'wczoraj' : n === -1 ? 'jutro' : n > 0 ? `${n} dni temu` : `za ${-n} dni`
+}
+export const nf = (n, max = 1) => Number(n).toLocaleString('pl-PL', { maximumFractionDigits: max })
+export const zl = (gr) => (gr / 100).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN', minimumFractionDigits: gr % 100 ? 2 : 0 })
+export function plural(n, one, few, many) {
+  const t = n % 10, h = n % 100
+  return `${n} ${n === 1 ? one : t > 1 && t < 5 && (h < 12 || h > 14) ? few : many}`
+}
+export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
+export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
+export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
+export const SCORES = { training: 'Trening', diet: 'Dieta', sleep: 'Sen', energy: 'Energia', stress: 'Stres' }
+export const SIDES = { front: 'Przód', side: 'Bok', back: 'Tył' }

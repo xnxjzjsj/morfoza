@@ -1,0 +1,117 @@
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { openDb } from '../server/db.js'
+import { createApp } from '../server/app.js'
+
+let base, server
+before(async () => {
+  server = createApp(openDb(':memory:'), { authLimit: 1000 }).listen(0)
+  await new Promise((r) => server.once('listening', r))
+  base = `http://localhost:${server.address().port}/api`
+})
+after(() => server.close())
+
+function agent() {
+  let cookie = ''
+  const call = async (method, path, body, want = 200) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) })
+    const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0]
+    const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.arrayBuffer()
+    assert.equal(r.status, want, `${method} ${path}: ${JSON.stringify(data)}`)
+    return data
+  }
+  return { get: (p, w) => call('GET', p, null, w), post: (p, b, w = 201) => call('POST', p, b, w), put: (p, b, w) => call('PUT', p, b, w), patch: (p, b, w) => call('PATCH', p, b, w), del: (p, w) => call('DELETE', p, null, w) }
+}
+let n = 0
+async function pair() {
+  const t = agent(), c = agent(), k = ++n
+  await t.post('/register', { name: 'Trener', email: `t${k}@x.pl`, password: 'haslo1234' })
+  const { id } = await t.post('/clients', { name: 'Klient', start_date: '2026-01-01' })
+  const { invite } = await t.get(`/clients/${id}`)
+  await c.post('/join', { code: invite, email: `c${k}@x.pl`, password: 'haslo1234' }, 200)
+  return { t, c, id, invite, k }
+}
+const plan = { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rir: '2', rest: 90, note: '' }] }] }
+const scores = { sleep: 4, energy: 4, stress: 2, diet: 5, training: 5 }
+
+test('zaproszenie działa raz, a nowy link resetuje hasło i wylogowuje stare sesje', async () => {
+  const { t, c, id, invite, k } = await pair()
+  await agent().post('/join', { code: invite, email: 'z@x.pl', password: 'haslo1234' }, 404)
+  const fresh = await t.post(`/clients/${id}/invite`, {}, 200)
+  await agent().post('/join', { code: fresh.invite, email: `c${k}@x.pl`, password: 'nowehaslo1' }, 200)
+  await c.get('/me', 401)
+  await agent().post('/login', { email: `c${k}@x.pl`, password: 'haslo1234' }, 401)
+  await agent().post('/login', { email: `c${k}@x.pl`, password: 'nowehaslo1' }, 200)
+})
+
+test('plan: szablon → podopieczny → trening; tylko jeden plan aktywny', async () => {
+  const { t, c, id } = await pair()
+  const tpl = await t.post('/plans', { name: 'FBW', data: plan })
+  const a = await t.post(`/plans/${tpl.id}/copy`, { clientId: id })
+  const b = await t.post(`/plans/${tpl.id}/copy`, { clientId: id })
+  assert.equal((await c.get('/my/home')).plan.id, b.id)
+  await t.post(`/plans/${a.id}/activate`, {}, 200)
+  assert.equal((await c.get('/my/home')).plan.id, a.id)
+  assert.deepEqual((await t.get(`/clients/${id}`)).plans.map((p) => p.active), [1, 0])
+  await c.post('/my/workouts', { date: '2026-01-02', day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: '62,5', r: 8 }] }] })
+  assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].sets[0].w, 62.5)
+  await c.post('/my/workouts', { date: '2026-01-02', day: 'A', items: [] }, 400)
+  await t.post('/plans', { name: 'X', data: { days: [{ name: 'A', items: [{}] }] } }, 400)
+})
+
+test('raport ze zdjęciem: odpowiedź trenera i dostęp do zdjęcia', async () => {
+  const { t, c, id } = await pair(), other = await pair()
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')
+  const r = await c.post('/my/reports', { date: '2026-01-08', data: { weight: 70, ...scores }, photos: { front: jpeg } })
+  await c.post('/my/reports', { date: '2026-01-08', data: { weight: 70, ...scores }, photos: { front: 'data:image/svg+xml;base64,AA==' } }, 400)
+  const seen = (await t.get(`/clients/${id}`)).reports
+  assert.equal(seen.length, 1)
+  const photo = `/photos/${seen[0].photos[0].id}`
+  await t.get(photo); await c.get(photo)
+  await other.t.get(photo, 404); await other.c.get(photo, 404); await agent().get(photo, 401)
+  await other.t.put(`/reports/${r.id}/reply`, { reply: 'x' }, 404)
+  await t.put(`/reports/${r.id}/reply`, { reply: 'Super' })
+  const home = await c.get('/my/home')
+  assert.equal(home.reports[0].reply, 'Super'); assert.equal(home.nextReport, '2026-01-15')
+})
+
+test('dane jednego trenera są niedostępne dla innych', async () => {
+  const a = await pair(), b = await pair()
+  const { id: p } = await a.t.post('/plans', { name: 'P', data: plan })
+  const { id: pay } = await a.t.post('/payments', { clientId: a.id, title: 'Miesiąc', amount: '349,99', due: '2026-01-01' })
+  const { id: h } = await a.t.post(`/clients/${a.id}/habits`, { name: 'Woda', target: 2 })
+  await b.t.get(`/clients/${a.id}`, 404); await b.t.patch(`/clients/${a.id}`, { name: 'x' }, 404); await b.t.del(`/clients/${a.id}`, 404)
+  await b.t.post(`/clients/${a.id}/invite`, {}, 404)
+  await b.t.get(`/plans/${p}`, 404); await b.t.put(`/plans/${p}`, { name: 'x', data: plan }, 404); await b.t.del(`/plans/${p}`, 404)
+  await b.t.post(`/plans/${p}/copy`, { clientId: b.id }, 404); await a.t.post(`/plans/${p}/copy`, { clientId: b.id }, 404)
+  await b.t.patch(`/payments/${pay}`, { paid: '2026-01-02' }, 404); await b.t.del(`/habits/${h}`, 404)
+  await b.t.post('/events', { clientId: a.id, title: 'x', date: '2026-01-01', time: '10:00', minutes: 30 }, 404)
+  await b.t.get(`/messages/${a.id}`, 404); await b.c.get(`/messages/${a.id}`, 404)
+  await b.c.put(`/my/habits/${h}`, { date: '2026-01-01', value: 1 }, 404)
+  await a.c.get('/clients', 403); await a.c.del(`/clients/${a.id}`, 403); await a.t.get('/my/home', 403)
+  assert.equal((await a.t.get('/payments'))[0].amount, 34999)
+  assert.equal('health' in await a.c.get('/me'), false)
+})
+
+test('czat liczy nieprzeczytane, archiwizacja odcina dostęp, usunięcie kasuje dane', async () => {
+  const { t, c, id } = await pair()
+  await c.post(`/messages/${id}`, { text: 'Hej' })
+  assert.equal((await t.get('/unread')).n, 1)
+  assert.equal((await t.get(`/messages/${id}`))[0].mine, 0)
+  assert.equal((await t.get('/unread')).n, 0)
+  await t.patch(`/clients/${id}`, { archived: true })
+  await c.get('/me', 401)
+  await t.del(`/clients/${id}`); await t.get(`/clients/${id}`, 404)
+})
+
+test('pulpit zgłasza zaległości; wydarzenia mogą się powtarzać', async () => {
+  const { t, id } = await pair()
+  await t.post('/payments', { clientId: id, title: 'Miesiąc', amount: 100, due: '2026-01-01' })
+  assert.deepEqual((await t.get('/dashboard')).alerts.map((a) => a.kind).sort(), ['late', 'payment', 'plan'])
+  await t.post('/events', { title: 'Trening', date: '2026-03-02', time: '10:00', minutes: 60, weeks: 3 })
+  assert.deepEqual((await t.get('/events?from=2026-03-01&to=2026-03-31')).map((e) => e.date), ['2026-03-02', '2026-03-09', '2026-03-16'])
+})
+
+test('żądania inne niż JSON są odrzucane', async () => {
+  assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
+})

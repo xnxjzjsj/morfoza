@@ -1,0 +1,88 @@
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status }
+}
+export const bad = (m) => { throw new HttpError(400, m) }
+
+export function text(v, label, { max = 200, optional = false } = {}) {
+  const s = typeof v === 'string' ? v.trim() : ''
+  if (!s && !optional) bad(`Uzupełnij pole: ${label}.`)
+  if (s.length > max) bad(`Pole „${label}” może mieć najwyżej ${max} znaków.`)
+  return s
+}
+export function num(v, label, { min = 0, max = 1e6, optional = false, int = false } = {}) {
+  if (v === '' || v === null || v === undefined) return optional ? null : bad(`Uzupełnij pole: ${label}.`)
+  const n = Number(typeof v === 'string' ? v.replace(',', '.') : v)
+  if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) bad(`Pole „${label}” musi być liczbą od ${min} do ${max}.`)
+  return n
+}
+export function date(v, label = 'data') {
+  if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(v)) bad(`Podaj poprawną wartość: ${label}.`)
+  const d = new Date(v + 'T00:00:00Z')
+  if (isNaN(d) || d.toISOString().slice(0, 10) !== v) bad(`Podaj poprawną wartość: ${label}.`)
+  return v
+}
+export function email(v) {
+  const s = text(v, 'e-mail').toLowerCase()
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : bad('Podaj poprawny adres e-mail.')
+}
+export const password = (v) => (typeof v === 'string' && v.length >= 8 && v.length <= 200) ? v : bad('Hasło musi mieć co najmniej 8 znaków.')
+export function url(v) {
+  const s = text(v, 'link do filmu', { max: 500, optional: true })
+  return !s || /^https?:\/\/\S+$/i.test(s) ? s : bad('Link do filmu musi zaczynać się od https://')
+}
+const list = (v, label, max) => Array.isArray(v) && v.length <= max ? v.map((x) => x ?? {}) : bad(`Nieprawidłowa lista: ${label}.`)
+const opt = (max) => ({ max, optional: true })
+
+export const planData = (d) => ({
+  note: text(d?.note, 'uwagi', opt(4000)),
+  days: list(d?.days, 'dni', 14).map((day) => ({
+    name: text(day.name, 'nazwa dnia'),
+    items: list(day.items, 'ćwiczenia', 40).map((i) => ({
+      exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
+      name: text(i.name, 'ćwiczenie'),
+      sets: num(i.sets, 'serie', { min: 1, max: 20, int: true }),
+      reps: text(i.reps, 'powtórzenia', { max: 30 }),
+      rir: text(i.rir, 'RIR', opt(10)),
+      rest: num(i.rest, 'przerwa', { max: 900, int: true }),
+      note: text(i.note, 'uwaga', opt(500)),
+    })),
+  })),
+})
+export const dietData = (d) => ({
+  note: text(d?.note, 'uwagi', opt(4000)),
+  target: Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(d?.target?.[k], 'cel dzienny', { max: 20000 })])),
+  meals: list(d?.meals, 'posiłki', 12).map((m) => ({
+    name: text(m.name, 'nazwa posiłku'),
+    recipe: text(m.recipe, 'przygotowanie', opt(3000)),
+    items: list(m.items, 'produkty', 40).map((i) => ({
+      name: text(i.name, 'produkt'),
+      grams: num(i.grams, 'gramatura', { max: 5000 }),
+      ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k], 'makroskładniki', { max: 1000 })])),
+    })),
+  })),
+})
+export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
+  exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
+  name: text(i.name, 'ćwiczenie'),
+  sets: list(i.sets, 'serie', 30).map((s) => ({
+    w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
+    r: num(s.r, 'powtórzenia', { max: 1000 }),
+  })),
+})).filter((i) => i.sets.length)
+
+const MEASURES = { weight: ['waga', 20, 400], waist: ['talia', 20, 300], hips: ['biodra', 20, 300], chest: ['klatka', 20, 300], arm: ['ramię', 5, 100], thigh: ['udo', 10, 150] }
+const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
+export const reportData = (d) => ({
+  ...Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: k !== 'weight' })])),
+  ...Object.fromEntries(Object.entries(SCORES).map(([k, l]) => [k, num(d?.[k], l, { min: 1, max: 5, int: true })])),
+})
+export function photos(v) {
+  return Object.entries(v || {}).filter(([, s]) => s).map(([side, s]) => {
+    if (!['front', 'side', 'back'].includes(side)) bad('Nieprawidłowe zdjęcie.')
+    const m = typeof s === 'string' && s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)
+    const buf = m && Buffer.from(m[1], 'base64')
+    if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) bad('Zdjęcie musi być w formacie JPEG.')
+    if (buf.length > 2e6) bad('Zdjęcie jest za duże.')
+    return [side, buf]
+  })
+}
