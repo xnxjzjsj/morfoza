@@ -1,22 +1,23 @@
-# Blueprint dla render.com. Dysk (baza i zdjęcia) wymaga płatnego planu; na darmowym dane znikają po restarcie.
+# Blueprint dla render.com, plan darmowy. Serwer nie ma trwałego dysku, więc deploy/start.sh
+# odtwarza bazę z magazynu S3 (np. Backblaze B2) i na bieżąco kopiuje do niego zmiany.
 services:
   - type: web
     name: morfoza
     runtime: node
     region: frankfurt
-    plan: starter
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
+    plan: free
+    autoDeployTrigger: "off" # wdrożenie restartuje serwer, więc uruchamiaj je świadomie
+    buildCommand: npm ci --include=dev && npm run build && sh deploy/install-litestream.sh
+    startCommand: sh deploy/start.sh
     healthCheckPath: /api/health
-    disk:
-      name: dane
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - { key: NODE_VERSION, value: "22" }
-      - { key: DB_PATH, value: /var/data/morfoza.db }
+      - { key: DB_PATH, value: /tmp/morfoza/morfoza.db }
       - { key: COOKIE_SECURE, value: "1" }
       - { key: IP_HEADER, value: cf-connecting-ip } # Render stoi za Cloudflare
-      - { key: BACKUP_DIR, value: /var/data/kopie }
-      - { key: BACKUP_KEEP, value: "2" } # kopie leżą na tym samym dysku 1 GB
       - { key: REGISTRATION, value: closed } # tylko pierwsze konto trenera; open = każdy może założyć
+      # Dane magazynu wpisuje właściciel w panelu Rendera; nie trafiają do repozytorium
+      - { key: REPLICA_ENDPOINT, sync: false }
+      - { key: REPLICA_BUCKET, sync: false }
+      - { key: REPLICA_KEY_ID, sync: false }
+      - { key: REPLICA_KEY, sync: false }

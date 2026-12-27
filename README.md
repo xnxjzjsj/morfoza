@@ -50,7 +50,13 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
 
-Na render.com możesz użyć gotowego `render.yaml` (New → Blueprint, wybierz gałąź z kodem). Ta konfiguracja nie była jeszcze sprawdzona na żywo. Dysk jest podłączony do jednej instancji, więc każde wdrożenie oznacza kilka sekund przerwy.
+### Render, plan darmowy
+
+`render.yaml` (New → Blueprint) uruchamia aplikację bez opłat. Darmowy serwer nie ma trwałego dysku i usypia po 15 minutach bezczynności, więc `deploy/start.sh` przy starcie odtwarza bazę z magazynu zgodnego z S3, a potem Litestream kopiuje do niego zmiany co sekundę. Bez działającego magazynu aplikacja celowo nie wystartuje.
+
+W panelu Rendera ustaw `REPLICA_ENDPOINT` (np. `s3.eu-central-003.backblazeb2.com`), `REPLICA_BUCKET`, `REPLICA_KEY_ID` i `REPLICA_KEY`. Bucket ma być prywatny, a w Backblaze z regułą „Keep only the last version”.
+
+Ograniczenia: pierwsze wejście po uśpieniu trwa około minuty; zmiany zapisane w ostatniej sekundzie przed awarią albo w trakcie wdrożenia nowej wersji mogą przepaść. Do stałej pracy z podopiecznymi lepszy jest płatny plan z dyskiem: ustaw `plan: starter`, dodaj `disk` z `mountPath: /var/data` i zmień `DB_PATH` na `/var/data/morfoza.db`. Magazyn zostaje wtedy kopią poza serwerem.
 
 ## Podgląd bez serwera
 

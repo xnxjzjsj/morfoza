@@ -1,0 +1,15 @@
+# Ciągła kopia bazy w magazynie zgodnym z S3 (np. Backblaze B2). Wartości pochodzą ze zmiennych środowiska.
+access-key-id: ${REPLICA_KEY_ID}
+secret-access-key: ${REPLICA_KEY}
+dbs:
+  - path: ${DB_PATH}
+    replicas:
+      - type: s3
+        endpoint: ${REPLICA_ENDPOINT}
+        region: ${REPLICA_REGION}
+        bucket: ${REPLICA_BUCKET}
+        path: morfoza
+        force-path-style: true
+        sync-interval: 1s
+        snapshot-interval: 24h
+        retention: 72h
