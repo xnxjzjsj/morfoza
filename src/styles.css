@@ -210,4 +210,5 @@ th { position: relative }
 .weeks { display: grid; gap: 8px; margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--line) } .weeks .minis { display: grid; grid-template-columns: 76px repeat(3, 96px) 44px } .weeks .mini input { width: 100%; min-width: 0 } .weeks .wk { align-self: center; font-size: .867rem; font-weight: 500 } .weeks .wk small { display: block; color: var(--brand) } .addw { margin: 6px 12px 0 0 } .link.addw { padding-inline: 0 }
 @media (max-width: 480px) { .weeks { gap: 14px } .weeks .minis { grid-template-columns: repeat(3, minmax(0, 1fr)) 44px } .weeks .wk { grid-column: 1 / -1 } .weeks .wk small { display: inline; margin-left: 8px } }
 dialog .big-btn + .actions { margin-top: 14px } dialog .copy + .big-btn { margin-bottom: 14px }
-.rows .ops:has(> a) { flex-wrap: wrap; justify-content: flex-end }
+.trade { margin: 6px 0 0; padding-inline: 0 } .eitem .after { display: block }
+.docops { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
