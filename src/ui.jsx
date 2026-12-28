@@ -48,6 +48,10 @@ export function Field({ label, hint, textarea, options, suffix, className = '', 
     {hint && <small id={id + 'h'}>{hint}</small>}
   </div>
 }
+// Wybór osób z listy; ids to zaznaczone numery
+export function Whom({ list, ids, onChange }) {
+  return <fieldset className="whom"><legend>Do kogo</legend><button type="button" className="link" onClick={() => onChange(ids.length ? [] : list.map((c) => c.id))}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />{c.name}</label>)}</fieldset>
+}
 // Długa lista pokazuje najpierw najnowsze pozycje
 export function More({ list, first = 8, className = 'stack tight', children }) {
   const [n, setN] = useState(first), left = list.length - n

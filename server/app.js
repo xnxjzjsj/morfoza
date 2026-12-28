@@ -444,6 +444,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })
   })
 
+  const monday = () => addDays(day(), -((new Date(day() + 'T00:00:00Z').getUTCDay() + 6) % 7))
   const clientFields = (b) => ({
     name: v.text(b.name, 'imię i nazwisko', { max: 80 }), phone: v.text(b.phone, 'telefon', { max: 40, optional: true }),
     goal: v.text(b.goal, 'cel', { max: 500, optional: true }), health: v.text(b.health, 'zdrowie i ograniczenia', { max: 2000, optional: true }),
@@ -453,10 +454,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
+    (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
+    COALESCE(NULLIF(u.weekly, 0), (SELECT json_array_length(p.data, '$.days') FROM plans p WHERE p.client_id = u.id AND p.active = 1), 0) AS week_goal,
     (SELECT COUNT(*) FROM messages m WHERE m.client_id = u.id AND m.from_trainer = 0 AND m.read = 0) AS unread,
     (SELECT CASE m.text WHEN '' THEN 'Zdjęcie' ELSE m.text END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
-    FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, req.user.id)))
+    FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, monday(), req.user.id)))
   api.post('/clients', (req, res) => {
     const f = clientFields(req.body)
     const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
@@ -578,6 +581,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), now(), d.id)
       if (d.active && !filled(d.data)) announce(d.client_id, data)
       res.json({})
+    })
+    // Jeden szablon dla wielu osób: każda dostaje własną kopię
+    api.post(`/${t}/:id/assign`, (req, res) => {
+      const d = own(req, req.params.id), ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids)] : []
+      if (!ids.length || ids.length > 500) v.bad('Wybierz co najmniej jedną osobę.')
+      const to = ids.map((id) => clientOf(req, id)).filter((c) => !c.archived)
+      for (const c of to) create(req, d.name, d.data, c.id)
+      res.status(201).json({ count: to.length })
     })
     // clientId null zapisuje kopię jako szablon
     api.post(`/${t}/:id/copy`, (req, res) => {

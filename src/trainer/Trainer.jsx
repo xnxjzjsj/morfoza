@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
-import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, Whom } from '../ui.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
@@ -86,7 +86,7 @@ function Clients() {
     <div className="filters"><input type="search" placeholder="Szukaj po nazwisku" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div></div>
     <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && fold(c.name).includes(fold(text.trim())))
       return !list.length ? <Empty title={text ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{!c.joined && <span className="tag">jeszcze bez konta</span>}</span>
-        <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
+        <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col wk"><small>Ten tydzień</small>{c.week_goal ? <span className={c.week >= c.week_goal ? 'hit' : ''}>{c.week >= c.week_goal && <Icon n="check" size={14} />}{c.week} z {c.week_goal}</span> : c.week}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
     {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
     {made && <Modal title="Wyślij zaproszenie" onClose={() => setMade(null)}><InviteBox client={made} /><div className="actions"><button className="btn" onClick={() => nav(`/podopieczni/${made.id}`)}>Przejdź do profilu</button></div></Modal>}</>
 }
@@ -104,11 +104,11 @@ function Messages({ onRead }) {
 }
 
 function Broadcast({ list, onClose, onDone }) {
-  const [off, setOff] = useState([]), [run, busy] = useAction(), ids = list.filter((c) => !off.includes(c.id)).map((c) => c.id)
+  const [ids, setIds] = useState(list.map((c) => c.id)), [run, busy] = useAction()
   if (!list.length) return <Modal title="Napisz do wielu" onClose={onClose}><p>Nikt nie ma jeszcze konta. Najpierw wyślij podopiecznym zaproszenia.</p></Modal>
   return <Modal title="Napisz do wielu" onClose={onClose}><form className="form" onSubmit={async (e) => { const b = formData(e); if (await run(() => post('/broadcast', { ids, text: b.text }), 'Wysłano')) { onClose(); onDone() } }}>
     <p className="muted">Każda osoba dostanie wiadomość w swojej rozmowie i nie zobaczy pozostałych.</p>
-    <fieldset className="whom"><legend>Do kogo</legend><button type="button" className="link" onClick={() => setOff(ids.length ? list.map((c) => c.id) : [])}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={!off.includes(c.id)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== c.id) : [...off, c.id])} />{c.name}</label>)}</fieldset>
+    <Whom list={list} ids={ids} onChange={setIds} />
     <Field textarea rows={5} label="Wiadomość" name="text" required maxLength={4000} /><div className="actions"><button className="btn primary" disabled={busy || !ids.length}>Wyślij ({ids.length})</button></div></form></Modal>
 }
 

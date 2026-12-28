@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { ACTIVE, fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
-import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
+import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction, Whom } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
 export const blank = (kind) => kind === 'plany' ? { note: '', days: [{ name: 'Trening A', items: [] }] } : { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: ['Śniadanie', 'Obiad', 'Kolacja'].map((name) => ({ name, recipe: '', items: [] })) }
@@ -10,15 +10,21 @@ const KINDS = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięs
 const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Biceps', 'Triceps', 'Brzuch', 'Cardio', 'Inne']
 
 export function Templates({ kind }) {
-  const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), [ready, setReady] = useState(false), plan = kind === 'plany'
+  const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), [ready, setReady] = useState(false), [give, setGive] = useState(null), plan = kind === 'plany'
   const create = async () => { const r = await run(() => post(PATH[kind], { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind) })); if (r) nav(`/${kind}/${r.id}`) }
   return <><Head icon={plan ? 'lift' : 'food'} title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn" onClick={() => setReady(true)}><Icon n="book" /> {plan ? 'Gotowe plany' : 'Gotowe diety'}</button><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
     {ready && <Ready kind={kind} reload={q.reload} onClose={() => setReady(false)} />}
     <Load q={q}>{(list) => !list.length ? <Empty title="Nie masz jeszcze szablonów">Ułóż pierwszy albo weź gotowy i zmień go po swojemu.</Empty> : <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{plan ? `${plural(d.data.days.length, 'dzień', 'dni', 'dni')}, ${plural(d.data.days.reduce((s, x) => s + x.items.length, 0), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : `${nf(macros(d.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal, ${plural(d.data.meals.length, 'posiłek', 'posiłki', 'posiłków')}`}, zmieniono {dLong(d.updated)}</small></span>
-      <IconBtn n="copy" label={`Powiel: ${d.name}`} disabled={busy} onClick={() => run(() => post(`${PATH[kind]}/${d.id}/copy`).then(q.reload), 'Powielono szablon')} /><IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section>}</Load>
+      <button className="btn small" aria-label={`Przypisz: ${d.name}`} onClick={() => setGive(d)}>Przypisz</button><IconBtn n="copy" label={`Powiel: ${d.name}`} disabled={busy} onClick={() => run(() => post(`${PATH[kind]}/${d.id}/copy`).then(q.reload), 'Powielono szablon')} /><IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section>}</Load>
+    {give && <Assign kind={kind} doc={give} onClose={() => setGive(null)} />}
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Kopie przypisane podopiecznym zostaną bez zmian." action="Usuń szablon" onClose={() => setRm(null)} onYes={() => del(`${PATH[kind]}/${rm.id}`).then(q.reload)} />}</>
 }
 
+function Assign({ kind, doc, onClose }) {
+  const q = useApi('/clients'), [ids, setIds] = useState([]), [run, busy] = useAction(), plan = kind === 'plany'
+  return <Modal title={`Przypisz: ${doc.name}`} onClose={onClose}><p className="muted">Każda osoba dostanie własną kopię, która zastąpi {plan ? 'jej obecny plan' : 'jej obecną dietę'}. {plan ? 'Poprzedni zostanie w profilu.' : 'Poprzednia zostanie w profilu.'}</p>
+    <Load q={q}>{(all) => { const list = all.filter((c) => !c.archived); return list.length ? <div className="form"><Whom list={list} ids={ids} onChange={setIds} /><div className="actions"><button className="btn primary" disabled={busy || !ids.length} onClick={async () => { if (await run(() => post(`${PATH[kind]}/${doc.id}/assign`, { ids }), 'Przypisano')) onClose() }}>Przypisz ({ids.length})</button></div></div> : <Empty title="Nie masz jeszcze podopiecznych" /> }}</Load></Modal>
+}
 function Ready({ kind, onClose, reload }) {
   const path = '/ready' + PATH[kind], q = useApi(path), [run, busy] = useAction()
   return <Modal title={kind === 'plany' ? 'Gotowe plany' : 'Gotowe diety'} onClose={onClose}><p className="muted">Dodaj do swoich szablonów i zmień po swojemu.</p><Load q={q}>{(list) => <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.about}</small></span>{x.added ? <span className="tag on"><Icon n="check" size={14} /> dodany</span> : <button className="btn small" disabled={busy} aria-label={`Dodaj: ${x.name}`} onClick={() => run(() => post(path, { id: x.id }).then(() => Promise.all([q.reload(), reload()])), 'Dodano do szablonów')}>Dodaj</button>}</li>)}</ul>}</Load></Modal>
