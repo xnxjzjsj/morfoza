@@ -199,15 +199,18 @@ export function PushNotice({ user }) {
   return <section className="notice push" aria-label="Powiadomienia"><Icon n="bell" /><span><b>Włącz powiadomienia</b><small>{p.state === 'ios' ? HOWTO : user.role === 'trainer' ? 'Dowiesz się od razu o wiadomości i raporcie od podopiecznego.' : 'Dowiesz się od razu, gdy trener odpisze lub zmieni plan.'}</small></span>
     {p.state === 'off' && <button className="btn small" disabled={p.busy} onClick={p.on}>Włącz</button>}<IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { try { localStorage.setItem(seen(user.id), 1) } catch { /* zniknie do odświeżenia */ } setHidden(true) }} /></section>
 }
-function PushPanel({ user }) {
-  const p = usePush(user)
+const PUSH_KINDS = { trainer: { chat: 'Wiadomości', report: 'Raporty i ankiety' }, client: { chat: 'Wiadomości od trenera', plan: 'Nowy plan lub dieta', report: 'Termin raportu i odpowiedź trenera', event: 'Spotkania', pay: 'Płatności' } }
+function PushPanel({ user, setUser }) {
+  const p = usePush(user), [run, busy] = useAction()
+  const pick = (k, on) => run(async () => { const muted = await put('/push/kinds', { muted: on ? user.muted.filter((x) => x !== k) : [...user.muted, k] }); setUser({ ...user, muted }) })
   if (!user.push || !p.state) return null
   return <section className="panel"><h2>Powiadomienia</h2><p className="muted">{{
     on: 'Włączone na tym urządzeniu. Na ekranie blokady widać, od kogo jest wiadomość, ale nie jej treść.',
     off: user.role === 'trainer' ? 'Dostaniesz znać o nowej wiadomości i raporcie. Włącz je osobno na każdym urządzeniu.' : 'Dostaniesz znać o wiadomości od trenera, nowym planie, odpowiedzi na raport i terminie raportu.',
     denied: 'Zablokowane w ustawieniach. Zezwól Morfozie na powiadomienia w ustawieniach przeglądarki lub telefonu, a potem odśwież stronę.',
     ios: HOWTO, none: 'Ta przeglądarka nie obsługuje powiadomień.' }[p.state]}</p>
-    {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}</section>
+    {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}
+    {p.state === 'on' && user.muted && <fieldset className="kinds"><legend>O czym powiadamiać</legend>{Object.entries(PUSH_KINDS[user.role]).map(([k, l]) => <label className="check" key={k}><input type="checkbox" checked={!user.muted.includes(k)} disabled={busy} onChange={(e) => pick(k, e.target.checked)} /><span>{l}</span></label>)}<p className="muted">Wybór obowiązuje na wszystkich Twoich urządzeniach.</p></fieldset>}</section>
 }
 export function Account({ user, setUser, onLogout, children, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
@@ -217,7 +220,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
     <div className="cards acc">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
-      <PushPanel user={user} />
+      <PushPanel user={user} setUser={setUser} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
       {trainer && <PrivacyText />}

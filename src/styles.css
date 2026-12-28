@@ -200,3 +200,4 @@ th { position: relative }
 .chat .seek { justify-self: end; align-self: flex-end; margin-bottom: 8px } .earlier { display: block; margin: 0 auto 12px } .found span.pre { overflow-wrap: anywhere }
 td.two { white-space: nowrap; text-align: right }
 .supp { display: grid; grid-template-columns: 2fr 1fr 1.4fr 44px; gap: 8px; align-items: end; margin-bottom: 10px } .supp input { min-width: 0; width: 100% } @media (max-width: 480px) { .supp { grid-template-columns: 1fr 1fr 44px } .supp > label:first-child { grid-column: 1 / -1 } }
+.kinds { border: 0; padding: 0; margin: 20px 0 0; min-width: 0 } .kinds legend { padding: 0; font-weight: 600 } .kinds p { margin: 14px 0 0 }

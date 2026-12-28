@@ -247,6 +247,10 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     await other.t.del(`/events/${e.id}`, 404); await t.del(`/events/${e.id}`); assert.deepEqual(sent(), ['klient: Spotkanie odwołane'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
     await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])
+    // wyciszone rodzaje; trener nie wyciszy tego, czego nie dostaje, a wycofanie zgody przychodzi zawsze
+    await c.put('/push/kinds', { muted: 'x' }, 400); assert.deepEqual(await c.put('/push/kinds', { muted: ['chat', 'obcy'] }), ['chat']); assert.deepEqual((await c.get('/me')).muted, ['chat'])
+    await t.post(`/messages/${id}`, { text: 'x' }); assert.deepEqual(sent(), []); await t.post('/payments', { clientId: id, title: 'M', amount: 1, due: back(0) }); assert.deepEqual(sent(), ['klient: Nowa płatność'])
+    assert.deepEqual(await t.put('/push/kinds', { muted: ['pay', 'report', 'chat'] }), ['chat', 'report']); assert.equal('muted' in await t.get(`/clients/${id}`), false); await c.put('/push/kinds', { muted: [] }); await t.put('/push/kinds', { muted: [] })
     await other.t.del('/push'); assert.equal(subs(), 3)
     const phone = agent(); await phone.post('/login', { email: `c${k}@x.pl`, password: 'haslo1234' }, 200); await phone.post('/push', cd, 200)
     await c.post('/logout', {}, 200); assert.equal(subs(), 3) // to samo urządzenie po ponownym logowaniu

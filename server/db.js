@@ -122,6 +122,8 @@ const MIGRATIONS = [
    UPDATE plans SET since = substr(updated, 1, 10) WHERE active = 1; UPDATE diets SET since = substr(updated, 1, 10) WHERE active = 1;`,
   // Ćwiczenie na czas albo dystans: '' powtórzenia, 's', 'min', 'm'
   `ALTER TABLE exercises ADD COLUMN unit TEXT NOT NULL DEFAULT '';`,
+  // Rodzaje powiadomień, których ta osoba nie chce
+  `ALTER TABLE users ADD COLUMN muted TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

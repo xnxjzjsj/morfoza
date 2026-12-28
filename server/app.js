@@ -68,7 +68,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const perAccount = limiter(authLimit, 10 * 60e3, (req) => String(req.body.email || '').trim().toLowerCase())
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
-    push: push?.key,
+    push: push?.key, muted: JSON.parse(u.muted),
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
   })
   const freeEmail = (mail, exceptId = 0) => {
@@ -184,7 +184,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
-  const notify = (userId, title, body, url, tag) => { push?.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message)) }
+  // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
+  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay' }
+  const KINDS = { trainer: ['chat', 'report'], client: ['chat', 'plan', 'report', 'event', 'pay'] }
+  const notify = (userId, title, body, url, tag) => {
+    if (!push || JSON.parse(db.get('SELECT muted FROM users WHERE id = ?', userId)?.muted || '[]').includes(KIND[tag.split('-')[0]])) return
+    push.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message))
+  }
   if (push) {
     api.post('/push', (req, res) => {
       const { endpoint } = req.body, u = req.user.id
@@ -196,6 +202,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       res.json({})
     })
     api.delete('/push', (req, res) => { db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', String(req.body.endpoint || ''), req.user.id); res.json({}) })
+    api.put('/push/kinds', (req, res) => { const m = v.muted(req.body.muted, KINDS[req.user.role]); db.run('UPDATE users SET muted = ? WHERE id = ?', JSON.stringify(m), req.user.id); res.json(m) })
     api.post('/push/test', limiter(10, 10 * 60e3, byUser), async (req, res) => {
       if (!await push.notify(req.user.id, { title: 'Powiadomienia działają', body: 'Tak będą wyglądać na tym urządzeniu.', url: '/konto', tag: 'test' }, sessionOf(req))) throw new HttpError(502, 'Nie udało się wysłać powiadomienia. Wyłącz je i włącz ponownie.')
       res.json({})
@@ -497,7 +504,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, intake, phrases, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, intake, phrases, muted, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
