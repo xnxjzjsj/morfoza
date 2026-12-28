@@ -185,8 +185,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide' }
-  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'report', 'event', 'pay', 'guide'] }
+  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train' }
+  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide'] }
   const eventRow = (b) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
     return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
@@ -556,7 +556,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, intake, phrases, muted, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, trained, pay_info, privacy, intake, phrases, muted, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -833,6 +833,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
     if (!push || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
+      // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma
+      const today = day(), dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
+      if (hour < 18 && u.trained !== today && !u.consent_off && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date = ?', u.id, today)
+        && parse(db.get('SELECT data FROM plans WHERE client_id = ? AND active = 1', u.id))?.data.days.some((x) => x.items.length && x.dow?.includes(dow))) {
+        db.run('UPDATE users SET trained = ? WHERE id = ?', today, u.id)
+        notify(u.id, 'Masz dziś trening', 'Otwórz, żeby zobaczyć ćwiczenia.', '/trening', 'trening')
+      }
       const due = nextReport(u, u.last)
       if (due > day() || u.reminded === due) continue
       db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)

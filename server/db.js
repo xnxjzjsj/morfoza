@@ -137,6 +137,8 @@ const MIGRATIONS = [
    CREATE INDEX materials_trainer ON materials (trainer_id);`,
   // Grupa podopiecznego nadana przez trenera, na przykład „Online”
   "ALTER TABLE users ADD COLUMN tag TEXT NOT NULL DEFAULT ''",
+  // Dzień ostatniego przypomnienia o treningu
+  `ALTER TABLE users ADD COLUMN trained TEXT;`,
 ]
 
 export function openDb(path) {

@@ -261,6 +261,13 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     await t.post(`/events/${a}/accept`, {}, 200); await t.post(`/events/${a}/accept`, {}, 200); assert.deepEqual(sent(), ['klient: Termin przyjęty']); await c.del(`/my/events/${a}`, 404)
     await t.put(`/events/${b2}`, { ...ask, clientId: id, time: '11:00' }); assert.deepEqual(sent(), ['klient: Trener proponuje inny termin']); assert.equal((await week()).find((x) => x.id === b2).answer, '')
     await t.del(`/events/${b3}`); assert.deepEqual(sent(), ['klient: Ten termin nie pasuje trenerowi']); const b4 = (await c.post('/my/events', ask)).id; await c.del(`/my/events/${b4}`); assert.equal((await week()).length, 2); sent()
+    // przypomnienie o treningu w jego dniu: raz, przed wieczorem, nie po treningu
+    const wd = (new Date(back(0) + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, onDay = (dow) => ({ name: 'P', data: { note: '', days: [{ name: 'A', items, dow }] } })
+    await t.put(`/plans/${p.id}`, onDay([wd % 7 + 1])); app.remind(9); assert.deepEqual(sent(), []); await t.put(`/plans/${p.id}`, onDay([wd])); app.remind(18); assert.deepEqual(sent(), [])
+    app.remind(9); app.remind(10); assert.deepEqual(sent(), ['klient: Masz dziś trening']); assert.equal('trained' in await t.get(`/clients/${id}`), false)
+    db.run('UPDATE users SET trained = NULL WHERE id = ?', id); await c.put('/push/kinds', { muted: ['train'] }); app.remind(9); assert.deepEqual(sent(), []); await c.put('/push/kinds', { muted: [] })
+    db.run('UPDATE users SET trained = NULL WHERE id = ?', id); await c.post('/my/workouts', { date: back(0), uid: 'uid-trening-dnia', day: 'A', note: '', minutes: 30, items: [{ exerciseId: 1, name: 'P', sets: [{ w: 10, r: 5 }] }] }); app.remind(9); assert.deepEqual(sent(), [])
+    await t.put(`/plans/${p.id}`, plan(items)); sent()
     // nowy termin płatności przypomina się od nowa
     const pay = (await t.get('/payments'))[0]; await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(-1) }); await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(0) }); app.remind(12); assert.deepEqual(sent(), ['klient: Dzisiaj mija termin płatności'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
