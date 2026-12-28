@@ -42,6 +42,12 @@ export function ago(s) {
   const n = daysFrom(s)
   return n === 0 ? 'dzisiaj' : n === 1 ? 'wczoraj' : n === -1 ? 'jutro' : n > 0 ? `${n} dni temu` : `za ${-n} dni`
 }
+// Podwójna progresja: gdy ostatnio wszystkie serie doszły do górnej granicy powtórzeń, podpowiadamy większy ciężar
+export function nextLoad({ sets, reps }, last) {
+  const m = String(reps).trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/), top = m && Number(m[2] || m[1]), w = Math.min(...last.map((s) => s.w))
+  if (!top || last.length < sets || !(w > 0) || last.some((s) => s.r < top || s.w !== w)) return null
+  return { from: w, top, to: w + (w < 10 ? 1 : w < 100 ? 2.5 : 5) }
+}
 // Tydzień od poniedziałku. row: ile tygodni z rzędu cel był wykonany; bieżący liczy się dopiero, gdy jest gotowy
 export function weekGoal(workouts, goal) {
   const start = (s) => addDays(s, -((toDate(s).getDay() + 6) % 7)), now = start(iso()), n = {}

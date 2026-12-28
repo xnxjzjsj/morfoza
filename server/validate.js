@@ -45,6 +45,7 @@ const opt = (max) => ({ max, optional: true })
 
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
+  ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
   days: list(d?.days, 'dni', 14).map((day) => ({
     name: text(day.name, 'nazwa dnia'),
     items: list(day.items, 'ćwiczenia', 40).map((i) => ({
@@ -76,6 +77,7 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
   name: text(i.name, 'ćwiczenie'),
   ...(i.was && { was: text(i.was, 'ćwiczenie') }), // zamienione w trakcie treningu
+  ...(i.note && { note: text(i.note, 'notatka do ćwiczenia', opt(500)) }),
   sets: list(i.sets, 'serie', 30).map((s) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),

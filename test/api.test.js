@@ -415,6 +415,14 @@ test('serie: usunięcie jednej pozycji albo wszystkich kolejnych; gotowe odpowie
   await t.put('/phrases', { phrases: ['Super!', ' Brawo '] }); assert.deepEqual(await t.get('/phrases'), ['Super!', 'Brawo']); assert.deepEqual(await other.t.get('/phrases'), []); await t.put('/phrases', { phrases: [''] }, 400); assert.equal('phrases' in await t.get(`/clients/${id}`), false)
 })
 
+test('podpowiedź ciężaru i notatka do ćwiczenia', async () => {
+  const { nextLoad } = await import('../src/lib.js'), s = (...r) => r.map(([w, r]) => ({ w, r }))
+  assert.equal(nextLoad({ sets: 2, reps: '6-8' }, s([50, 8], [50, 9])).to, 52.5); assert.equal(nextLoad({ sets: 2, reps: '10' }, s([8, 10], [8, 10])).to, 9); assert.equal(nextLoad({ sets: 1, reps: '5' }, s([120, 5])).to, 125)
+  for (const [it, l] of [[{ sets: 2, reps: '6-8' }, s([50, 8], [50, 7])], [{ sets: 3, reps: '6-8' }, s([50, 8], [50, 8])], [{ sets: 2, reps: '6-8' }, s([50, 8], [55, 8])], [{ sets: 1, reps: '45' }, s([0, 60])], [{ sets: 1, reps: 'max' }, s([10, 60])], [{ sets: 1, reps: '8' }, []]]) assert.equal(nextLoad(it, l), null)
+  const { t, c, id } = await pair(); await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'x', note: 'Bark boli', sets: [{ w: 1, r: 1 }] }] }); assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].note, 'Bark boli')
+  const data = { note: '', days: [{ name: 'A', items: [] }] }, p = await t.post('/plans', { name: 'P', data: { ...data, hint: false } }); assert.equal((await t.get(`/plans/${p.id}`)).data.hint, false); await t.put(`/plans/${p.id}`, { name: 'P', data }); assert.equal('hint' in (await t.get(`/plans/${p.id}`)).data, false)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
