@@ -185,8 +185,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay' }
-  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'report', 'event', 'pay'] }
+  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide' }
+  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'report', 'event', 'pay', 'guide'] }
   const notify = (userId, title, body, url, tag) => {
     if (!push || JSON.parse(db.get('SELECT muted FROM users WHERE id = ?', userId)?.muted || '[]').includes(KIND[tag.split('-')[0]])) return
     push.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message))
@@ -621,6 +621,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     api.put(`/${t}/:id`, (req, res) => { change(req, t, read(req.body)); res.json({}) })
   }
   api.get('/materials', (req, res) => res.json(materialsOf(req.user.id)))
+  api.post('/materials/:id/tell', (req, res) => {
+    const m = db.get('SELECT id FROM materials WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
+    const to = db.all("SELECT id FROM users WHERE trainer_id = ? AND archived = 0 AND pass IS NOT NULL AND consent_off IS NULL", req.user.id)
+    for (const c of to) notify(c.id, 'Nowy materiał od trenera', 'Otwórz, żeby przeczytać.', '/materialy', `material-${m.id}`)
+    res.json({ count: to.length })
+  })
   editable('materials', (b) => {
     const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), updated: now() }
     return row.text || row.url ? row : v.bad('Dodaj treść albo link.')
