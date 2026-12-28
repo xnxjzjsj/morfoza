@@ -42,6 +42,8 @@ export default function ClientPage() {
 export function period(c, r, prev) {
   const from = prev?.date || addDays(r.date, -7), days = Math.max(1, daysFrom(from) - daysFrom(r.date)), inside = (d) => d > from && d <= r.date
   const goal = Math.round((c.weekly || c.planDays) * days / 7), done = c.workouts.filter((w) => inside(w.date)).length, out = [['Treningi', goal ? `${done} z ${goal}` : String(done), goal > 0 && done >= goal]]
+  const hard = c.workouts.filter((w) => w.effort && inside(w.date)).map((w) => w.effort)
+  if (hard.length) out.push(['Wysiłek', `śr. ${nf(hard.reduce((s, x) => s + x, 0) / hard.length)} z 5`])
   if (daysFrom(from) > 30) return { days, out }
   const meals = c.meals.filter((m) => inside(m.date)), sum = (f) => meals.reduce((s, m) => s + f(m), 0)
   if (meals.length) out.push(['Posiłki z diety', `${Math.round(sum((m) => m.done.length) / sum((m) => m.total) * 100)}%`, sum((m) => m.done.length) >= sum((m) => m.total) * 0.8])

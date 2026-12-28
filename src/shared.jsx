@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -131,7 +131,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
-export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
+export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 // Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów

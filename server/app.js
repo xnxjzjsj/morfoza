@@ -324,7 +324,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const exportOf = (u, extra) => ({
     wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
-    treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
+    treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
     wiadomosci: db.all('SELECT sent, from_trainer, text FROM messages WHERE client_id = ? ORDER BY id', u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
@@ -375,6 +375,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
   })
+  const effortOf = (b) => v.num(b.effort, 'wysiłek', { min: 1, max: 5, optional: true, int: true })
   const addWorkout = (clientId, b, by_trainer = 0) => {
     const items = v.workoutItems(b.items)
     if (!items.length) v.bad('Zaznacz co najmniej jedną wykonaną serię.')
@@ -386,13 +387,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
     return { records, id: db.insert('workouts', {
       client_id: clientId, uid, by_trainer, date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
-      minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }) }) }
+      minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) }) }
   }
   const fixWorkout = (old, b) => {
     const items = v.workoutItems(b.items), date = v.date(b.date)
     if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
-    db.run('UPDATE workouts SET date = ?, items = ?, minutes = ?, note = ? WHERE id = ?', date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
-      v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), old.id)
+    db.run('UPDATE workouts SET date = ?, items = ?, minutes = ?, note = ?, effort = ? WHERE id = ?', date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
+      v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), 'effort' in b ? effortOf(b) : old.effort, old.id)
     return {}
   }
   my.post('/workouts', (req, res) => res.status(201).json(addWorkout(req.user.id, req.body)))

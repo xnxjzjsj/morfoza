@@ -139,6 +139,8 @@ const MIGRATIONS = [
   "ALTER TABLE users ADD COLUMN tag TEXT NOT NULL DEFAULT ''",
   // Dzień ostatniego przypomnienia o treningu
   `ALTER TABLE users ADD COLUMN trained TEXT;`,
+  // Jak ciężko było: 1–5, brak oznacza brak odpowiedzi
+  `ALTER TABLE workouts ADD COLUMN effort INTEGER;`,
 ]
 
 export function openDb(path) {

@@ -82,6 +82,7 @@ export function plural(n, one, few, many) {
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
 export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
+export const EFFORT = ['', 'lekko', 'dość lekko', 'w sam raz', 'ciężko', 'na maksa']
 export const SCORES = { training: 'Trening', diet: 'Dieta', sleep: 'Sen', energy: 'Energia', stress: 'Stres' }
 // Waga z raportów i ważeń w jednej serii, rosnąco po dacie; w dniu raportu liczy się raport
 export function weighings({ reports, weights = [] }) {

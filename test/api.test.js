@@ -620,3 +620,11 @@ test('dni tygodnia: zapis, porządek i cel tygodnia', async () => {
   await t.put(`/plans/${p.id}`, plan([], undefined)); assert.deepEqual((await c.get('/my/home')).plan.data.days.map((x) => x.dow), [undefined, undefined]); assert.deepEqual(await goal(), [2, 2])
   for (const bad of [[0], [8], ['x'], [1.5], 'pon', [1, 2, 3, 4, 5, 6, 7, 1]]) await t.put(`/plans/${p.id}`, plan(bad), 400)
 })
+
+test('ocena wysiłku: opcjonalna, do poprawienia, trener jej nie skasuje', async () => {
+  const { t, c, id } = await pair(), date = new Date().toISOString().slice(0, 10), items = [{ exerciseId: 1, name: 'P', sets: [{ w: 10, r: 5 }] }], b = { date, day: 'A', note: '', minutes: 30, items }, all = async () => (await c.get('/my/home')).workouts.map((w) => w.effort)
+  for (const effort of [0, 6, 2.5, 'x']) await c.post('/my/workouts', { ...b, effort }, 400)
+  const w = await c.post('/my/workouts', { ...b, effort: 4 }); assert.deepEqual(await all(), [4]); await c.put(`/my/workouts/${w.id}`, { ...b, effort: '2' }); assert.deepEqual(await all(), [2]); await c.put(`/my/workouts/${w.id}`, b); assert.deepEqual(await all(), [2])
+  await c.put(`/my/workouts/${w.id}`, { ...b, effort: null }); assert.deepEqual(await all(), [null]); await c.del(`/my/workouts/${w.id}`)
+  const l = await t.post(`/clients/${id}/workouts`, b); await c.put(`/my/workouts/${l.id}`, { ...b, effort: 5 }); await t.put(`/workouts/${l.id}`, { ...b, note: 'x' }); assert.deepEqual(await all(), [5])
+})

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, UNITS, useApi } from '../lib.js'
+import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 
 import { copy } from '../offline.js'
@@ -24,6 +24,7 @@ export function AddExercise({ lib, used, onPick, onClose }) {
     {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
 }
 // Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
+export const Effort = ({ at, ...p }) => <fieldset className="rate"><legend>Jak ciężko było? <span className="muted">1 lekko, 5 na maksa</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n} title={EFFORT[n]}><input type="radio" name="effort" value={n} aria-label={`${n}, ${EFFORT[n]}`} {...(p.onChange ? { checked: at === n } : { defaultChecked: at === n })} {...p} /><span>{n}</span></label>)}</div></fieldset>
 const filled = (x) => x.r !== ''
 export const SetRows = ({ i, hint, need, foot, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><small className="muted">{hint}</small>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
   <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onFocus={(e) => { e.target.dataset.more = alike(i.sets, n, filled) }} onChange={(e) => { const { value, dataset } = e.target; onChange((l) => setLoad(l, n, value, Number(dataset.more), filled)) }} /><span className="muted">kg ×</span>
@@ -34,11 +35,11 @@ export const SetRows = ({ i, hint, need, foot, onChange, children }) => <fieldse
 export function EditWorkout({ w, reload, onClose }) {
   const [items, setItems] = useState(() => w.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: String(s.w || ''), r: String(s.r) })) }))), [run, busy] = useAction()
   const sets = (a, fn) => setItems((l) => l.map((i, k) => k === a ? { ...i, sets: fn(i.sets) } : i)), left = items.some((i) => i.sets.length)
-  const save = async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => put(`/my/workouts/${w.id}`, { date: f.get('date'), minutes: f.get('minutes'), note: f.get('note'), items }).then(reload), 'Zapisano zmiany')) onClose() }
+  const save = async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => put(`/my/workouts/${w.id}`, { date: f.get('date'), minutes: f.get('minutes'), note: f.get('note'), effort: f.get('effort'), items }).then(reload), 'Zapisano zmiany')) onClose() }
   return <Modal title={`${w.day}, ${dLong(w.date)}`} onClose={onClose}><form className="form" onSubmit={save}>
     {items.map((i, a) => <SetRows key={a} i={i} need onChange={(fn) => sets(a, fn)} />)}
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} defaultValue={w.date} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" defaultValue={w.minutes ?? ''} /></div>
-    <Field textarea label="Jak poszło?" suffix="opcjonalnie" name="note" defaultValue={w.note} maxLength={2000} /><div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary" disabled={busy || !left}>Zapisz</button></div></form></Modal>
+    <Effort at={w.effort} /><Field textarea label="Jak poszło?" suffix="opcjonalnie" name="note" defaultValue={w.note} maxLength={2000} /><div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary" disabled={busy || !left}>Zapisz</button></div></form></Modal>
 }
 // Jedzenie spoza jadłospisu: bez liczenia kalorii, własnymi słowami, na dziś albo wczoraj
 export function FoodNote({ food = [], reload }) {
