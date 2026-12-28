@@ -34,7 +34,9 @@ export function joints(p, front) {
     [J.e1, J.a] = limb(J.s1, a, UP, FORE, -p.e); [J.e2, J.b] = limb(J.s2, b, UP, FORE, p.e)
     // Ręka lub noga skierowana do widza: łokieć i kolano podane wprost, bo na rysunku są skrócone
     if (p.E) { J.e1 = p.E; J.a = a; J.e2 = p.E2 || flip(p.E); J.b = b }
-    [J.k1, J.f] = limb(J.h1, f, TH, SH, p.k); [J.k2, J.g] = limb(J.h2, g, TH, SH, -p.k)
+    // Kolano zgina się głównie do widza, więc na boki widać tylko trzecią część ugięcia
+    const knee = (h, f, k) => { const [n, end] = limb(h, f, TH, SH, k); return [mix(mix(h, end, TH / (TH + SH)), n, 0.33), end] };
+    [J.k1, J.f] = knee(J.h1, f, p.k); [J.k2, J.g] = knee(J.h2, g, -p.k)
     if (p.K) { J.k1 = p.K; J.f = f; J.k2 = p.K2 || flip(p.K); J.g = g }
   } else {
     J.s1 = sho; J.h1 = hip; J.s2 = add(sho, [3, -1]); J.h2 = add(hip, [3, -1])
