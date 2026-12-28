@@ -271,6 +271,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     return db.all('SELECT * FROM reports WHERE client_id = ? ORDER BY date DESC, id DESC', id)
       .map((r) => ({ ...parse(r), photos: ph.filter((p) => p.report_id === r.id) }))
   }
+  // Najlepsze serie z treningów starszych niż te, które oddaje workoutsOf; bez nich rekordy zapominałyby o początkach
+  const oldBest = (id) => {
+    const best = new Map()
+    for (const w of db.all('SELECT date, items FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200', id).reverse()) for (const i of JSON.parse(w.items)) for (const s of i.sets) {
+      const b = best.get(i.exerciseId); if (s.w > 0 && (!b || s.w > b.w || (s.w === b.w && s.r > b.r))) best.set(i.exerciseId, { id: i.exerciseId, name: i.name, date: w.date, w: s.w, r: s.r })
+    }
+    return [...best.values()]
+  }
   const workoutsOf = (id) => db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(w, 'items'))
   const habitsOf = (id) => {
     const logs = db.all('SELECT l.* FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ? AND l.date >= ?', id, day(-30))
@@ -330,10 +338,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: active('plans'), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
+      plan: active('plans'), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
-      payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
+      // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
+      payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
   })
   my.post('/workouts', (req, res) => {
@@ -489,7 +498,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
+      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),

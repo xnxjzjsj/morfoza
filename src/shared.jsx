@@ -67,11 +67,11 @@ export function goalWay(pts, goal) {
   return { left: Math.abs(left), done: !!done, part: done ? 1 : all ? Math.min(1, Math.max(0, (now - from) / all)) : 0 }
 }
 const Way = ({ way, goal }) => <div className="way"><div className="between"><span>{way.done ? <b>Cel osiągnięty</b> : <>Do celu: <b className="num">{nf(way.left)} kg</b></>}</span><span className="muted">{nf(goal)} kg</span></div><div className="bar" aria-hidden="true"><i style={{ width: `${Math.round(way.part * 100)}%` }} /></div></div>
-export function Progress({ reports, workouts, weights, goal_kg }) {
+export function Progress({ reports, workouts, weights, goal_kg, oldBest = [] }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top')
   const asc = [...reports].reverse(), pts = m === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
-  const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map()
+  const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map(oldBest.map((x) => [x.id, x]))
   for (const w of [...workouts].reverse()) for (const i of w.items) {
     const top = LIFT[how][2](i.sets)
     for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date })

@@ -473,6 +473,13 @@ test('starsze wiadomości i szukanie w rozmowie', async () => {
   const find = (q, a = t) => a.get(`/messages/${id}/search?q=${encodeURIComponent(q)}`); assert.equal((await find('łokcia'))[0].mine, 1); assert.equal((await find('lokcia', c))[0].mine, 0); assert.equal((await find('0%')).length, 1); assert.equal((await find('m')).length, 50); await other.t.get(`/messages/${id}/search?q=mm`, 404); await t.get(`/messages/${id}/search?q=`, 400)
 })
 
+test('rekordy i zaległe płatności starsze niż ostatnia strona', async () => {
+  const { t, c, id } = await pair(), add = (n, w) => mem.run('INSERT INTO workouts (client_id, date, day, items, note) VALUES (?, ?, ?, ?, ?)', id, back(n), 'A', JSON.stringify([{ exerciseId: 1, name: 'Przysiad', sets: [{ w, r: 5 }] }]), '')
+  add(500, 150); for (let i = 1; i <= 200; i++) add(i + 1, 100); const h = await c.get('/my/home'); assert.equal(h.workouts.length, 200); assert.deepEqual(h.oldBest, [{ id: 1, name: 'Przysiad', date: back(500), w: 150, r: 5 }]); assert.equal((await t.get(`/clients/${id}`)).oldBest.length, 1)
+  assert.deepEqual((await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 120, r: 5 }] }] })).records, [])
+  await t.post('/payments', { clientId: id, title: 'Zaległa', amount: 100, due: back(40) }); await t.post('/payments', { clientId: id, title: 'Seria', amount: 100, due: back(-1), months: 24 }); assert.ok((await c.get('/my/home')).payments.some((p) => p.title === 'Zaległa'))
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
