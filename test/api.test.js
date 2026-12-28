@@ -628,3 +628,9 @@ test('ocena wysiłku: opcjonalna, do poprawienia, trener jej nie skasuje', async
   await c.put(`/my/workouts/${w.id}`, { ...b, effort: null }); assert.deepEqual(await all(), [null]); await c.del(`/my/workouts/${w.id}`)
   const l = await t.post(`/clients/${id}/workouts`, b); await c.put(`/my/workouts/${l.id}`, { ...b, effort: 5 }); await t.put(`/workouts/${l.id}`, { ...b, note: 'x' }); assert.deepEqual(await all(), [5])
 })
+
+test('pulpit: dwa treningi na maksa z rzędu', async () => {
+  const { t, c, id } = await pair(), items = [{ exerciseId: 1, name: 'P', sets: [{ w: 10, r: 5 }] }], go = (n, effort) => c.post('/my/workouts', { date: new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), day: 'A', note: '', minutes: 30, items, effort }), hard = async () => (await t.get('/dashboard')).alerts.filter((a) => a.kind === 'hard').length
+  await go(20, 5); await go(9, 5); assert.equal(await hard(), 0); await go(7, 5); assert.equal(await hard(), 1); await go(5, 4); assert.equal(await hard(), 0); await go(4, 5); assert.equal(await hard(), 0); await go(3, 5); assert.equal(await hard(), 1)
+  await t.post('/plans', { name: 'P', data: { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'P', sets: 3, reps: '8', rir: '', rest: 60, note: '' }] }] }, clientId: id }); assert.equal(await hard(), 0)
+})

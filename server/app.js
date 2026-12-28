@@ -507,6 +507,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
       if (c.plan && (c.workout || c.start_date) < day(-7)) add('idle', c, c.workout, 'trening')
     }
+    // Dwa ostatnie treningi „na maksa”; znika po lżejszym treningu albo po zmianie planu
+    for (const c of clients) if (c.workout >= day(-14) && !(c.fresh >= c.workout)) {
+      const last = db.all('SELECT date, effort FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 2', c.id)
+      if (last.length === 2 && last.every((w) => w.effort === 5 && w.date >= day(-14))) add('hard', c, c.workout, 'trening')
+    }
     // Na końcu listy: plan bez zmian od 8 tygodni i nic nowego w kolejce
     for (const c of clients) if (c.joined && c.fresh && c.fresh <= day(-56) && !c.next) add('old', c, c.fresh, 'trening')
     // 12 kolejnych okien 7-dniowych (ostatnie kończy się dziś) i 12 miesięcy

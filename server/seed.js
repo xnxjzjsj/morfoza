@@ -51,7 +51,7 @@ db.tx(() => {
     for (let i = total; i >= 0; i--) {
       const d = data.days[(total - i) % data.days.length], p = 1 - i / total
       const base = { 'Przysiad ze sztangą': squat, 'Wyciskanie sztangi leżąc': squat * .7, 'Martwy ciąg rumuński': squat * 1.1, 'Hip thrust': squat * 1.3 }
-      db.insert('workouts', { client_id: id, date: day(lastW - Math.round(i * 2.4)), day: d.name, minutes: 52 + (i * 7) % 18,
+      db.insert('workouts', { client_id: id, date: day(lastW - Math.round(i * 2.4)), day: d.name, minutes: 52 + (i * 7) % 18, effort: 2 + i % 2,
         items: JSON.stringify(d.items.map((it) => { const w = /Plank|Dead bug|Pompki|Bieżnia/.test(it.name) ? 0 : Math.round(((base[it.name] || squat * .4) * (1 + p * .35)) / 2.5) * 2.5
           return { exerciseId: it.exerciseId, name: it.name, sets: Array.from({ length: it.sets }, (_, s) => ({ w, r: Math.max(1, parseInt(it.reps) + (s < 2 ? 1 : 0)) })) } })) })
     }
