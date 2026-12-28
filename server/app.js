@@ -279,7 +279,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const mealsOf = (id) => db.all('SELECT date, diet_id, done, total FROM meal_logs WHERE client_id = ? AND date > ? ORDER BY date', id, day(-30)).map((r) => parse(r, 'done'))
   const intakeOf = (u) => u.intake ? JSON.parse(u.intake) : null
   const exportOf = (u, extra) => ({
-    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'start_date'].map((k) => [k, u[k]])), ankieta: intakeOf(u),
+    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
