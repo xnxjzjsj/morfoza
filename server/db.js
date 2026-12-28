@@ -130,6 +130,8 @@ const MIGRATIONS = [
   `CREATE TABLE sizes (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (client_id, date));`,
   // Odpowiedź podopiecznego na spotkanie: '', 'yes', 'no'
   `ALTER TABLE events ADD COLUMN answer TEXT NOT NULL DEFAULT '';`,
+  // Jedzenie spoza jadłospisu, własnymi słowami
+  `CREATE TABLE food_notes (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {

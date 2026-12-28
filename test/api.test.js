@@ -529,6 +529,12 @@ test('pomiary między raportami', async () => {
   assert.equal((await c.get('/my/export')).obwody.length, 1); await c.put('/my/consent', { given: false }); await t.put(`/clients/${id}/measures`, m(back(0), { waist: 85 }), 400)
 })
 
+test('jedzenie spoza jadłospisu', async () => {
+  const { t, c, id } = await pair(), food = async () => (await t.get(`/clients/${id}`)).food
+  await c.put('/my/food', { date: back(1), text: 'ciasto' }); await c.put('/my/food', { date: back(1), text: 'ciasto i latte' }); assert.deepEqual(await food(), [{ date: back(1), text: 'ciasto i latte' }])
+  await c.put('/my/food', { date: back(20), text: 'x' }, 400); assert.equal((await c.get('/my/export')).poza_jadlospisem.length, 1); await c.put('/my/food', { date: back(1), text: ' ' }); assert.deepEqual(await food(), [])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

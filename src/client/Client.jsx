@@ -4,7 +4,7 @@ import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong,
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
-import { AddExercise, EditWorkout, Week } from './Extra.jsx'
+import { AddExercise, EditWorkout, FoodNote, Week } from './Extra.jsx'
 import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, KindPick, useKind, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -87,7 +87,7 @@ function Today({ d, user, reload, draftKey }) {
 // Druga próba tego samego przycisku cofa odpowiedź
 function Going({ e, reload }) {
   const [run, busy] = useAction()
-  return <span className="seg going" role="group" aria-label={`Odpowiedź: ${e.title}, ${dWeek(e.date)}`}>{[['yes', 'Będę', 'Potwierdzono'], ['no', 'Nie mogę', 'Trener już wie']].map(([k, l, ok]) => <button key={k} type="button" disabled={busy} aria-pressed={e.answer === k} onClick={() => run(() => put(`/my/events/${e.id}`, { answer: e.answer === k ? '' : k }).then(reload), e.answer === k ? 'Cofnięto odpowiedź' : ok)}>{l}</button>)}</span>
+  return <span className="seg going" role="group" aria-label={`Odpowiedź: ${e.title}, ${dWeek(e.date)}`}>{[['yes', 'Będę', 'Potwierdzono'], ['no', 'Nie mogę', 'Zapisano, trener to zobaczy']].map(([k, l, ok]) => <button key={k} type="button" disabled={busy} aria-pressed={e.answer === k} onClick={() => run(() => put(`/my/events/${e.id}`, { answer: e.answer === k ? '' : k }).then(reload), e.answer === k ? 'Cofnięto odpowiedź' : ok)}>{l}</button>)}</span>
 }
 function Weigh({ pts, now, date, reload }) {
   const [run, busy] = useAction(), mean = weekMean(pts)
@@ -117,7 +117,7 @@ function Habit({ h, date, reload }) {
 
 function DietPage({ d, reload }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || d.plan?.data.days.length || 3} reload={reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || d.plan?.data.days.length || 3} reload={reload} /><div className="stack after"><FoodNote food={d.food} reload={reload} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {

@@ -15,11 +15,13 @@ export const get = (p) => api('GET', p), post = (p, b, o) => api('POST', p, b, o
 // keep: { get, set } pokazuje od razu ostatnią kopię z telefonu i odświeża ją w tle
 export function useApi(path, everyMs, keep) {
   const [state, set] = useState(() => { const data = keep?.get(); return data ? { path, data } : {} })
-  const current = useRef(path)
+  const current = useRef(path), asked = useRef(0), shown = useRef(0)
   current.current = path
-  const reload = useCallback(() => path ? get(path).then(
-    (data) => { keep?.set(data); if (current.current === path) set({ path, data }) },
-    (error) => { if (current.current === path) set((s) => s.path === path && s.data ? { ...s, offline: !error.status || error.status >= 500 } : { path, error }) }) : Promise.resolve(), [path])
+  // Odpowiedzi mogą dotrzeć nie po kolei: starsza nie może zastąpić nowszej
+  const late = (n) => n < shown.current || !(shown.current = n)
+  const reload = useCallback((n = 0) => path ? (n = ++asked.current, get(path)).then(
+    (data) => { if (late(n)) return; keep?.set(data); if (current.current === path) set({ path, data }) },
+    (error) => { if (!late(n) && current.current === path) set((s) => s.path === path && s.data ? { ...s, offline: !error.status || error.status >= 500 } : { path, error }) }) : Promise.resolve(), [path])
   useEffect(() => {
     reload()
     if (!everyMs) return

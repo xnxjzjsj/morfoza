@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { dLong, dShort, fold, iso, lastWeek, nf, put, UNITS } from '../lib.js'
-import { Empty, Field, IconBtn, Modal, useAction } from '../ui.jsx'
+import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, UNITS } from '../lib.js'
+import { Empty, Field, formData, IconBtn, Modal, useAction } from '../ui.jsx'
 
 const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
 export function Week({ d }) {
@@ -35,4 +35,11 @@ export function EditWorkout({ w, reload, onClose }) {
     {items.map((i, a) => <SetRows key={a} i={i} need onChange={(fn) => sets(a, fn)} />)}
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} defaultValue={w.date} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" defaultValue={w.minutes ?? ''} /></div>
     <Field textarea label="Jak poszło?" suffix="opcjonalnie" name="note" defaultValue={w.note} maxLength={2000} /><div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary" disabled={busy || !left}>Zapisz</button></div></form></Modal>
+}
+// Jedzenie spoza jadłospisu: bez liczenia kalorii, własnymi słowami, na dziś albo wczoraj
+export function FoodNote({ food = [], reload }) {
+  const [back, setBack] = useState(0), [run, busy] = useAction(), date = addDays(iso(), -back), was = food.find((x) => x.date === date)?.text || ''
+  return <section className="panel"><div className="between"><h2>Coś spoza jadłospisu?</h2><div className="seg" role="group" aria-label="Dzień">{['Dzisiaj', 'Wczoraj'].map((l, k) => <button key={l} type="button" aria-pressed={back === k} onClick={() => setBack(k)}>{l}</button>)}</div></div>
+    <form className="form" key={date} onSubmit={(e) => { const { text } = formData(e); run(() => put('/my/food', { date, text }).then(reload), text.trim() ? 'Zapisano' : 'Usunięto wpis') }}><textarea name="text" rows={2} maxLength={1000} aria-label="Co to było" placeholder="Na przykład: kawałek ciasta i latte" defaultValue={was} />
+      <div className="between"><small className="muted">Trener to zobaczy.</small><button className="btn" disabled={busy}>Zapisz</button></div></form></section>
 }

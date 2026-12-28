@@ -1,7 +1,7 @@
 // Wzór informacji o danych (art. 13 RODO). Trener może go zmienić w Koncie; pusty tekst oznacza wzór.
 export const privacyText = (t) => t.privacy || `Administratorem Twoich danych jest ${t.name}. Kontakt: ${t.email}.
 
-Jakie dane zbieram: imię, kontakt, cel współpracy, odpowiedzi z ankiety startowej (między innymi wiek, płeć i wzrost), treningi, pomiary ciała, zdjęcia sylwetki, samopoczucie, informacje o zdrowiu, wiadomości i płatności.
+Jakie dane zbieram: imię, kontakt, cel współpracy, odpowiedzi z ankiety startowej (między innymi wiek, płeć i wzrost), treningi, posiłki, pomiary ciała, zdjęcia sylwetki, samopoczucie, informacje o zdrowiu, wiadomości i płatności.
 
 Po co: żeby ułożyć plan i dietę, śledzić postępy, rozmawiać z Tobą i rozliczać współpracę. Podstawą jest umowa między nami (art. 6 ust. 1 lit. b RODO), obowiązki podatkowe (art. 6 ust. 1 lit. c RODO), a dla danych o zdrowiu Twoja wyraźna zgoda (art. 9 ust. 2 lit. a RODO).
 
