@@ -298,12 +298,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
   const foodOf = (id, from = '') => db.all('SELECT date, text FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from)
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
-  // Zapisuje stan z danego dnia: puste pola znikają, a pusty komplet usuwa pomiar
+  // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
   const setMeasures = (id, b) => {
-    const date = v.recent(b.date, day(), 3700), { weight, ...rest } = v.measures(b.data)
+    const date = v.recent(b.date, day(), 3700), { weight, ...rest } = v.measures(b.data), given = Object.keys(b.data || {}), all = !given.length
     db.tx(() => {
-      if (weight == null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', id, date); else setWeight(id, date, weight)
-      if (Object.keys(rest).length) db.run('INSERT INTO sizes VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET data = excluded.data', id, date, JSON.stringify(rest)); else db.run('DELETE FROM sizes WHERE client_id = ? AND date = ?', id, date)
+      if (weight != null) setWeight(id, date, weight); else if (all || given.includes('weight')) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', id, date)
+      const old = all ? {} : JSON.parse(db.get('SELECT data FROM sizes WHERE client_id = ? AND date = ?', id, date)?.data || '{}'), next = { ...Object.fromEntries(Object.entries(old).filter(([k]) => !given.includes(k))), ...rest }
+      if (Object.keys(next).length) db.run('INSERT INTO sizes VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET data = excluded.data', id, date, JSON.stringify(next)); else db.run('DELETE FROM sizes WHERE client_id = ? AND date = ?', id, date)
     })
     return {}
   }

@@ -71,7 +71,7 @@ const Way = ({ way, goal }) => <div className="way"><div className="between"><sp
 function MeasureForm({ d, path, date, reload, onClose }) {
   const [day, setDay] = useState(date || iso()), [run, busy] = useAction(), was = { weight: d.weights?.find((x) => x.date === day)?.value, ...d.sizes?.find((x) => x.date === day) }
   const send = (data, ok) => run(() => put(path, { date: day, data }).then(reload), ok).then((r) => r && onClose()), old = Object.keys(MEASURES).some((k) => was[k] != null)
-  return <Modal title={date ? 'Popraw pomiar' : 'Dodaj pomiar'} onClose={onClose}><form className="form" onSubmit={(e) => send(formData(e), 'Zapisano pomiar')}>
+  return <Modal title={date ? 'Popraw pomiar' : 'Dodaj pomiar'} onClose={onClose}><form className="form" onSubmit={(e) => { e.preventDefault(); const x = [...e.currentTarget.elements].filter((i) => i.name in MEASURES && i.value !== i.defaultValue); if (x.length) send(Object.fromEntries(x.map((i) => [i.name, i.value])), 'Zapisano pomiar'); else onClose() }}>
     <Field label="Data" name="date" type="date" max={iso()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} required />
     <div className="grid2" key={day}>{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} label={l} suffix={u} name={k} type="number" step="0.1" min={k === 'weight' ? 20 : 5} max="400" inputMode="decimal" defaultValue={was[k] ?? ''} />)}</div>
     <p className="muted">Wpisz to, co zmierzono. Reszta może zostać pusta.</p>
