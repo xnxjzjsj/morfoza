@@ -164,3 +164,10 @@ th { position: relative }
 }
 @media (max-width: 370px) { .srow { grid-template-columns: 22px minmax(0, 1fr) 58px 58px 44px; gap: 6px } .shead span:first-child { font-size: 0 } .tick { width: 44px } .rest span { display: none } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+.print { display: none }
+@media print {
+  @page { margin: 16mm } :root { color-scheme: light } body { background: #fff; color: #111; font-size: 11pt } body > :not(.print) { display: none !important }
+  .print { display: block } .print h1 { font-size: 18pt; margin-bottom: 6pt } .print h2 { font-size: 13pt; margin: 14pt 0 4pt } .print p { margin: 4pt 0; color: #444 } .print section { break-inside: avoid } .print small { display: block; color: #555 }
+  .print table { width: 100%; border-collapse: collapse } .print th, .print td { padding: 5pt 6pt; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; color: #111; font-size: 10pt; white-space: normal } .print .r { text-align: right } .print .w { width: 32% }
+}

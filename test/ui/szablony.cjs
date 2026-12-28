@@ -10,5 +10,12 @@ const { chromium, devices } = require('playwright'); const S = process.env.OUT, 
     const got = await t.locator('.grid4 input').evaluateAll((l) => l.map((x) => Number(x.value))); if (got[0] !== 1750 || got[1] !== 140) throw Error(got.join(' ')); await t.click('text="Zapisz"'); await t.waitForSelector('text=Zapisano')
   })
   await step('spotkanie do kalendarza', async () => { const [d] = await Promise.all([k.waitForEvent('download'), k.locator('text=Dodaj do kalendarza').first().click()]); if (d.suggestedFilename() !== 'spotkanie.ics') throw Error(d.suggestedFilename()); await k.locator('.cal').first().scrollIntoViewIfNeeded(); await k.screenshot({ path: S + 'spotkanie.png' }) })
+  await step('wydruk planu i diety', async () => {
+    for (const [p, path, file, must] of [[k, '/dieta', 'druk-dieta.pdf', 'Śniadanie'], [k, '/trening', 'druk-plan.pdf', 'Trening A']]) {
+      await p.addInitScript(() => { window.print = () => { window.printed = true } }); await p.goto(U + path); await p.click('text=Drukuj lub PDF'); await p.waitForFunction(() => window.printed)
+      await p.emulateMedia({ media: 'print' }); if (!await p.locator('.print >> text=' + must).first().isVisible() || await p.locator('.cnav').isVisible()) throw Error(path); await p.pdf({ path: S + file, format: 'A4' }); await p.screenshot({ path: S + file.replace('pdf', 'png') }); await p.emulateMedia({ media: null })
+      if (await p.locator('.print').isVisible()) throw Error('widać na ekranie')
+    }
+  })
   console.log('błędy konsoli', errs); await b.close()
 })()

@@ -83,6 +83,8 @@ export async function toJpeg(file) {
 }
 // Wyszukiwanie bez polskich znaków i wielkości liter: „losos” znajduje „Łosoś”
 export const fold = (t) => t.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+// Liczba nieprzeczytanych wiadomości na ikonie aplikacji (tam, gdzie telefon to potrafi)
+export const appBadge = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}) } catch { /* brak obsługi */ } }
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
 // Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
 const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne']

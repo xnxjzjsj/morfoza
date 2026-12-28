@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
+import { PrintBtn } from '../shared.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
@@ -62,7 +63,7 @@ function EditorForm({ kind, doc }) {
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   const numIn = (g, i, it, key, label, p) => <label className="mini"><span>{label}</span><input value={it[key]} aria-label={`${it.name}: ${label}`} onChange={(e) => setItem(g, i, { [key]: e.target.value })} {...p} /></label>
   return <>{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
-    <Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link>
+    <div className="between"><Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link><PrintBtn doc={{ name, data: d }} plan={plan} className="btn small" /></div>
     <h1 className="sr">{plan ? 'Edycja planu' : 'Edycja diety'}</h1>
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
     {!plan && <section className="panel"><div className="between"><h2>Bilans dnia</h2><button type="button" className="btn small" onClick={() => setCalc(true)}>Policz zapotrzebowanie</button></div><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div>

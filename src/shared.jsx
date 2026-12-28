@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { put, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { createPortal } from 'react-dom'
+import { put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -84,6 +85,21 @@ function Shopping({ diet, onClose }) {
   const list = [...sum].filter(([, g]) => g > 0).sort((a, b) => a[0].localeCompare(b[0], 'pl')), amount = (g) => g >= 1000 ? `${nf(g / 1000, 2)} kg` : `${nf(g, 0)} g`
   return <Modal title="Lista zakupów" onClose={onClose}><div className="between"><span id="days">Na ile dni?</span><div className="seg" role="group" aria-labelledby="days">{[1, 3, 5, 7].map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}</div></div>
     <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
+}
+// Czysta, jasna kartka do druku albo zapisania jako PDF; na ekranie jej nie widać (.print w styles.css)
+export function PrintBtn({ doc, plan, className = 'btn' }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (!n) return
+    const was = document.title; document.title = doc.name
+    window.print()
+    const t = setTimeout(() => { document.title = was }, 1000); return () => clearTimeout(t)
+  }, [n])
+  if (import.meta.env.VITE_PREVIEW) return null
+  const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
+  return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> Drukuj lub PDF</button>{n > 0 && createPortal(<div className="print"><h1>{doc.name}</h1>{!plan && <p>{m(d.meals.flatMap((x) => x.items))}</p>}{d.note && <p className="pre">{d.note}</p>}
+    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {i.reps}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
+      : d.meals.map((x, k) => <section key={k}><h2>{x.name}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}</div>, document.body)}</>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
 export function MealCheck({ diet, meals, k, reload }) {

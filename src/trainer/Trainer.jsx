@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, dLong, dMonth, dShort, dWeek, get, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
+import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
 import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
@@ -14,6 +14,7 @@ const PAGES = [...GROUPS.flatMap(([, l]) => l), ['/konto', 'user', 'Konto']]
 export default function Trainer({ user, setUser, onLogout }) {
   const unread = useApi('/unread', 15000), loc = useLocation(), [open, setOpen] = useState(false), [find, setFind] = useState(false)
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) { e.preventDefault(); setFind(true) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
+  useEffect(() => { if (unread.data) appBadge(unread.data.n) }, [unread.data?.n])
   useEffect(() => { setOpen(false); setFind(false); window.scrollTo(0, 0) }, [loc.pathname])
   const item = ([to, n, l]) => <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} />{to === '/wiadomosci' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>
   return <div className="tapp">
@@ -41,8 +42,8 @@ export default function Trainer({ user, setUser, onLogout }) {
 }
 
 function Finder({ onClose }) {
-  const q = useApi('/clients'), [t, setT] = useState(''), nav = useNavigate(), s = t.trim().toLowerCase()
-  const hits = [...(q.data || []).map((c) => [`/podopieczni/${c.id}`, null, c.name, c.archived ? 'Archiwum' : 'Podopieczny']), ...PAGES.map(([to, n, l]) => [to, n, l, 'Strona'])].filter((x) => x[2].toLowerCase().includes(s)).slice(0, 8)
+  const q = useApi('/clients'), [t, setT] = useState(''), nav = useNavigate(), s = fold(t.trim())
+  const hits = [...(q.data || []).map((c) => [`/podopieczni/${c.id}`, null, c.name, c.archived ? 'Archiwum' : 'Podopieczny']), ...PAGES.map(([to, n, l]) => [to, n, l, 'Strona'])].filter((x) => fold(x[2]).includes(s)).slice(0, 8)
   const go = (to) => { onClose(); nav(to) }
   return <Modal title="Szukaj" onClose={onClose}><input type="search" autoFocus aria-label="Podopieczny lub strona" placeholder="Podopieczny lub strona" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && hits[0] && go(hits[0][0])} />
     {hits.length ? <ul className="hits">{hits.map(([to, n, l, k]) => <li key={to}><button onClick={() => go(to)}>{n ? <span className="chip"><Icon n={n} size={18} /></span> : <Avatar name={l} />}<b>{l}</b><small>{k}</small></button></li>)}</ul> : <Empty title="Nic nie znaleziono" />}</Modal>
@@ -83,7 +84,7 @@ function Clients() {
   const create = async (b) => { const r = await run(() => post('/clients', b)); if (r) { setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
   return <><Head icon="people" title="Podopieczni" sub="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
     <div className="filters"><input type="search" placeholder="Szukaj po nazwisku" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div></div>
-    <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && c.name.toLowerCase().includes(text.toLowerCase()))
+    <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && fold(c.name).includes(fold(text.trim())))
       return !list.length ? <Empty title={text ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{!c.joined && <span className="tag">jeszcze bez konta</span>}</span>
         <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
     {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
