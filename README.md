@@ -83,3 +83,14 @@ Ograniczenia: pierwsze wejście po uśpieniu trwa około minuty; zmiany zapisane
 - `src/trainer`, `src/client`: panel trenera i aplikacja podopiecznego (React)
 - `preview/`: zamienniki modułów Node dla podglądu bez serwera
 - `test/`: testy API, w tym rozdzielenia danych między trenerami; `test/ui/`: testy w przeglądarce
+
+## Aplikacja na telefon
+
+- **Android i iPhone bez sklepu:** po otwarciu Morfozy na telefonie pojawia się zachęta „Zainstaluj Morfozę na telefonie” (na iPhonie z instrukcją krok po kroku). To samo jest w Koncie.
+- **Plik na Androida (APK) i paczka do Google Play (AAB):** projekt w `android/`. Aplikacja pokazuje Morfozę z serwera, więc zmiany na serwerze widać od razu, bez nowego pliku. Budowanie wymaga JDK 21, Gradle 8.13+ i Android SDK 36:
+
+```bash
+cd android && MORFOZA_KLUCZ=/sciezka/morfoza.jks MORFOZA_HASLO=… gradle assembleRelease bundleRelease
+```
+
+Klucza do podpisu **nie ma w repozytorium** i nie wolno go tu dodać. Jego odcisk jest w `public/.well-known/assetlinks.json`; bez zgodnego odcisku aplikacja pokaże pasek adresu. Po dodaniu do Google Play trzeba dopisać tam drugi odcisk, z Play Console. Inny adres serwera: `-Pserwer=moja-domena.pl`. Każda nowa wersja w Google Play wymaga wyższego `versionCode`.

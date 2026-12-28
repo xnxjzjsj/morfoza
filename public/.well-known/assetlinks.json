@@ -1,0 +1,1 @@
+[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "pl.morfoza.app", "sha256_cert_fingerprints": ["55:C9:17:29:35:71:9E:F4:38:86:C5:AB:95:BC:BE:C9:11:9D:E3:E8:3E:DF:2B:62:8E:A0:CE:CE:B0:32:AA:08"] } }]

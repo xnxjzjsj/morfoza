@@ -4,3 +4,11 @@ data
 .env
 dist-preview
 bin
+
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.jks
+*.apk
+*.aab

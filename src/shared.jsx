@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
+import { install, installWay, watchInstall } from './install.js'
 
 export const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 // Zwroty, których trener używa często. Wybrany trafia na koniec pisanego tekstu.
@@ -201,6 +202,15 @@ const dl = (path, label, cls = 'btn') => !import.meta.env.VITE_PREVIEW && <a cla
 export { dl as DownloadLink }
 
 const HOWTO = 'W Safari dotknij Udostępnij, potem „Do ekranu początkowego”. Otwórz Morfozę z nowej ikony i włącz powiadomienia tutaj.'
+const WHY = 'Własna ikona, pełny ekran bez paska przeglądarki i działanie bez zasięgu.'
+const STEPS = ['Otwórz Morfozę w Safari.', 'Dotknij Udostępnij, czyli kwadratu ze strzałką w górę.', 'Wybierz „Do ekranu początkowego”, potem „Dodaj”.', 'Otwieraj Morfozę z nowej ikony i zaloguj się w niej.']
+const useInstall = () => useSyncExternalStore(watchInstall, () => import.meta.env.VITE_PREVIEW ? '' : installWay())
+const Steps = ({ onClose }) => <Modal title="Morfoza na iPhonie" onClose={onClose}><ol className="steps">{STEPS.map((x) => <li key={x}>{x}</li>)}</ol><p className="muted">Bez App Store i bez opłat. Od tej chwili Morfoza działa jak każda inna aplikacja.</p></Modal>
+function InstallBtn({ way, small }) {
+  const [how, setHow] = useState(false)
+  return <><button className={small ? 'btn small' : 'btn primary'} onClick={() => way === 'ios' ? setHow(true) : install().catch(() => {})}>{small ? (way === 'ios' ? 'Pokaż jak' : 'Zainstaluj') : <><Icon n="plus" size={18} /> {way === 'ios' ? 'Pokaż, jak zainstalować' : 'Zainstaluj aplikację'}</>}</button>{how && <Steps onClose={() => setHow(false)} />}</>
+}
+const InstallPanel = () => { const way = useInstall(); return way && <section className="panel"><h2>Aplikacja na telefon</h2><p className="muted">{WHY}</p><div className="actions start gap"><InstallBtn way={way} /></div></section> }
 function usePush(user) {
   const [state, set] = useState(null), [run, busy] = useAction()
   const check = () => pushState().then(set, () => set('none'))
@@ -210,11 +220,17 @@ function usePush(user) {
 }
 const seen = (id) => `morfoza-powiadomienia-${id}`
 // Zachęta na ekranie startowym; po zamknięciu nie wraca
+// Najpierw instalacja, potem powiadomienia: na iPhonie działają one dopiero w zainstalowanej aplikacji
 export function PushNotice({ user }) {
+  const way = useInstall(), key = 'morfoza-instalacja', [no, setNo] = useState(() => !!store.get(key))
+  if (!way || no || !matchMedia('(pointer: coarse)').matches) return <PushAsk user={user} />
+  return <section className="notice push" aria-label="Instalacja"><Icon n="plus" /><span><b>Zainstaluj Morfozę na telefonie</b><small>{WHY}</small></span><InstallBtn way={way} small /><IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { store.set(key, 1); setNo(true) }} /></section>
+}
+function PushAsk({ user }) {
   const p = usePush(user), [hidden, setHidden] = useState(() => { try { return !!localStorage.getItem(seen(user.id)) } catch { return false } })
-  if (hidden || !['off', 'ios'].includes(p.state)) return null
-  return <section className="notice push" aria-label="Powiadomienia"><Icon n="bell" /><span><b>Włącz powiadomienia</b><small>{p.state === 'ios' ? HOWTO : user.role === 'trainer' ? 'Dowiesz się od razu o wiadomości i raporcie od podopiecznego.' : 'Dowiesz się od razu, gdy trener odpisze lub zmieni plan.'}</small></span>
-    {p.state === 'off' && <button className="btn small" disabled={p.busy} onClick={p.on}>Włącz</button>}<IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { try { localStorage.setItem(seen(user.id), 1) } catch { /* zniknie do odświeżenia */ } setHidden(true) }} /></section>
+  if (hidden || p.state !== 'off') return null // iPhone przed instalacją dostaje zamiast tego zachętę do instalacji
+  return <section className="notice push" aria-label="Powiadomienia"><Icon n="bell" /><span><b>Włącz powiadomienia</b><small>{user.role === 'trainer' ? 'Dowiesz się od razu o wiadomości i raporcie od podopiecznego.' : 'Dowiesz się od razu, gdy trener odpisze lub zmieni plan.'}</small></span>
+    <button className="btn small" disabled={p.busy} onClick={p.on}>Włącz</button><IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { try { localStorage.setItem(seen(user.id), 1) } catch { /* zniknie do odświeżenia */ } setHidden(true) }} /></section>
 }
 const PUSH_KINDS = { trainer: { chat: 'Wiadomości', report: 'Raporty i ankiety', event: 'Odpowiedzi na spotkania' }, client: { chat: 'Wiadomości od trenera', plan: 'Nowy plan lub dieta', train: 'Trening w dniu z planu', report: 'Termin raportu i odpowiedź trenera', event: 'Spotkania', pay: 'Płatności', guide: 'Materiały' } }
 function PushPanel({ user, setUser }) {
@@ -237,7 +253,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
     <div className="cards acc">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
-      <PushPanel user={user} setUser={setUser} />
+      <InstallPanel /><PushPanel user={user} setUser={setUser} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
       {trainer && <PrivacyText />}

@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+// Adres serwera; inny: ./gradlew assembleRelease -Pserwer=moja-domena.pl
+def serwer = project.findProperty('serwer') ?: 'morfoza-47vk.onrender.com'
+
+android {
+    namespace 'pl.morfoza.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'pl.morfoza.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [serwer: serwer]
+        resValue 'string', 'adres', "https://${serwer}/"
+        resValue 'string', 'powiazanie', "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${serwer}\\\"}}]"
+    }
+    // Klucz nie leży w repozytorium (jest publiczne): ścieżka i hasło przychodzą ze zmiennych
+    signingConfigs {
+        release {
+            if (System.getenv('MORFOZA_KLUCZ')) {
+                storeFile file(System.getenv('MORFOZA_KLUCZ'))
+                storePassword System.getenv('MORFOZA_HASLO')
+                keyAlias 'morfoza'
+                keyPassword System.getenv('MORFOZA_HASLO')
+            }
+        }
+    }
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'); signingConfig signingConfigs.release } }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }

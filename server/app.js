@@ -826,6 +826,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   if (existsSync(dist)) {
     // Pliki w /assets mają skrót treści w nazwie, więc przeglądarka może trzymać je na stałe
     app.use('/assets', express.static(resolve(dist, 'assets'), { immutable: true, maxAge: '365d' }), (req, res) => { res.status(404).type('text').send('Nie znaleziono.') })
+    // Potwierdza Androidowi, że aplikacja ze sklepu lub pliku należy do tej strony (katalogi z kropką są domyślnie pomijane)
+    app.use('/.well-known', express.static(resolve(dist, '.well-known')), (req, res) => { res.status(404).type('text').send('Nie znaleziono.') })
     app.use(express.static(dist))
     app.use((req, res, next) => req.method === 'GET' ? res.sendFile('index.html', { root: dist }) : next())
   }

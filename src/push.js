@@ -1,7 +1,6 @@
 import { api, post } from './lib.js'
+import { installed, ios } from './install.js'
 
-const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
-const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 const able = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 const reg = () => navigator.serviceWorker.getRegistration('/')
