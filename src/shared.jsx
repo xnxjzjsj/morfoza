@@ -67,7 +67,7 @@ export function goalWay(pts, goal) {
   return { left: Math.abs(left), done: !!done, part: done ? 1 : all ? Math.min(1, Math.max(0, (now - from) / all)) : 0 }
 }
 const Way = ({ way, goal }) => <div className="way"><div className="between"><span>{way.done ? <b>Cel osiągnięty</b> : <>Do celu: <b className="num">{nf(way.left)} kg</b></>}</span><span className="muted">{nf(goal)} kg</span></div><div className="bar" aria-hidden="true"><i style={{ width: `${Math.round(way.part * 100)}%` }} /></div></div>
-export function Progress({ reports, workouts, weights, goal_kg, oldBest = [] }) {
+export function Progress({ name, reports, workouts, weights, goal_kg, oldBest = [] }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top')
   const asc = [...reports].reverse(), pts = m === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
@@ -91,6 +91,7 @@ export function Progress({ reports, workouts, weights, goal_kg, oldBest = [] }) 
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
     <Compare reports={reports} />
+    <Results name={name} reports={reports} workouts={workouts} weights={weights} />
   </div>
 }
 function Compare({ reports }) {
@@ -133,19 +134,34 @@ function Shopping({ diet, kind, week, onClose }) {
     <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
 }
 // Czysta, jasna kartka do druku albo zapisania jako PDF; na ekranie jej nie widać (.print w styles.css)
-export function PrintBtn({ doc, plan, className = 'btn' }) {
+function Paper({ title, className = 'btn', label = 'Drukuj lub PDF', children }) {
   const [n, setN] = useState(0)
   useEffect(() => {
     if (!n) return
-    const was = document.title; document.title = doc.name
+    const was = document.title; document.title = title
     window.print()
     const t = setTimeout(() => { document.title = was }, 1000); return () => clearTimeout(t)
   }, [n])
   if (import.meta.env.VITE_PREVIEW) return null
+  return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> {label}</button>{n > 0 && createPortal(<div className="print"><h1>{title}</h1>{children}</div>, document.body)}</>
+}
+// Podsumowanie całej współpracy na jednej kartce: pomiary, treningi i siła na początku i teraz
+function Results({ name, reports, workouts, weights }) {
+  const asc = [...reports].reverse(), diff = (a, b, u) => a === b ? 'bez zmian' : `${b > a ? '+' : '−'}${nf(Math.abs(b - a))} ${u}`
+  const sizes = Object.entries(MEASURES).map(([k, [l, u]]) => { const p = k === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[k] != null).map((r) => ({ date: r.date, value: r.data[k] })); return p.length > 1 && { l, u, a: p[0], b: p.at(-1) } }).filter(Boolean)
+  const lifts = new Map(), top = (sets) => sets.reduce((a, x) => x.w > a.w || (x.w === a.w && x.r > a.r) ? x : a)
+  for (const w of [...workouts].reverse()) for (const i of w.items) { if (!i.sets.some((x) => x.w > 0)) continue; const t = top(i.sets), o = lifts.get(i.exerciseId); lifts.set(i.exerciseId, o ? { ...o, n: o.n + 1, b: top([o.b, t]) } : { name: i.name, u: i.u, n: 1, a: t, b: t }) }
+  const strong = [...lifts.values()].filter((x) => x.n > 1).sort((x, y) => y.n - x.n).slice(0, 15), from = [sizes[0]?.a.date, workouts.at(-1)?.date].filter(Boolean).sort()[0]
+  if (!sizes.length && !strong.length) return null
+  return <div className="actions start"><Paper title={`Postępy: ${name}`} label="Drukuj postępy lub PDF"><p>Od {dLong(from)} do {dLong(iso())}. Zapisane treningi: {workouts.length}{workouts.length === 200 && ' ostatnich'}.</p>
+    {sizes.length > 0 && <section><h2>Pomiary</h2><table><thead><tr><th>Pomiar</th><th>Na początku</th><th>Teraz</th><th>Zmiana</th></tr></thead><tbody>{sizes.map((x) => <tr key={x.l}><td>{x.l}</td><td>{nf(x.a.value)} {x.u}<small>{dLong(x.a.date)}</small></td><td>{nf(x.b.value)} {x.u}<small>{dLong(x.b.date)}</small></td><td>{diff(x.a.value, x.b.value, x.u)}</td></tr>)}</tbody></table></section>}
+    {strong.length > 0 && <section><h2>Siła</h2><table><thead><tr><th>Ćwiczenie</th><th>Pierwszy trening</th><th>Najlepsza seria</th><th>Ciężar</th></tr></thead><tbody>{strong.map((x) => <tr key={x.name}><td>{x.name}</td><td>{setText(x.a, x.u)}</td><td>{setText(x.b, x.u)}</td><td>{diff(x.a.w, x.b.w, 'kg')}</td></tr>)}</tbody></table></section>}</Paper></div>
+}
+export function PrintBtn({ doc, plan, className }) {
   const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
-  return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> Drukuj lub PDF</button>{n > 0 && createPortal(<div className="print"><h1>{doc.name}</h1>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
+  return <Paper title={doc.name} className={className}>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
     {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
-      : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}{d.supps?.length > 0 && <section><h2>Suplementy</h2><table><tbody>{d.supps.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.dose}</td><td>{x.when}</td></tr>)}</tbody></table></section>}</div>, document.body)}</>
+      : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}{d.supps?.length > 0 && <section><h2>Suplementy</h2><table><tbody>{d.supps.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.dose}</td><td>{x.when}</td></tr>)}</tbody></table></section>}</Paper>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
 export function MealCheck({ diet, meals, k, kind, reload }) {
