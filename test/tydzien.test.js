@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso } from '../src/lib.js'
+import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -17,4 +17,12 @@ test('wartości ćwiczeń na dany tydzień planu', () => {
   const days = [{ name: 'A', items: [{ sets: 3, reps: '8', rir: '2', rest: 90, weeks: [{ sets: 4, reps: '6', rir: '1' }, { sets: 2, reps: '5', rir: '' }] }, { sets: 3, reps: '12' }] }], at = (w) => daysIn(days, w)[0].items.map((i) => [i.sets, i.reps, i.rir, i.rest])
   for (const w of [0, 1]) assert.deepEqual(at(w)[0], [3, '8', '2', 90])
   assert.deepEqual(at(2)[0], [4, '6', '1', 90]); assert.deepEqual(at(3)[0], [2, '5', '', 90]); assert.deepEqual(at(9)[0], [2, '5', '', 90]); assert.deepEqual(at(9)[1], [3, '12', undefined, undefined]); assert.equal(daysIn(days, 2)[0].items[0].weeks, undefined)
+})
+
+test('zmiana ciężaru przechodzi na kolejne takie same, niewykonane serie', () => {
+  const s = (...l) => l.map(([w, done]) => ({ w, done })), done = (x) => !!x.done, w = (l) => l.map((x) => x.w).join()
+  assert.equal(alike(s(['60'], ['60'], ['50'], ['60']), 0, done), 1)
+  assert.equal(alike(s(['60'], ['60', 1], ['60']), 0, done), 0)
+  assert.equal(w(setLoad(s(['60'], ['60'], ['60']), 1, '65', 1, done)), '60,65,65')
+  assert.equal(w(setLoad(s(['60'], ['60', 1], ['60']), 0, '65', 2, done)), '65,60,65')
 })

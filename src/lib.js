@@ -151,3 +151,8 @@ export const nextDay = (days, workouts) => {
 }
 // Grupy podopiecznych, alfabetycznie
 export const groupsOf = (list) => [...new Set(list.map((c) => c.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'))
+
+// Zmiana ciężaru w serii przechodzi na następne, jeszcze niewykonane, które miały ten sam ciężar.
+// Ile ich jest, liczymy raz, przy wejściu w pole, żeby w trakcie wpisywania nie złapać przypadkiem innej serii.
+export const alike = (sets, n, done) => { let k = n + 1; while (k < sets.length && sets[k].w === sets[n].w && !done(sets[k])) k++; return k - n - 1 }
+export const setLoad = (sets, n, w, more, done) => sets.map((x, k) => k === n || (k > n && k <= n + more && !done(x)) ? { ...x, w } : x)
