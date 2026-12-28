@@ -548,6 +548,13 @@ test('inne serie w kolejnych tygodniach planu', async () => {
   await t.post('/plans', body([{ sets: 0, reps: '6' }]), 400); await t.post('/plans', body(Array(12).fill({ sets: 3, reps: '6' })), 400)
 })
 
+test('plan zmieniony w drugim oknie nie znika po cichu', async () => {
+  const { t } = await pair(), { id } = await t.post('/plans', { name: 'P', data: plan }), { updated } = await t.get(`/plans/${id}`); await new Promise((r) => setTimeout(r, 3))
+  const next = await t.put(`/plans/${id}`, { name: 'Nowszy', data: plan, base: updated }); assert.equal(next.updated, (await t.get(`/plans/${id}`)).updated)
+  await t.put(`/plans/${id}`, { name: 'Stary', data: plan, base: updated }, 409); assert.equal((await t.get(`/plans/${id}`)).name, 'Nowszy')
+  await new Promise((r) => setTimeout(r, 3)); await t.put(`/plans/${id}`, { name: 'Dalej', data: plan, base: next.updated }); await t.put(`/plans/${id}`, { name: 'Mimo to', data: plan }); assert.equal((await t.get(`/plans/${id}`)).name, 'Mimo to')
+})
+
 test('materiały od trenera', async () => {
   const { t, c } = await pair(), other = await pair(), x = { title: 'Zakupy', text: 'lista', url: '' }, { id } = await t.post('/materials', x)
   assert.equal((await c.get('/my/materials'))[0].text, 'lista'); assert.equal((await c.get('/my/home')).materials, 1); assert.deepEqual(await other.c.get('/my/materials'), []); assert.deepEqual(await other.t.get('/materials'), [])

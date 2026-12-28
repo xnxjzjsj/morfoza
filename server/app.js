@@ -681,11 +681,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       res.status(201).json({ id: create(req, v.text(req.body.name, 'nazwa', { max: 120 }), clean(req.body.data), clientId) })
     })
     api.put(`/${t}/:id`, (req, res) => {
-      const d = own(req, req.params.id), data = clean(req.body.data)
-      db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), now(), d.id)
+      const d = own(req, req.params.id), data = clean(req.body.data), updated = now()
+      // base: wersja, od której zaczęto edycję; inna w bazie oznacza zapis z drugiego okna albo urządzenia
+      if (req.body.base && req.body.base !== d.updated) throw new HttpError(409, 'Nie zapisano: w międzyczasie powstała nowsza wersja.')
+      db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), updated, d.id)
       if (d.starts && !filled(data)) db.run(`UPDATE ${t} SET starts = NULL WHERE id = ?`, d.id) // opróżniony plan nie może sam się włączyć
       if (d.active && !filled(d.data)) announce(d.client_id, data)
-      res.json({})
+      res.json({ updated })
     })
     // Jeden szablon dla wielu osób: każda dostaje własną kopię
     api.post(`/${t}/:id/assign`, (req, res) => {

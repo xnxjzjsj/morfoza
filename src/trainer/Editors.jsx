@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, weekOf } from '../lib.js'
+import { UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, weekOf } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
 import { Materials } from './Materials.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction, Whom } from '../ui.jsx'
@@ -59,12 +59,13 @@ function Calc({ clientId, onSet, onClose }) {
     <div className="actions"><button className="btn primary" disabled={!r}>Ustaw jako cel</button></div></form></Modal>
 }
 export function Editor({ kind }) {
-  const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`)
-  return <Load q={q}>{(d) => <EditorForm key={d.id} kind={kind} doc={d} reload={q.reload} />}</Load>
+  const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`), [turn, setTurn] = useState(0)
+  return <Load q={q}>{(d) => <EditorForm key={`${d.id}-${turn}`} kind={kind} doc={d} reload={q.reload} restart={async () => { await get(`${PATH[kind]}/${id}`); await q.reload(); setTurn((n) => n + 1) }} />}</Load>
 }
 let uid = 0
 const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i) => ({ ...i, key: ++uid })) }))
-function EditorForm({ kind, doc, reload }) {
+function EditorForm({ kind, doc, reload, restart }) {
+  const base = useRef(doc.updated), [clash, setClash] = useState(false)
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
   const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false), [borrow, setBorrow] = useState(false)
   const ask = useAsk(), lib = useApi(plan ? '/exercises' : null)
@@ -77,7 +78,10 @@ function EditorForm({ kind, doc, reload }) {
   const setGroup = (g, p) => setGroups((l) => l.map((x, k) => k === g ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x))
   const setItem = (g, i, p) => setGroup(g, (x) => ({ items: x.items.map((y, k) => k === i ? { ...y, ...p } : y) }))
   const swap = (l, a, b) => { if (b < 0 || b >= l.length) return l; const c = [...l]; [c[a], c[b]] = [c[b], c[a]]; return c }
-  const store = async () => { await put(`${PATH[kind]}/${doc.id}`, { name, data: d }); setDirty(false) }, save = (e) => { e.preventDefault(); run(store, 'Zapisano') }
+  const store = async (force) => {
+    try { base.current = (await put(`${PATH[kind]}/${doc.id}`, { name, data: d, base: force === true ? undefined : base.current })).updated } catch (e) { if (e.status === 409) { setStart(false); setClash(true) } throw e }
+    setDirty(false)
+  }, save = (e) => { e.preventDefault(); run(store, 'Zapisano') }
   const add = (x) => { setGroup(pick, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, ...(x.unit ? { sets: x.unit === 'min' ? 1 : 3, reps: x.unit === 'min' ? '20' : '30', rir: '' } : { sets: 3, reps: '8-12', rir: '2' }), rest: x.unit === 'min' ? 0 : 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   // Kolejne tygodnie ćwiczenia: brak wpisów oznacza, że co tydzień jest tak samo
@@ -112,6 +116,7 @@ function EditorForm({ kind, doc, reload }) {
     <section className="panel"><Field textarea label="Uwagi do całości" suffix="opcjonalnie" value={d.note} maxLength={4000} onChange={(e) => change({ ...d, note: e.target.value })} />{plan && <label className="check"><input type="checkbox" checked={d.hint !== false} onChange={(e) => change({ ...d, hint: e.target.checked })} /><span>Podpowiadaj większy ciężar<small>Gdy ostatnio wszystkie serie doszły do górnej granicy powtórzeń, podopieczny zobaczy propozycję w trakcie treningu.</small></span></label>}</section>
     <div className="savebar"><span className="muted">{dirty ? 'Niezapisane zmiany' : 'Wszystko zapisane'}</span>{doc.client_id && <button type="button" className="btn" disabled={busy || dirty} onClick={() => run(() => post(`${PATH[kind]}/${doc.id}/copy`), 'Zapisano jako szablon')}>Zapisz jako szablon</button>}<button className="btn primary" disabled={busy || !dirty}>Zapisz</button></div>
     {pick !== null && <Picker kind={plan ? 'exercises' : 'products'} into={d[group][pick].name} onPick={add} onClose={() => setPick(null)} />}
+    {clash && <Modal title="Jest nowsza wersja" onClose={() => setClash(false)}><p>„{name}” zmieniono w innym oknie albo na innym urządzeniu. Którą wersję zostawić?</p><div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => run(restart, 'Wczytano nowszą wersję')}>Wczytaj nowszą</button><button type="button" className="btn primary" disabled={busy} onClick={async () => { if (await run(() => store(true), 'Zapisano Twoją wersję')) setClash(false) }}>Zapisz moją</button></div></Modal>}
     {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => blocker.proceed()}>Wyjdź bez zapisu</button></div></Modal>}
   </form></>
 }
