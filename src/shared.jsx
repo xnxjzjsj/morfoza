@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { put, api, post, patch, useApi, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { put, api, post, patch, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { Modal, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 
@@ -23,12 +23,14 @@ export function Chat({ clientId, onRead }) {
   </div>
 }
 
-export function Progress({ reports, workouts }) {
-  const [m, setM] = useState('weight'), [exId, setEx] = useState('')
-  const asc = [...reports].reverse(), pts = asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
+const LIFT = { top: ['Ciężar', 'Największy ciężar w serii na każdym treningu', (sets) => Math.max(...sets.map((s) => s.w))], one: ['1RM', 'Szacowany ciężar na jedno powtórzenie, liczony z serii do 12 powtórzeń', (sets) => Math.round(Math.max(...sets.map(oneRep)) * 2) / 2], vol: ['Objętość', 'Suma ciężaru ze wszystkich serii na każdym treningu', (sets) => sets.reduce((s, x) => s + x.w * x.r, 0)] }
+export function Progress({ reports, workouts, weights }) {
+  const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top')
+  const asc = [...reports].reverse(), pts = m === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
+  const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
   const lifts = new Map()
   for (const w of [...workouts].reverse()) for (const i of w.items) {
-    const top = Math.max(...i.sets.map((s) => s.w))
+    const top = LIFT[how][2](i.sets)
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
   const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
@@ -36,11 +38,12 @@ export function Progress({ reports, workouts }) {
   return <div className="stack">
     <section className="panel"><div className="between"><h2>Pomiary</h2><div className="seg" role="group" aria-label="Pomiar">{Object.entries(MEASURES).map(([k, [l]]) => <button key={k} aria-pressed={m === k} onClick={() => setM(k)}>{l}</button>)}</div></div>
       {pts.length > 0 && <p className="big"><b className="num">{nf(pts.at(-1).value)}</b> {MEASURES[m][1]} {diff !== false && <span className="muted">{diff > 0 ? '+' : ''}{nf(diff)} od {dShort(pts[0].date)}</span>}</p>}
+      {mean && mean.n > 1 && <p className="muted">Średnia z 7 dni: {nf(mean.value)} kg{before && `, w poprzednich 7 dniach ${nf(before.value)} kg`}</p>}
       <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} />
       {asc.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
         <tbody>{reports.map((r) => <tr key={r.id}><td>{dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r.data[k] == null ? '–' : nf(r.data[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
-    <section className="panel"><div className="between"><h2>Siła</h2>{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
-      {lift ? <><p className="muted">Największy ciężar w serii na każdym treningu</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}</section>
+    <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
+      {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}</section>
     <Compare reports={reports} />
   </div>
 }
@@ -67,7 +70,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> <span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 function Shopping({ diet, onClose }) {
   const [days, setDays] = useState(3), [run] = useAction(), sum = new Map()
@@ -110,11 +113,11 @@ function PushPanel({ user }) {
     ios: HOWTO, none: 'Ta przeglądarka nie obsługuje powiadomień.' }[p.state]}</p>
     {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}</section>
 }
-export function Account({ user, setUser, onLogout }) {
+export function Account({ user, setUser, onLogout, children }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
   const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
-  return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email}><button className="btn" onClick={onLogout}><Icon n="out" size={18} /> Wyloguj się</button></Head>
+  return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email}><button className="btn" onClick={onLogout}><Icon n="out" size={18} /> Wyloguj się</button></Head>{children}
     <div className="cards">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>

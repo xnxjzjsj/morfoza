@@ -75,6 +75,7 @@ export const dietData = (d) => ({
 export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
   name: text(i.name, 'ćwiczenie'),
+  ...(i.was && { was: text(i.was, 'ćwiczenie') }), // zamienione w trakcie treningu
   sets: list(i.sets, 'serie', 30).map((s) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),

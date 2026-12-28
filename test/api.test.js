@@ -282,6 +282,18 @@ test('wiadomość do wielu, dane do wpłat, superserie', async () => {
   assert.deepEqual((await t.get(`/plans/${p.id}`)).data.days[0].items.map((i) => i.ss), [true, undefined])
 })
 
+test('waga między raportami i zamiana ćwiczenia', async () => {
+  const { t, c, id } = await pair()
+  await c.put('/my/weight', { date: back(1), value: '80,4' }); await c.put('/my/weight', { date: back(0), value: 80 }); await c.put('/my/weight', { date: back(0), value: 79.8 })
+  assert.deepEqual((await t.get(`/clients/${id}`)).weights, [{ date: back(1), value: 80.4 }, { date: back(0), value: 79.8 }])
+  await c.post('/my/reports', { date: back(0), data: { weight: 79, ...scores } })
+  assert.deepEqual((await t.get('/dashboard')).people[0].weight.map((p) => p.value), [80.4, 79]) // raport ma pierwszeństwo
+  await c.put('/my/weight', { date: back(1), value: '' }); assert.equal((await c.get('/my/home')).weights.length, 1)
+  await c.put('/my/weight', { date: back(0), value: 5 }, 400); await c.put('/my/weight', { date: back(90), value: 80 }, 400); await t.put('/my/weight', { date: back(0), value: 80 }, 403)
+  await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 2, name: 'Hack', was: 'Przysiad', sets: [{ w: 50, r: 5 }] }] })
+  assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].was, 'Przysiad')
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

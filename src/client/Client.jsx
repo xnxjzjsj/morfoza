@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, zl } from '../lib.js'
+import { addDays, ago, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Account, Chat, DietView, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
@@ -26,7 +26,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>)}</div></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
-      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} />{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</>} />
+      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout}>{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>
     <nav className="cnav" aria-label="Główna">{[['/', 'home', 'Dziś'], ['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/postepy', 'chart', 'Postępy'], ['/czat', 'chat', 'Czat']].map(([to, n, l]) =>
@@ -42,6 +42,7 @@ const Payments = ({ list, info }) => { const [run] = useAction(); return list.le
 const saveDraft = store.set
 const loadDraft = store.get
 // Na telefonie wystarczy to, czego potrzeba bez internetu
+const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...d, workouts: d.workouts.slice(0, 60), reports: d.reports.slice(0, 12) }) }
 // Kolejny dzień planu po ostatnio wykonanym
 const nextDay = (d) => {
@@ -55,7 +56,7 @@ const resumable = (dr, d) => !!dr && (!!dr.items?.length || (dr.planId === d.pla
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
-  const week = d.workouts.filter((w) => w.date > addDays(today, -7)).length, kg = d.reports.slice(0, 12).map((r) => r.data.weight).reverse()
+  const week = d.workouts.filter((w) => w.date > addDays(today, -7)).length, kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
@@ -68,11 +69,28 @@ function Today({ d, user, reload, draftKey }) {
       {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
       {(week > 0 || kg.length > 0) && <div className="duo">
         <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w ostatnich 7 dniach</small><b className="num">{week}</b></Link>
-        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>ostatni raport</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
+        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
+      {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
       {d.diet && <Link className="panel linkpanel" to="/dieta"><div className="between"><h2>Posiłki</h2><span className="muted">{nf(macros(d.diet.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal</span></div><ul className="ingredients">{d.diet.data.meals.map((m, i) => <li key={i}><span>{m.name}</span><b>{nf(macros(m.items).kcal, 0)} kcal</b></li>)}</ul></Link>}
       {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small></span><b className="num">{e.time}</b></li>)}</ul></section>}
     </div></>
+}
+function Weigh({ pts, now, date, reload }) {
+  const [run, busy] = useAction(), mean = weekMean(pts)
+  return <form className="panel weigh" onSubmit={(e) => { const b = formData(e); document.activeElement?.blur(); run(() => put('/my/weight', { date, value: b.value }).then(reload), b.value ? 'Zapisano wagę' : 'Usunięto pomiar') }}>
+    <span><b>Waga dzisiaj</b><small>{mean?.n > 1 ? `średnia z 7 dni: ${nf(mean.value)} kg` : 'Najlepiej rano, przed śniadaniem'}</small></span><input name="value" type="number" min="20" max="400" step="0.1" inputMode="decimal" aria-label="Waga dzisiaj, kg" placeholder="kg" defaultValue={now} required={now === undefined} /><button className="btn" disabled={busy}>Zapisz</button></form>
+}
+// Dźwięk końca przerwy. Przeglądarka pozwala go odtworzyć dopiero po dotknięciu ekranu, stąd przygotowanie przy odhaczaniu serii.
+let audio
+const wakeAudio = () => { try { audio ||= new AudioContext(); audio.resume() } catch { /* bez dźwięku */ } }
+function beep() {
+  if (audio?.state !== 'running') return
+  for (const at of [0, 0.25, 0.5]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at; o.frequency.value = at === 0.5 ? 1175 : 880; g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2) }
+}
+function Swap({ item, lib, used, onPick, onClose }) {
+  const cur = lib.find((x) => x.id === item.exerciseId), list = lib.filter((x) => x.muscle === cur?.muscle && !used.includes(x.id))
+  return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{list.length ? <ul className="hits">{list.map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.equipment}</small></button></li>)}</ul> : <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
 }
 function Habit({ h, date, reload }) {
   const v = h.logs[date] ?? 0, [val, setVal] = useState(v), [run] = useAction()
@@ -114,9 +132,10 @@ function begin(d, k) {
     rows: day.items.map((i) => { const p = lastSets(d, i.exerciseId); return Array.from({ length: i.sets }, (_, n) => ({ w: String((p[n] || p.at(-1))?.w || ''), r: '', done: false })) }) } : null
 }
 function SessionForm({ d, reload, draftKey, queue, start }) {
-  const ask = useAsk(), lib = useApi('/exercises'), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
+  const ask = useAsk(), lib = useApi('/exercises', 0, LIB), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
   const [s, setS] = useState(start), items = s.items
-  const [rest, setRest] = useState(null), [, tick] = useState(0), [sum, setSum] = useState(null)
+  const [rest, setRest] = useState(null), [, tick] = useState(0), [sum, setSum] = useState(null), [swap, setSwap] = useState(null), [quiet, setQuiet] = useState(() => !!store.get('morfoza-cisza'))
+  const change = (x) => { const p = lastSets(d, x.id); setS((o) => ({ ...o, items: o.items.map((i, a) => a === swap ? { ...i, exerciseId: x.id, name: x.name, note: '', was: i.was || i.name } : i), rows: o.rows.map((r, a) => a === swap ? r.map((y, n) => y.done ? y : { ...y, w: String((p[n] || p.at(-1))?.w || '') }) : r) })); setSwap(null) }
   // Ekran nie gaśnie między seriami (tam, gdzie przeglądarka to potrafi)
   useEffect(() => {
     let lock, gone = false
@@ -124,37 +143,38 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     on(); document.addEventListener('visibilitychange', on)
     return () => { gone = true; document.removeEventListener('visibilitychange', on); lock?.release().catch(() => {}) }
   }, [])
-  const touched = s.note || s.rows.some((r) => r.some((x) => x.done || x.r))
+  const touched = s.note || s.items.some((i) => i.was) || s.rows.some((r) => r.some((x) => x.done || x.r))
   useEffect(() => { if (touched && !sum) saveDraft(draftKey, s) }, [s])
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
-  useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); toast('Koniec przerwy, następna seria') } }, [left, rest])
+  useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); if (!quiet) beep(); toast('Koniec przerwy, następna seria') } }, [left, rest])
   const set = (i, n, p) => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a !== i ? r : r.map((x, b) => b === n ? { ...x, ...p } : x)) }))
   const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
   const leave = async () => { await reload(); nav('/') }
   const finish = async () => {
-    const body = { date: iso(new Date(s.start)), uid: s.uid, day: s.name, note: s.note, minutes: Math.min(mins, 1440), items: items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
+    const body = { date: iso(new Date(s.start)), uid: s.uid, day: s.name, note: s.note, minutes: Math.min(mins, 1440), items: items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
     // Bez zasięgu trening zostaje w telefonie i wysyła się sam; dopiero gdy i to zawiedzie, zostawiamy szkic
     const r = await run(() => post('/my/workouts', body, { timeout: 20e3 }).catch((e) => { if (e.status !== 401 && later(e) && queue.add(body)) return { records: [], waiting: true }; throw e }))
     if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, waiting: r.waiting, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
   return <><Head title={s.name} sub={`${count} z ${total} serii · ${mins} min`} /><div className="stack">
     {items.map((it, i) => { const p = lastSets(d, it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1, joined = it.ss && items[i + 1]
-      return <section className="panel ex" key={i}><h2><span className="exno num">{marks(items)[i]}</span>{it.name}</h2><p className="muted">{it.sets} × {it.reps}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}</p>
+      return <section className="panel ex" key={i}><h2><span className="exno num">{marks(items)[i]}</span>{it.name}</h2><p className="muted">{it.sets} × {it.reps}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}{it.was && ` · zamiast: ${it.was}`}</p>
         {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}{info && (info.tip || info.video) && <p className="tiptext">{info.tip} {info.video && <a href={info.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}
         <div className="sets"><div className="srow shead" aria-hidden="true"><span>Seria</span><span>Ostatnio</span><span>kg</span><span>Powt.</span><span /></div>
           {s.rows[i].map((x, n) => <div className={'srow' + (x.done ? ' done' : '')} key={n}><span className="num">{n + 1}</span><span className="muted">{p[n] ? (p[n].w ? `${nf(p[n].w, 2)} × ${nf(p[n].r)}` : nf(p[n].r)) : '–'}</span>
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onChange={(e) => set(i, n, { w: e.target.value })} />
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, powtórzenia`} placeholder={String(low)} value={x.r} onChange={(e) => set(i, n, { r: e.target.value })} />
-            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest && !joined) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div>
-        <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}</div></section> })}
+            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { wakeAudio(); set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest && !joined) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div>
+        <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}{!s.rows[i].some((x) => x.done) && lib.data && <button type="button" className="btn small" onClick={() => setSwap(i)}><Icon n="swap" size={16} /> Zamień</button>}</div></section> })}
+    {swap !== null && <Swap item={items[swap]} lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={change} onClose={() => setSwap(null)} />}
     <section className="panel"><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
     <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
     {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening') } }}>Porzuć trening</button>}
     {sum && <Modal title="Trening zapisany" onClose={leave}><dl className="facts"><div><dt>Serie</dt><dd><b className="num">{sum.sets}</b></dd></div><div><dt>Objętość</dt><dd><b className="num">{nf(sum.kg, 0)}</b> kg</dd></div><div><dt>Czas</dt><dd><b className="num">{sum.mins}</b> min</dd></div></dl>{sum.waiting && <p>Nie ma teraz połączenia, więc trening czeka w telefonie. Wyśle się sam, gdy wróci internet.</p>}
       {sum.records.length > 0 && <div className="reply"><strong><Icon n="cup" size={18} /> {sum.records.length > 1 ? 'Nowe rekordy' : 'Nowy rekord'}</strong>{sum.records.map((r) => <p key={r.name}>{r.name}: {nf(r.w, 2)} kg <span className="muted">(poprzednio {nf(r.before, 2)} kg)</span></p>)}</div>}<div className="actions gap"><button className="btn primary big-btn" onClick={leave}>Gotowe</button></div></Modal>}
-  </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
+  </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="iconbtn" aria-label="Dźwięk na koniec przerwy" aria-pressed={!quiet} onClick={() => { store.set('morfoza-cisza', quiet ? null : 1); setQuiet(!quiet) }}><Icon n={quiet ? 'mute' : 'sound'} /></button><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
 }
 
 async function toJpeg(file) {

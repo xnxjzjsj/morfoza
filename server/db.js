@@ -87,6 +87,7 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN pay_info TEXT NOT NULL DEFAULT '';
    ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE payments ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;`,
+  `CREATE TABLE weights (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {

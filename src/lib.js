@@ -52,6 +52,19 @@ export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal
 export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
 export const SCORES = { training: 'Trening', diet: 'Dieta', sleep: 'Sen', energy: 'Energia', stress: 'Stres' }
+// Waga z raportów i ważeń w jednej serii, rosnąco po dacie; w dniu raportu liczy się raport
+export function weighings({ reports, weights = [] }) {
+  const m = new Map(weights.map((w) => [w.date, w.value]))
+  for (const r of [...reports].reverse()) if (r.data.weight != null) m.set(r.date, r.data.weight)
+  return [...m].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date))
+}
+// Średnia z 7 dni do podanej daty: pojedyncze ważenie skacze od wody i posiłków
+export function weekMean(pts, to = iso()) {
+  const l = pts.filter((p) => p.date > addDays(to, -7) && p.date <= to)
+  return l.length ? { n: l.length, value: l.reduce((s, p) => s + p.value, 0) / l.length } : null
+}
+// Szacowany ciężar na jedno powtórzenie (wzór Epleya); powyżej 12 powtórzeń przestaje być wiarygodny
+export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {
   let n = 0, k = 0

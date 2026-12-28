@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, dLong, dShort, iso, nf, patch, post, put, del, useApi } from '../lib.js'
+import { addDays, ago, dLong, dShort, iso, nf, patch, post, put, del, useApi, weighings } from '../lib.js'
 import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
@@ -42,9 +42,9 @@ function Reply({ r, reload, onCancel }) {
   return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required maxLength={4000} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
 }
 function Overview({ c, reload }) {
-  const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = c.reports.filter((r) => r.data.weight)
+  const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = weighings(c)
   const act = (fn, ok) => run(() => fn().then(reload), ok)
-  return <><dl className="kpis"><div><dt>Waga</dt><dd className="num">{w.length ? nf(w[0].data.weight) + ' kg' : '–'}</dd>{w.length > 1 && <dd className="note">{nf(w[0].data.weight - w.at(-1).data.weight)} kg od {dShort(w.at(-1).date)}</dd>}</div><div><dt>Ostatni trening</dt><dd className="num">{ago(c.workouts[0]?.date)}</dd></div><div><dt>Następny raport</dt><dd className="num">{ago(c.nextReport)}</dd></div></dl>
+  return <><dl className="kpis"><div><dt>Waga</dt><dd className="num">{w.length ? nf(w.at(-1).value) + ' kg' : '–'}</dd>{w.length > 1 && <dd className="note">{w.at(-1).value > w[0].value && '+'}{nf(w.at(-1).value - w[0].value)} kg od {dShort(w[0].date)}</dd>}</div><div><dt>Ostatni trening</dt><dd className="num">{ago(c.workouts[0]?.date)}</dd></div><div><dt>Następny raport</dt><dd className="num">{ago(c.nextReport)}</dd></div></dl>
     <div className="split"><div className="stack">
       {c.health && <section className="panel health"><h2><Icon n="alert" /> Zdrowie i ograniczenia</h2><p className="pre">{c.health}</p></section>}
       <section className="panel"><div className="between"><h2>Nawyki</h2><button className="btn small" onClick={() => setAdd(!add)}>{add ? 'Anuluj' : 'Dodaj nawyk'}</button></div>
