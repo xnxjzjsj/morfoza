@@ -152,7 +152,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
   const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
   return <><Head icon="user" title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email}><button className="btn" onClick={onLogout}><Icon n="out" size={18} /> Wyloguj się</button></Head>{children}
-    <div className="cards">
+    <div className="cards acc">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
       <PushPanel user={user} />

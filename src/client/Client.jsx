@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { addDays, ago, appBadge, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weighings, weekMean, zl } from '../lib.js'
-import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
+import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { Account, DownloadLink, Chat, DietView, MealCheck, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
@@ -25,7 +25,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
       <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} reload={q.reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
-      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>)}</div></>)} />
+      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
@@ -44,7 +44,7 @@ function Remove({ title, action, path, reload }) {
 // Osoby, które dołączyły przed wprowadzeniem zgód, potwierdzają ją tutaj
 function Privacy({ d, user, reload }) {
   const ask = useAsk(), [run, busy] = useAction(), set = (given, ok) => run(() => put('/my/consent', { given }).then(reload), ok)
-  return <>{d.consent && <Link className="notice flat" to="/ankieta"><Icon n="edit" /><span><b>Ankieta startowa</b><small>{d.intake ? `Ostatnia zmiana: ${dLong(d.intake.date)}` : 'Jeszcze niewypełniona'}</small></span><Icon n="right" /></Link>}<section className="panel" id="zgoda"><h2>Zgoda i dane osobowe</h2>{d.consent ? <><p className="muted">Zgoda z dnia {dLong(d.consent.slice(0, 10))}.</p><details><summary>Informacja o danych osobowych</summary><p className="pre">{d.privacy}</p></details>
+  return <>{d.consent && <Link className="notice plain" to="/ankieta"><Icon n="edit" /><span><b>Ankieta startowa</b><small>{d.intake ? `Ostatnia zmiana: ${dLong(d.intake.date)}` : 'Jeszcze niewypełniona'}</small></span><Icon n="right" /></Link>}<section className="panel" id="zgoda"><h2>Zgoda i dane osobowe</h2>{d.consent ? <><p className="muted">Zgoda z dnia {dLong(d.consent.slice(0, 10))}.</p><details><summary>Informacja o danych osobowych</summary><p className="pre">{d.privacy}</p></details>
     <div className="actions start gap"><button className="btn" disabled={busy} onClick={async () => { if (await ask('Wycofać zgodę? Trener dostanie prośbę o usunięcie danych, a Ty nie dodasz nowych treningów ani raportów.', 'Wycofaj zgodę')) set(false, 'Zgoda wycofana') }}>Wycofaj zgodę</button></div></>
     : <form className="form" onSubmit={(e) => { e.preventDefault(); set(true, 'Dziękujemy, zgoda zapisana') }}>{d.consentOff && <p className="muted">Zgoda wycofana {dLong(d.consentOff.slice(0, 10))}. Trener dostał prośbę o usunięcie danych.</p>}<Consent text={d.privacy} trainer={user.trainer} /><div className="actions start"><button className="btn primary" disabled={busy}>Wyrażam zgodę</button></div></form>}</section></>
 }
@@ -120,7 +120,7 @@ function Training({ d, draftKey, reload, drop }) {
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {i.reps}</b></li>)}</ul></section>)}</div>}
-    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><div className="stack tight">{d.workouts.map((w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload} />}</WorkoutCard>)}</div></>}</>
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><More list={d.workouts}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload} />}</WorkoutCard>}</More></>}</>
 }
 
 function Session(p) { const { day } = useParams(); return <SessionStart key={day} at={day} {...p} /> }

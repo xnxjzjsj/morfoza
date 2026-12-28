@@ -48,6 +48,11 @@ export function Field({ label, hint, textarea, options, suffix, className = '', 
     {hint && <small id={id + 'h'}>{hint}</small>}
   </div>
 }
+// Długa lista pokazuje najpierw najnowsze pozycje
+export function More({ list, first = 8, className = 'stack tight', children }) {
+  const [n, setN] = useState(first), left = list.length - n
+  return <><div className={className}>{list.slice(0, n).map((x, i) => children(x, i))}</div>{left > 0 && <button className="btn more" onClick={() => setN(n + 20)}>Pokaż starsze ({left})</button>}</>
+}
 export const formData = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) }
 
 export function Modal({ title, onClose, children, wide }) {
