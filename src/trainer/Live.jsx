@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { dLong, iso, newId, nextDay, post, put, repText, useApi } from '../lib.js'
+import { daysIn, dLong, iso, newId, nextDay, post, put, repText, useApi, weekOf } from '../lib.js'
 import { Field, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { copy } from '../offline.js'
 import { AddExercise, SetRows } from '../client/Extra.jsx'
@@ -10,7 +10,7 @@ export const hasLive = (c) => !!copy.get(key(c))
 export function Live({ c, w, from, reload, onClose }) {
   const active = !w && c.plans.find((p) => p.active)
   const q = useApi(active ? `/plans/${active.id}` : null)
-  return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, from, reload, onClose }} days={p.data.days.filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, from, reload, onClose }} days={[]} />}</Modal>
+  return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, from, reload, onClose }} days={daysIn(p.data.days, weekOf(p.since, from?.date)).filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, from, reload, onClose }} days={[]} />}</Modal>
 }
 function LiveForm({ c, w, from, days, reload, onClose }) {
   const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i) return i.sets } return [] }

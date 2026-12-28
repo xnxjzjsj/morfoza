@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
+import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -13,7 +13,7 @@ export default function Client({ user, setUser, onLogout }) {
   // Po powrocie do aplikacji dane odświeżają się same: trener mógł w tym czasie zmienić plan
   useEffect(() => { const f = () => document.hidden || reload(); document.addEventListener('visibilitychange', f); window.addEventListener('online', f); return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('online', f) } }, [reload])
   // Niewysłane treningi widać w historii razem z resztą
-  const data = useMemo(() => q.data && { ...q.data, workouts: [...queue.list.map(({ body, error }) => ({ ...body, id: body.uid, waiting: true, error, items: body.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: Number(s.w) || 0, r: Number(s.r) || 0 })) })) })).reverse(), ...q.data.workouts] }, [q.data, queue.list])
+  const data = useMemo(() => q.data && { ...q.data, plan: q.data.plan && { ...q.data.plan, varies: q.data.plan.data.days.some((x) => x.items.some((i) => i.weeks)), data: { ...q.data.plan.data, days: daysIn(q.data.plan.data.days, weekOf(q.data.plan.since)) } }, workouts: [...queue.list.map(({ body, error }) => ({ ...body, id: body.uid, waiting: true, error, items: body.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: Number(s.w) || 0, r: Number(s.r) || 0 })) })) })).reverse(), ...q.data.workouts] }, [q.data, queue.list])
   const { pathname } = useLocation()
   useEffect(() => { if (unread.data) appBadge(unread.data.n) }, [unread.data?.n])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
@@ -124,7 +124,7 @@ function DietPage({ d, reload }) {
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
-  return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
+  return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${weekOf(d.plan.since) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}

@@ -56,6 +56,8 @@ export const planData = (d) => ({
       rir: text(i.rir, 'RIR', opt(10)),
       rest: num(i.rest, 'przerwa', { max: 900, int: true }),
       note: text(i.note, 'uwaga', opt(500)),
+      // Drugi, trzeci… tydzień; po ostatnim zostają jego wartości
+      ...(i.weeks?.length && { weeks: list(i.weeks, 'tygodnie', 11).map((w) => ({ sets: num(w.sets, 'serie', { min: 1, max: 20, int: true }), reps: text(w.reps, 'powtórzenia', { max: 30 }), rir: text(w.rir, 'RIR', opt(10)) })) }),
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
     })),
   })),

@@ -535,6 +535,13 @@ test('jedzenie spoza jadłospisu', async () => {
   await c.put('/my/food', { date: back(20), text: 'x' }, 400); assert.equal((await c.get('/my/export')).poza_jadlospisem.length, 1); await c.put('/my/food', { date: back(1), text: ' ' }); assert.deepEqual(await food(), [])
 })
 
+test('inne serie w kolejnych tygodniach planu', async () => {
+  const { t, c, id: clientId } = await pair(), item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rir: '', rest: 90, note: '' }, body = (weeks) => ({ name: 'Plan', data: { days: [{ name: 'A', items: [{ ...item, weeks }] }] }, clientId })
+  await t.post('/plans', body([{ sets: 4, reps: '6', rir: '1', x: 1 }])); assert.deepEqual((await c.get('/my/home')).plan.data.days[0].items[0].weeks, [{ sets: 4, reps: '6', rir: '1' }])
+  await t.post('/plans', body([])); assert.equal((await c.get('/my/home')).plan.data.days[0].items[0].weeks, undefined)
+  await t.post('/plans', body([{ sets: 0, reps: '6' }]), 400); await t.post('/plans', body(Array(12).fill({ sets: 3, reps: '6' })), 400)
+})
+
 test('materiały od trenera', async () => {
   const { t, c } = await pair(), other = await pair(), x = { title: 'Zakupy', text: 'lista', url: '' }, { id } = await t.post('/materials', x)
   assert.equal((await c.get('/my/materials'))[0].text, 'lista'); assert.equal((await c.get('/my/home')).materials, 1); assert.deepEqual(await other.c.get('/my/materials'), []); assert.deepEqual(await other.t.get('/materials'), [])
