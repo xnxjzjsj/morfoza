@@ -194,6 +194,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.get('/photos/:id', async (req, res) => {
     const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     clientOf(req, p.client_id)
+    // Przeglądarka zachowuje zdjęcie, ale przed pokazaniem pyta nas o dostęp; bez zmian nie pobieramy go drugi raz z magazynu
+    const tag = `"${sha(p.file || Buffer.from(p.jpeg)).slice(0, 32)}"`
+    res.set({ 'Cache-Control': 'private, no-cache', ETag: tag })
+    if (req.headers['if-none-match'] === tag) return res.status(304).end()
     let jpeg = p.jpeg
     if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia. Spróbuj ponownie.') }
     res.type('jpeg').send(Buffer.from(jpeg))
@@ -322,7 +326,6 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     notify(req.user.trainer_id, 'Nowy raport', `Od: ${req.user.name}`, `/podopieczni/${req.user.id}/raporty`, `raport-${req.user.id}`)
     res.status(201).json({ id })
   })
-  // Pusta wartość usuwa pomiar z danego dnia
   // Numer posiłku w aktywnej diecie; po zmianie diety dzień liczy się od nowa
   my.put('/meals', (req, res) => {
     const u = req.user, date = v.recent(req.body.date, day(), 7), diet = parse(db.get('SELECT id, data FROM diets WHERE client_id = ? AND active = 1', u.id)) || missing()
@@ -335,6 +338,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))
+  // Pusta wartość usuwa pomiar z danego dnia
   my.put('/weight', (req, res) => {
     const date = v.recent(req.body.date, day(), 60), value = v.num(req.body.value, 'waga', { min: 20, max: 400, optional: true })
     if (value === null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', req.user.id, date)

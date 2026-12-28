@@ -24,7 +24,7 @@ function agent() {
     assert.equal(r.status, want, `${method} ${path}: ${JSON.stringify(data)}`)
     return data
   }
-  return { get: (p, w) => call('GET', p, null, w), post: (p, b, w = 201) => call('POST', p, b, w), put: (p, b, w) => call('PUT', p, b, w), patch: (p, b, w) => call('PATCH', p, b, w), del: (p, w) => call('DELETE', p, null, w) }
+  return { cookie: () => cookie, get: (p, w) => call('GET', p, null, w), post: (p, b, w = 201) => call('POST', p, b, w), put: (p, b, w) => call('PUT', p, b, w), patch: (p, b, w) => call('PATCH', p, b, w), del: (p, w) => call('DELETE', p, null, w) }
 }
 let n = 0
 async function pair() {
@@ -339,6 +339,8 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
     down = false; await files.sync(); assert.equal(inDb(), 0); assert.equal(store.size, 2)
     assert.deepEqual([...new Uint8Array(await t.get(`/photos/${ids[0]}`))], [0xff, 0xd8, 1, 2, 3]); await c.get(`/photos/${ids[0]}`); await other.t.get(`/photos/${ids[0]}`, 404)
     down = true; await t.get(`/photos/${ids[0]}`, 502)
+    const url = `${base}/photos/${ids[0]}`, hdr = { cookie: t.cookie() }; down = false; const tag = (await fetch(url, { headers: hdr })).headers.get('etag'); down = true
+    assert.equal((await fetch(url, { headers: { ...hdr, 'if-none-match': tag } })).status, 304); assert.equal((await fetch(url, { headers: { 'if-none-match': tag } })).status, 401)
     await t.del(`/clients/${id}`); await files.sync(); assert.equal(store.size, 2) // nie udało się skasować: ponowimy
     down = false; await files.sync(); assert.equal(store.size, 0); assert.equal(db.get('SELECT COUNT(*) AS n FROM file_trash').n, 0)
   } finally { console.error = err; s.close(); s3.close(); base = old }

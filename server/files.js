@@ -30,11 +30,17 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
   async function move() {
     // Po jednym, żeby nie trzymać wielu zdjęć w pamięci małego serwera
     for (let p; (p = db.get("SELECT id, jpeg FROM photos WHERE file IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
-      const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.jpg`, r = await call('PUT', name, Buffer.from(p.jpeg)), v = r.headers.get('x-amz-version-id')
+      const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.jpg`
+      // Nazwę zapisujemy przed wysłaniem: gdy serwer padnie w połowie, plik bez właściciela zostanie skasowany
+      db.run('INSERT INTO file_trash VALUES (?)', name)
+      const v = (await call('PUT', name, Buffer.from(p.jpeg))).headers.get('x-amz-version-id')
       // Wersja jest potrzebna, żeby później usunąć plik naprawdę, a nie tylko go ukryć
       const file = v && v !== 'null' ? `${name}?versionId=${encodeURIComponent(v)}` : name
       // Zdjęcie mogło zniknąć w trakcie wysyłania: wtedy plik od razu idzie do usunięcia
-      if (!db.run("UPDATE photos SET file = ?, jpeg = x'' WHERE id = ?", file, p.id).changes) db.run('INSERT OR IGNORE INTO file_trash VALUES (?)', file)
+      db.tx(() => {
+        db.run('DELETE FROM file_trash WHERE file = ?', name)
+        if (!db.run("UPDATE photos SET file = ?, jpeg = x'' WHERE id = ?", file, p.id).changes) db.run('INSERT INTO file_trash VALUES (?)', file)
+      })
     }
   }
   // Osobno, bo kłopot z wysłaniem jednego zdjęcia nie może wstrzymać usuwania danych

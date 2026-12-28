@@ -12,6 +12,7 @@
     "start": "node server/index.js",
     "seed": "node server/seed.js",
     "test": "node --test test/*.test.js",
+    "test:ui": "vite build && vite build --config preview/vite.config.js && node test/ui/run.mjs",
     "build:preview": "vite build --config preview/vite.config.js",
     "backup": "node server/backup.js"
   },

@@ -2,9 +2,9 @@
 
 Aplikacja dla trenera online i jego podopiecznych. Zakres funkcji jest inspirowany aplikacją Rezult; kod, nazwa i wygląd są własne.
 
-**Trener:** pulpit z listą spraw do załatwienia, profile podopiecznych, kreator planów i diet z szablonami, baza ćwiczeń i produktów, raporty z odpowiedzią, wykresy postępów, nawyki, prywatne notatki, kalendarz, ewidencja płatności (także cyklicznych, z eksportem CSV), własne pytania w raporcie, czat.
+**Trener:** pulpit z listą spraw do załatwienia, profile podopiecznych, kreator planów (z superseriami i liczbą serii na partię) i diet z szablonami, baza 115 ćwiczeń i 187 produktów, raporty z odpowiedzią, wykresy postępów, nawyki, prywatne notatki, kalendarz, ewidencja płatności (także cyklicznych, z eksportem CSV), własne pytania w raporcie, czat ze zdjęciami i wiadomość do wielu osób naraz.
 
-**Podopieczny (telefon):** trening z zapisem serii, poprzednimi wynikami, rekordami i minutnikiem przerw, jadłospis z listą zakupów, nawyki, raport ze zdjęciami, postępy, czat.
+**Podopieczny (telefon):** trening z zapisem serii, poprzednimi wynikami, rekordami, zamianą ćwiczenia i minutnikiem przerw, jadłospis z odhaczaniem posiłków, zamiennikami i listą zakupów, codzienne ważenie, nawyki, raport ze zdjęciami, postępy, czat.
 
 ## Uruchomienie
 
@@ -19,7 +19,7 @@ npm start       # http://localhost:3000
 
 Konta demo (hasło `demo1234`): `trener@demo.pl` i `klient@demo.pl`. Na serwerze produkcyjnym `seed` odmawia działania.
 
-Praca nad kodem: `npm run dev` (interfejs na porcie 5173, API na 3000). Testy API: `npm test`.
+Praca nad kodem: `npm run dev` (interfejs na porcie 5173, API na 3000). Testy API: `npm test`. Testy w przeglądarce: `npm run test:ui` (wymagają Playwright, szczegóły w `test/ui/run.mjs`).
 
 ## Wdrożenie
 
@@ -51,13 +51,15 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 ### Powiadomienia
 
-Aplikacja wysyła powiadomienia Web Push: trenerowi o wiadomości i raporcie, podopiecznemu o wiadomości, odpowiedzi na raport, nowym planie lub diecie i terminie raportu. Klucze powstają przy pierwszym starcie i zostają w bazie. Wymagany jest HTTPS, a na iPhonie dodanie aplikacji do ekranu początkowego. Przypomnienie o raporcie wychodzi między 8 a 21, gdy serwer działa; uśpiony serwer wyśle je po najbliższym przebudzeniu.
+Aplikacja wysyła powiadomienia Web Push: trenerowi o wiadomości i raporcie, podopiecznemu o wiadomości, odpowiedzi na raport, nowym planie lub diecie, spotkaniach, płatnościach i terminie raportu. Klucze powstają przy pierwszym starcie i zostają w bazie. Wymagany jest HTTPS, a na iPhonie dodanie aplikacji do ekranu początkowego. Przypomnienie o raporcie wychodzi między 8 a 21, gdy serwer działa; uśpiony serwer wyśle je po najbliższym przebudzeniu.
 
 ### Praca bez internetu
 
 Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), więc otwiera się ona od razu, także bez zasięgu i przy uśpionym serwerze. Podopieczny widzi wtedy ostatnio pobrany plan, dietę i historię, a ukończony trening czeka w telefonie i wysyła się sam. Serwer rozpoznaje ponowioną wysyłkę po `uid`, więc nie powstają duplikaty. Wylogowanie usuwa kopie danych z urządzenia.
 
-Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
+### Zgody i dane osobowe
+
+Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki, więc podopieczny przy zakładaniu konta czyta informację o danych i wyraża zgodę. Osoby z wcześniejszych wersji dostają prośbę na ekranie Dziś. Trener zmienia treść informacji w Koncie; wzór z `server/privacy.js` nie zastępuje porady prawnika. Po wycofaniu zgody aplikacja nie przyjmuje nowych treningów, raportów ani zdjęć, a trener widzi na Pulpicie prośbę o usunięcie danych. Usunięcie osoby kasuje jej dane i zdjęcia; ze starych kopii bazy znikają one dopiero wtedy, gdy wygasną kopie.
 
 ### Render, plan darmowy
 
@@ -78,4 +80,4 @@ Ograniczenia: pierwsze wejście po uśpieniu trwa około minuty; zmiany zapisane
 - `server/`: Express i wbudowany w Node SQLite; `app.js` to API, `validate.js` sprawdza dane wejściowe, `library.js` to baza startowa
 - `src/trainer`, `src/client`: panel trenera i aplikacja podopiecznego (React)
 - `preview/`: zamienniki modułów Node dla podglądu bez serwera
-- `test/`: testy API, w tym rozdzielenia danych między trenerami
+- `test/`: testy API, w tym rozdzielenia danych między trenerami; `test/ui/`: testy w przeglądarce

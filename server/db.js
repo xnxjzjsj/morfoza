@@ -92,9 +92,9 @@ const MIGRATIONS = [
    ALTER TABLE users ADD COLUMN consent TEXT;
    ALTER TABLE users ADD COLUMN consent_off TEXT;`,
   // Zdjęcia w osobnych plikach (server/files.js). Wyzwalacz działa też przy kaskadzie, więc usunięcie osoby kasuje jej pliki.
-  // Zdjęcie należy do raportu albo do wiadomości.
+  // Zdjęcie należy do raportu albo do wiadomości. AUTOINCREMENT: numer skasowanego zdjęcia nie wraca do użycia.
   `CREATE TABLE photos_new (
-     id INTEGER PRIMARY KEY, report_id INTEGER REFERENCES reports(id) ON DELETE CASCADE, message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+     id INTEGER PRIMARY KEY AUTOINCREMENT, report_id INTEGER REFERENCES reports(id) ON DELETE CASCADE, message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
      side TEXT NOT NULL DEFAULT '', jpeg BLOB NOT NULL, file TEXT);
    INSERT INTO photos_new (id, report_id, side, jpeg) SELECT id, report_id, side, jpeg FROM photos;
    DROP TABLE photos;
