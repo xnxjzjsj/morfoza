@@ -49,9 +49,21 @@ export function nextLoad({ sets, reps }, last) {
   return { from: w, top, to: w + (w < 10 ? 1 : w < 100 ? 2.5 : 5) }
 }
 // Tydzień od poniedziałku. row: ile tygodni z rzędu cel był wykonany; bieżący liczy się dopiero, gdy jest gotowy
+export const mondayOf = (s) => addDays(s, -((toDate(s).getDay() + 6) % 7))
+// Miniony tydzień od poniedziałku do niedzieli obok wcześniejszego; null, gdy nic się nie działo
+export function lastWeek(d, today = iso()) {
+  const to = addDays(mondayOf(today), -1), kgs = weighings(d), goal = d.weekly || d.plan?.data.days.length || 0
+  const sum = (end) => {
+    const inside = (x) => x > addDays(end, -7) && x <= end, w = d.workouts.filter((x) => inside(x.date)), m = d.meals.filter((x) => inside(x.date)), total = m.reduce((s, x) => s + x.total, 0)
+    const habits = d.habits.reduce((s, h) => s + Object.entries(h.logs).filter(([k, v]) => inside(k) && v >= h.target).length, 0)
+    return { n: w.length, kg: w.reduce((s, x) => s + volume(x), 0), minutes: w.reduce((s, x) => s + (x.minutes || 0), 0), meals: total ? m.reduce((s, x) => s + x.done.length, 0) / total : null, habits, weight: weekMean(kgs, end)?.value }
+  }
+  const now = sum(to), was = sum(addDays(to, -7))
+  return now.n || now.meals || now.habits ? { from: addDays(to, -6), to, goal, now, was } : null
+}
 export function weekGoal(workouts, goal) {
-  const start = (s) => addDays(s, -((toDate(s).getDay() + 6) % 7)), now = start(iso()), n = {}
-  for (const w of workouts) { const k = start(w.date); n[k] = (n[k] || 0) + 1 }
+  const now = mondayOf(iso()), n = {}
+  for (const w of workouts) { const k = mondayOf(w.date); n[k] = (n[k] || 0) + 1 }
   let row = 0
   if (goal) { if (n[now] >= goal) row++; for (let k = addDays(now, -7); n[k] >= goal; k = addDays(k, -7)) row++ }
   return { done: n[now] || 0, goal, row }

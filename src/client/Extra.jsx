@@ -1,7 +1,19 @@
 import { useState } from 'react'
-import { dLong, fold, iso, put } from '../lib.js'
+import { dLong, dShort, fold, iso, lastWeek, nf, put } from '../lib.js'
 import { Empty, Field, IconBtn, Modal, useAction } from '../ui.jsx'
 
+const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
+export function Week({ d }) {
+  const x = lastWeek(d); if (!x) return null
+  const { now, was } = x, kg = now.weight != null && was.weight != null ? Math.round((now.weight - was.weight) * 10) / 10 : null
+  const rows = [['Treningi', x.goal ? `${now.n} z ${x.goal}` : now.n, x.goal > 0 && now.n >= x.goal && 'cel wykonany', x.goal > 0 && now.n >= x.goal],
+    now.kg > 0 && ['Przerzucony ciężar', `${nf(now.kg / 1000, 1)} t`, was.kg > 0 && `${signed((now.kg / was.kg - 1) * 100, 0)}% do poprzedniego`],
+    now.minutes > 0 && ['Czas ćwiczeń', now.minutes >= 60 ? `${Math.floor(now.minutes / 60)} h ${now.minutes % 60} min` : `${now.minutes} min`],
+    now.weight != null && ['Średnia waga', `${nf(now.weight)} kg`, kg !== null && `${signed(kg)} kg do poprzedniego`],
+    now.meals != null && ['Posiłki z diety', `${Math.round(now.meals * 100)}%`],
+    now.habits > 0 && ['Wykonane nawyki', now.habits, was.habits > 0 && `poprzednio ${was.habits}`]].filter(Boolean)
+  return <section className="panel week"><h2>Twój miniony tydzień</h2><p className="muted">{dShort(x.from)} – {dShort(x.to)}</p><dl className="facts">{rows.map(([l, v, more, ok]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{v}</b>{more && <small>{more}</small>}</dd></div>)}</dl></section>
+}
 // Ćwiczenie dokładane do trwającego treningu
 export function AddExercise({ lib, used, onPick, onClose }) {
   const [text, setText] = useState(''), t = fold(text.trim()), list = (lib || []).filter((x) => !used.includes(x.id) && fold(`${x.name} ${x.muscle} ${x.equipment}`).includes(t))
