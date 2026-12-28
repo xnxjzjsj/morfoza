@@ -355,26 +355,28 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
   })
-  my.post('/workouts', (req, res) => {
-    const items = v.workoutItems(req.body.items)
+  const addWorkout = (clientId, b, by_trainer = 0) => {
+    const items = v.workoutItems(b.items)
     if (!items.length) v.bad('Zaznacz co najmniej jedną wykonaną serię.')
     // Telefon ponawia wysyłkę po zerwanym połączeniu: ten sam trening zapisujemy raz
-    const uid = v.uid(req.body.uid), again = uid && db.get('SELECT id FROM workouts WHERE client_id = ? AND uid = ?', req.user.id, uid)
-    if (again) return res.status(201).json({ ...again, records: [] })
+    const uid = v.uid(b.uid), again = uid && db.get('SELECT id FROM workouts WHERE client_id = ? AND uid = ?', clientId, uid)
+    if (again) return { ...again, records: [] }
     const best = {}
-    for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', req.user.id)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
+    for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', clientId)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
-    res.status(201).json({ records, id: db.insert('workouts', {
-      client_id: req.user.id, uid, date: v.recent(req.body.date, day(), 120), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
-      minutes: v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(req.body.note, 'notatka', { max: 2000, optional: true }) }) })
-  })
-  my.put('/workouts/:id', (req, res) => {
-    const old = db.get('SELECT * FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing(), items = v.workoutItems(req.body.items), date = v.date(req.body.date)
+    return { records, id: db.insert('workouts', {
+      client_id: clientId, uid, by_trainer, date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
+      minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }) }) }
+  }
+  const fixWorkout = (old, b) => {
+    const items = v.workoutItems(b.items), date = v.date(b.date)
     if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
     db.run('UPDATE workouts SET date = ?, items = ?, minutes = ?, note = ? WHERE id = ?', date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
-      v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(req.body.note, 'notatka', { max: 2000, optional: true }), old.id)
-    res.json({})
-  })
+      v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), old.id)
+    return {}
+  }
+  my.post('/workouts', (req, res) => res.status(201).json(addWorkout(req.user.id, req.body)))
+  my.put('/workouts/:id', (req, res) => res.json(fixWorkout(db.get('SELECT * FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing(), req.body)))
   my.delete('/workouts/:id', (req, res) => {
     if (!db.run('DELETE FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id).changes) missing()
     res.json({})
@@ -534,6 +536,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/questions', (req, res) => res.json(JSON.parse(req.user.questions)))
   api.put('/questions', (req, res) => { db.run('UPDATE users SET questions = ? WHERE id = ?', JSON.stringify(v.questions(req.body.questions)), req.user.id); res.json({}) })
+  // Trening prowadzony na miejscu: wpisuje go trener i tylko takie wpisy może potem zmieniać
+  api.post('/clients/:id/workouts', (req, res) => {
+    const c = clientOf(req, req.params.id)
+    if (c.consent_off) v.bad('Ta osoba wycofała zgodę na przetwarzanie danych.')
+    res.status(201).json(addWorkout(c.id, req.body, 1))
+  })
+  const ledWorkout = (req) => db.get('SELECT * FROM workouts WHERE id = ? AND by_trainer = 1 AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)', idOf(req.params.id), req.user.id) || missing()
+  api.put('/workouts/:id', (req, res) => res.json(fixWorkout(ledWorkout(req), req.body)))
+  api.delete('/workouts/:id', (req, res) => { db.run('DELETE FROM workouts WHERE id = ?', ledWorkout(req).id); res.json({}) })
   api.get('/phrases', (req, res) => res.json(JSON.parse(req.user.phrases)))
   api.put('/phrases', (req, res) => { const l = v.phrases(req.body.phrases); db.run('UPDATE users SET phrases = ? WHERE id = ?', JSON.stringify(l), req.user.id); res.json(l) })
   api.post('/clients/:id/notes', (req, res) => {

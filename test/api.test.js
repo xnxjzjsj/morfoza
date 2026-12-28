@@ -505,6 +505,16 @@ test('suplementy w diecie', async () => {
   await t.post('/diets', { name: 'D', clientId: id, data }); assert.deepEqual((await c.get('/my/home')).diet.data.supps, [{ name: 'Kreatyna', dose: '5 g', when: '' }]); await t.post('/diets', { name: 'D', data: { ...data, supps: [{ name: '' }] } }, 400); await t.post('/diets', { name: 'D', data: { ...data, supps: 'x' } }, 400)
 })
 
+test('trening zapisany przez trenera', async () => {
+  const { t, c, id } = await pair(), other = await pair(), set = (w) => ({ uid: 'liveliveaa', date: back(0), day: 'Trening A', items: [{ exerciseId: 1, name: 'P', sets: [{ w, r: 5 }] }] })
+  const a = await t.post(`/clients/${id}/workouts`, set(50)); assert.equal((await t.post(`/clients/${id}/workouts`, set(50))).id, a.id); await t.post(`/clients/${id}/workouts`, { ...set(50), items: [] }, 400)
+  assert.equal((await c.get('/my/home')).workouts[0].by_trainer, 1); await t.put(`/workouts/${a.id}`, set(55)); assert.equal((await c.get('/my/home')).workouts[0].items[0].sets[0].w, 55)
+  await other.t.post(`/clients/${id}/workouts`, set(1), 404); await other.t.put(`/workouts/${a.id}`, set(1), 404); await other.t.del(`/workouts/${a.id}`, 404)
+  const own = await c.post('/my/workouts', { ...set(60), uid: 'wlasnywlas' }); assert.deepEqual(own.records, [{ name: 'P', before: 55, w: 60 }]); await t.put(`/workouts/${own.id}`, set(1), 404); await t.del(`/workouts/${own.id}`, 404)
+  await c.put(`/my/workouts/${a.id}`, set(52)); await t.del(`/workouts/${a.id}`); assert.equal((await c.get('/my/home')).workouts.length, 1)
+  await c.put('/my/consent', { given: false }); await t.post(`/clients/${id}/workouts`, set(50), 400)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

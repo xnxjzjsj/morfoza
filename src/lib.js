@@ -71,7 +71,7 @@ export function weekGoal(workouts, goal) {
 export const LEVELS = [['new', 'Dopiero zaczynam'], ['mid', 'Trenuję od czasu do czasu'], ['pro', 'Trenuję regularnie od ponad roku']]
 export const PLACES = [['gym', 'Siłownia'], ['home', 'Dom, mam trochę sprzętu'], ['none', 'Dom lub dwór, bez sprzętu']]
 export const ACTIVE = [[1.2, 'Praca siedząca, bez treningów'], [1.375, 'Lekka: 1–3 treningi w tygodniu'], [1.55, 'Średnia: 3–5 treningów w tygodniu'], [1.725, 'Duża: 6–7 treningów lub praca fizyczna']]
-export const nf = (n, max = 1) => Number(n).toLocaleString('pl-PL', { maximumFractionDigits: max })
+export const nf = (n, max = 1) => Number(n).toLocaleString('pl-PL', { maximumFractionDigits: max }).replace('-', '−')
 export const zl = (gr) => (gr / 100).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN', minimumFractionDigits: gr % 100 ? 2 : 0 })
 export function plural(n, one, few, many) {
   const t = n % 10, h = n % 100
@@ -136,3 +136,4 @@ export function swapsFor(item, products) {
     return { ...x, grams, off: cals(x, grams).reduce((s, k, i) => s + Math.abs(k - mine[i]), 0) / kcal }
   }).filter((x) => x.grams >= item.grams * 0.4 && x.grams <= item.grams * 2.2 && x.off < (kcal < 40 ? 0.8 : 0.45)).sort((a, b) => a.off - b.off).slice(0, 8)
 }
+export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join('')

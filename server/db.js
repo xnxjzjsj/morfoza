@@ -124,6 +124,8 @@ const MIGRATIONS = [
   `ALTER TABLE exercises ADD COLUMN unit TEXT NOT NULL DEFAULT '';`,
   // Rodzaje powiadomień, których ta osoba nie chce
   `ALTER TABLE users ADD COLUMN muted TEXT NOT NULL DEFAULT '[]';`,
+  // Trening prowadzony na miejscu, wpisany przez trenera
+  `ALTER TABLE workouts ADD COLUMN by_trainer INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 export function openDb(path) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
+import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong, newId, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -147,7 +147,6 @@ function SessionStart({ at, d, reload, draftKey, queue }) {
   return <SessionForm {...{ d, reload, draftKey, queue, start }} />
 }
 const lastSets = (d, id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.sets } return [] }
-const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join('')
 // Ostatnie wyniki w jednym ćwiczeniu, żeby w trakcie serii nie szukać ich w historii treningów
 function Past({ d, item, onClose }) {
   const list = d.workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, ...i }))).slice(0, 10)

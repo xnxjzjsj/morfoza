@@ -20,17 +20,19 @@ export function AddExercise({ lib, used, onPick, onClose }) {
   return <Modal title="Dodaj ćwiczenie" onClose={onClose}><input type="search" autoFocus aria-label="Szukaj ćwiczenia" placeholder="Nazwa, partia albo sprzęt" value={text} onChange={(e) => setText(e.target.value)} />
     {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
 }
+// Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
+export const SetRows = ({ i, hint, need, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><small className="muted">{hint}</small>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
+  <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onChange={(e) => onChange((l) => l.map((x, k) => k === n ? { ...x, w: e.target.value } : x))} /><span className="muted">kg ×</span>
+  <input type="number" min="0" max="1000" step="any" inputMode="decimal" required={need} aria-label={`${i.name}, seria ${n + 1}, ${UNITS[i.u || ''].toLowerCase()}`} value={s.r} onChange={(e) => onChange((l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
+  <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => onChange((l) => l.filter((_, k) => k !== n))} /></div>)}
+  <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => onChange((l) => [...l, need ? l.at(-1) || { w: '', r: '' } : { w: l.at(-1)?.w || '', r: '' }])}>Dodaj serię</button></fieldset>
 // Poprawianie zapisanego treningu, na przykład literówki w ciężarze
 export function EditWorkout({ w, reload, onClose }) {
   const [items, setItems] = useState(() => w.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: String(s.w || ''), r: String(s.r) })) }))), [run, busy] = useAction()
   const sets = (a, fn) => setItems((l) => l.map((i, k) => k === a ? { ...i, sets: fn(i.sets) } : i)), left = items.some((i) => i.sets.length)
   const save = async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => put(`/my/workouts/${w.id}`, { date: f.get('date'), minutes: f.get('minutes'), note: f.get('note'), items }).then(reload), 'Zapisano zmiany')) onClose() }
   return <Modal title={`${w.day}, ${dLong(w.date)}`} onClose={onClose}><form className="form" onSubmit={save}>
-    {items.map((i, a) => <fieldset className="edsets" key={a}><legend>{i.name}</legend>{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
-      <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onChange={(e) => sets(a, (l) => l.map((x, k) => k === n ? { ...x, w: e.target.value } : x))} /><span className="muted">kg ×</span>
-      <input type="number" min="0" max="1000" step="any" inputMode="decimal" required aria-label={`${i.name}, seria ${n + 1}, ${UNITS[i.u || ''].toLowerCase()}`} value={s.r} onChange={(e) => sets(a, (l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
-      <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => sets(a, (l) => l.filter((_, k) => k !== n))} /></div>)}
-      <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => sets(a, (l) => [...l, l.at(-1) || { w: '', r: '' }])}>Dodaj serię</button></fieldset>)}
+    {items.map((i, a) => <SetRows key={a} i={i} need onChange={(fn) => sets(a, fn)} />)}
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} defaultValue={w.date} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" defaultValue={w.minutes ?? ''} /></div>
     <Field textarea label="Jak poszło?" suffix="opcjonalnie" name="note" defaultValue={w.note} maxLength={2000} /><div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary" disabled={busy || !left}>Zapisz</button></div></form></Modal>
 }

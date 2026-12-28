@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'react'
+import { dLong, iso, newId, post, put, repText, useApi } from '../lib.js'
+import { Field, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+import { copy } from '../offline.js'
+import { AddExercise, SetRows } from '../client/Extra.jsx'
+
+// Trening prowadzony na miejscu: wyniki wpisuje trener. Szkic zostaje na tym urządzeniu, bo trening trwa godzinę, a telefon gaśnie
+const key = (c) => `trening-${c.id}`
+export const hasLive = (c) => !!copy.get(key(c))
+export function Live({ c, w, reload, onClose }) {
+  const active = !w && c.plans.find((p) => p.active)
+  const q = useApi(active ? `/plans/${active.id}` : null)
+  return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, reload, onClose }} days={p.data.days.filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, reload, onClose }} days={[]} />}</Modal>
+}
+function LiveForm({ c, w, days, reload, onClose }) {
+  const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i) return i.sets } return [] }
+  const rows = (id, n) => { const p = last(id); return Array.from({ length: n }, (_, k) => ({ w: String((p[k] || p.at(-1))?.w || ''), r: '' })) }
+  const begin = (k) => ({ uid: newId(), k, date: iso(), minutes: '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets) })) })
+  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(0))
+  const [more, setMore] = useState(false), lib = useApi('/exercises'), [run, busy] = useAction()
+  const done = s.items.flatMap((i) => i.sets).filter((x) => x.r !== '').length, field = (f) => (e) => setS((o) => ({ ...o, [f]: e.target.value }))
+  useEffect(() => { if (!w && (done || s.note)) copy.set(key(c), s) }, [s])
+  const sets = (a, fn) => setS((o) => ({ ...o, items: o.items.map((i, k) => k === a ? { ...i, sets: fn(i.sets) } : i) }))
+  const save = async (e) => {
+    e.preventDefault()
+    const body = { uid: s.uid, date: s.date, day: s.day, minutes: s.minutes, note: s.note, items: s.items.map((i) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: i.note, sets: i.sets.filter((x) => x.r !== '') })) }
+    if (await run(() => w ? put(`/workouts/${w.id}`, body) : post(`/clients/${c.id}/workouts`, body), 'Trening zapisany')) { if (!w) copy.set(key(c), null); await reload(); onClose() }
+  }
+  return <><form className="form" onSubmit={save}>
+    {!w && <Field label="Trening" name="k" options={[...days.map((d, k) => [k, d.name]), [days.length, 'Spoza planu']]} value={s.k} disabled={done > 0} onChange={(e) => setS(begin(Number(e.target.value)))} />}
+    {s.items.map((i, a) => <SetRows key={i.exerciseId} i={i} hint={i.goal && `Plan: ${i.plan} × ${i.goal}`} onChange={(fn) => sets(a, fn)}><IconBtn n="x" type="button" label={`Usuń ćwiczenie: ${i.name}`} onClick={() => setS((o) => ({ ...o, items: o.items.filter((_, k) => k !== a) }))} /></SetRows>)}
+    <button type="button" className="btn" onClick={() => setMore(true)}>Dodaj ćwiczenie</button>
+    <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} value={s.date} onChange={field('date')} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" value={s.minutes} onChange={field('minutes')} /></div>
+    <Field textarea label="Notatka" suffix="podopieczny ją zobaczy" name="note" value={s.note} onChange={field('note')} maxLength={2000} />
+    <p className="muted">Serie bez wpisanych powtórzeń nie zostaną zapisane.</p>
+    <div className="actions">{!w && done > 0 && <button type="button" className="btn" onClick={() => { copy.set(key(c), null); setS(begin(0)) }}>Zacznij od nowa</button>}<button className="btn primary" disabled={busy || !done}>Zapisz trening</button></div></form>
+    {more && <AddExercise lib={lib.data} used={s.items.map((i) => i.exerciseId)} onClose={() => setMore(false)} onPick={(x) => { setS((o) => ({ ...o, items: [...o.items, { exerciseId: x.id, name: x.name, u: x.unit, sets: rows(x.id, last(x.id).length || (x.muscle === 'Cardio' ? 1 : 3)) }] })); setMore(false) }} />}</>
+}
