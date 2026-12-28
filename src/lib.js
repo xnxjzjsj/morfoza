@@ -54,7 +54,7 @@ export function nextLoad({ sets, reps }, last) {
 export const mondayOf = (s) => addDays(s, -((toDate(s).getDay() + 6) % 7))
 // Miniony tydzień od poniedziałku do niedzieli obok wcześniejszego; null, gdy nic się nie działo
 export function lastWeek(d, today = iso()) {
-  const to = addDays(mondayOf(today), -1), kgs = weighings(d), goal = d.weekly || d.plan?.data.days.length || 0
+  const to = addDays(mondayOf(today), -1), kgs = weighings(d), goal = d.weekly || perWeek(d.plan?.data.days)
   const sum = (end) => {
     const inside = (x) => x > addDays(end, -7) && x <= end, w = d.workouts.filter((x) => inside(x.date)), m = d.meals.filter((x) => inside(x.date)), total = m.reduce((s, x) => s + x.total, 0)
     const habits = d.habits.reduce((s, h) => s + Object.entries(h.logs).filter(([k, v]) => inside(k) && v >= h.target).length, 0)
@@ -126,7 +126,7 @@ export const DAY_KINDS = { train: 'Dzień treningowy', rest: 'Dzień wolny' }
 export const mealsOn = (data, kind) => data.meals.map((m, k) => ({ ...m, k })).filter((m) => !data.rest || !m.on || m.on === kind)
 export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.target
 // Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest
-export const usualKind = (workouts, today) => workouts.some((w) => w.date === today) || [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1 ? 'train' : 'rest'
+export const usualKind = (workouts, today, days = []) => workouts.some((w) => w.date === today) || (days.some(fixed) ? days.some((x) => on(x, today)) : [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1) ? 'train' : 'rest'
 export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDate(at) - toDate(since)) / 864e5) / 7) + 1 : 0
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
@@ -144,7 +144,19 @@ export function swapsFor(item, products) {
 }
 export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join('')
 // Kolejny dzień planu po ostatnio wykonanym
-export const nextDay = (days, workouts) => {
+// Dni tygodnia przypisane do treningów planu; fixed: ten trening ma stały dzień
+export const DOW = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'], DOW2 = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
+const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, on = (x, date) => fixed(x) && x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
+export const dowText = (x) => x.dow?.length ? x.dow.map((n) => DOW2[n - 1]).join(', ') : ''
+export const perWeek = (days = []) => days.filter(fixed).reduce((s, x) => s + x.dow.length, 0) || days.length
+// Najbliższy trening ze stałym dniem: { k, date }; dzisiejszy, dopóki nie jest zrobiony. Bez stałych dni null.
+export function upcoming(days, workouts, today = iso()) {
+  for (let n = 0; n <= 7; n++) { const date = addDays(today, n), k = days.findIndex((x) => on(x, date) && !(n === 0 && workouts.some((w) => w.date === date && w.day === x.name))); if (k >= 0) return { k, date } }
+  return null
+}
+export const nextDay = (days, workouts, today) => {
+  const plan = upcoming(days, workouts, today)
+  if (plan) return plan.k
   const last = workouts.find((w) => days.some((x) => x.name === w.day)), i = days.findIndex((x) => x.name === last?.day)
   for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
   return 0

@@ -48,6 +48,8 @@ export const planData = (d) => ({
   ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
   days: list(d?.days, 'dni', 14).map((day) => ({
     name: text(day.name, 'nazwa dnia'),
+    // Dni tygodnia, 1 = poniedziałek; bez nich podopieczny robi treningi po kolei
+    ...(day.dow?.length && { dow: [...new Set(list(day.dow, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort() }),
     items: list(day.items, 'ćwiczenia', 40).map((i) => ({
       exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
       name: text(i.name, 'ćwiczenie'),

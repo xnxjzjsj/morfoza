@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
+import { perWeek, dowText, upcoming, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -61,14 +61,14 @@ const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...
 const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
-  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has && d.plan.data.days[k]
-  const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
+  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has && d.plan.data.days[k], fix = has && upcoming(d.plan.data.days, d.workouts)
+  const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || perWeek(d.plan?.data.days)), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
       {resumable(draft, d) ? <section className="hero"><small>Trening w toku</small><h2>{draft.name}</h2><Link className="btn accent big-btn" to="/trening/w-toku">Wróć do treningu</Link></section>
         : done ? <section className="hero"><small>Na dziś zrobione</small><h2>{done.day}</h2><p>{plural(done.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} za Tobą. Teraz regeneracja.</p></section>
-        : day?.items.length ? <section className="hero"><small>Następny trening</small><h2>{day.name}</h2><p>{day.items.slice(0, 3).map((i) => i.name).join(', ')}{day.items.length > 3 && ` i ${day.items.length - 3} więcej`}</p><Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link></section>
+        : day?.items.length ? <section className="hero"><small>{!fix ? 'Następny trening' : fix.date === today ? 'Trening na dziś' : `Następny trening: ${fix.date === addDays(today, 1) ? 'jutro' : dWeek(fix.date)}`}</small><h2>{day.name}</h2><p>{day.items.slice(0, 3).map((i) => i.name).join(', ')}{day.items.length > 3 && ` i ${day.items.length - 3} więcej`}</p><Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link></section>
         : <Empty title="Plan treningowy jest w przygotowaniu">Trener udostępni go tutaj.</Empty>}
       {d.privacy && !d.consent && <Link className="notice" to="/konto"><Icon n="alert" /><span><b>{d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu'}</b><small>{d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'}</small></span><Icon n="right" /></Link>}
       {d.consent && !d.intake && d.workouts.length < 5 && <Link className="notice push" to="/ankieta"><Icon n="edit" /><span><b>Wypełnij ankietę startową</b><small>Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.</small></span><Icon n="right" /></Link>}
@@ -128,14 +128,14 @@ function Habit({ h, date, reload }) {
 
 function DietPage({ d, reload }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || d.plan?.data.days.length || 3} reload={reload} /><div className="stack after"><FoodNote food={d.food} reload={reload} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} reload={reload} /><div className="stack after"><FoodNote food={d.food} reload={reload} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${weekOf(d.plan.since) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
-    {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
+    {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}{dowText(x) && <small className="dows">{dowText(x)}</small>}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>

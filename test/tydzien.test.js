@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad } from '../src/lib.js'
+import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -25,4 +25,13 @@ test('zmiana ciężaru przechodzi na kolejne takie same, niewykonane serie', () 
   assert.equal(alike(s(['60'], ['60', 1], ['60']), 0, done), 0)
   assert.equal(w(setLoad(s(['60'], ['60'], ['60']), 1, '65', 1, done)), '60,65,65')
   assert.equal(w(setLoad(s(['60'], ['60', 1], ['60']), 0, '65', 2, done)), '65,60,65')
+})
+
+test('dni tygodnia w planie', () => {
+  const items = [1], A = { name: 'A', items, dow: [1, 4] }, B = { name: 'B', items, dow: [3] }, C = { name: 'C', items: [], dow: [2] }, days = [A, B, C], mon = '2026-12-28', did = (date, day) => ({ date, day })
+  assert.deepEqual(upcoming(days, [], mon), { k: 0, date: mon }); assert.deepEqual(upcoming(days, [did(mon, 'A')], mon), { k: 1, date: '2026-12-30' }); assert.deepEqual(upcoming(days, [did(mon, 'Bieganie')], mon), { k: 0, date: mon })
+  assert.deepEqual(upcoming(days, [], '2027-01-01'), { k: 0, date: '2027-01-04' }); assert.deepEqual(upcoming([B], [did('2026-12-30', 'B')], '2026-12-30'), { k: 0, date: '2027-01-06' }) // za tydzień ten sam dzień
+  assert.equal(perWeek(days), 3); assert.equal(perWeek([{ items }, { items }]), 2); assert.equal(perWeek(), 0); assert.equal(dowText(A), 'pon., czw.')
+  const free = [{ name: 'A', items }, { name: 'B', items }]; assert.equal(upcoming(free, [], mon), null); assert.equal(nextDay(free, [did(mon, 'A')]), 1); assert.equal(nextDay(days, [], '2026-12-29'), 1)
+  assert.equal(usualKind([], mon, days), 'train'); assert.equal(usualKind([], '2026-12-29', days), 'rest'); assert.equal(usualKind([w(addDays(mon, -6)), w(addDays(mon, -13))], '2026-12-29', days), 'rest')
 })

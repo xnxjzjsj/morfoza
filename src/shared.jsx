@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -137,7 +137,7 @@ export const WorkoutCard = ({ w, children }) => <details className="panel wcard"
 // Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów
 export function useKind(d) {
   const key = 'morfoza-dzien', today = iso(), [pick, setPick] = useState(() => store.get(key))
-  return [pick?.date === today && pick.id === d.diet?.id ? pick.kind : usualKind(d.workouts, today), (kind) => { const x = { date: today, id: d.diet.id, kind }; store.set(key, x); setPick(x) }]
+  return [pick?.date === today && pick.id === d.diet?.id ? pick.kind : usualKind(d.workouts, today, d.plan?.data.days), (kind) => { const x = { date: today, id: d.diet.id, kind }; store.set(key, x); setPick(x) }]
 }
 export const KindPick = ({ kind, onPick }) => <div className="seg kind" role="group" aria-label="Rodzaj dnia">{Object.entries(DAY_KINDS).map(([k, l]) => <button type="button" key={k} aria-pressed={kind === k} onClick={() => onPick(k)}>{l}</button>)}</div>
 function Shopping({ diet, kind, week, onClose }) {
@@ -175,7 +175,7 @@ function Results({ name, all, workouts }) {
 export function PrintBtn({ doc, plan, className }) {
   const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
   return <Paper title={doc.name} className={className}>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
-    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.weeks?.length > 0 && <small>{i.weeks.map((w, n) => `${n + 2}. tydzień: ${w.sets} × ${repText(w.reps, i.u)}${w.rir && `, RIR ${w.rir}`}`).join('; ')}</small>}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
+    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}{dowText(x) && `, ${dowText(x)}`}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.weeks?.length > 0 && <small>{i.weeks.map((w, n) => `${n + 2}. tydzień: ${w.sets} × ${repText(w.reps, i.u)}${w.rir && `, RIR ${w.rir}`}`).join('; ')}</small>}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
       : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}{d.supps?.length > 0 && <section><h2>Suplementy</h2><table><tbody>{d.supps.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.dose}</td><td>{x.when}</td></tr>)}</tbody></table></section>}</Paper>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie

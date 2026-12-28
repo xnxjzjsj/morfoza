@@ -16,7 +16,7 @@ function LiveForm({ c, w, from, days, reload, onClose }) {
   const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i) return i.sets } return [] }
   const rows = (id, n) => { const p = last(id); return Array.from({ length: n }, (_, k) => ({ w: String((p[k] || p.at(-1))?.w || ''), r: '' })) }
   const begin = (k) => ({ uid: newId(), k, date: from?.date || iso(), minutes: from?.minutes || '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets) })) })
-  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts)))
+  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts, from?.date)))
   const [more, setMore] = useState(false), lib = useApi('/exercises'), [run, busy] = useAction()
   const done = s.items.flatMap((i) => i.sets).filter((x) => x.r !== '').length, field = (f) => (e) => setS((o) => ({ ...o, [f]: e.target.value }))
   useEffect(() => { if (!w && (done || s.note)) copy.set(key(c), s) }, [s])

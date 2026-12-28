@@ -604,3 +604,12 @@ test('sesja przedłuża się przy wizycie, a po długiej nieobecności wygasa', 
   at(5 * 864e5); await t.get('/clients'); assert.ok(left() < 6)
   at(-1000); await t.get('/me', 401)
 })
+
+test('dni tygodnia: zapis, porządek i cel tygodnia', async () => {
+  const { t, c, id } = await pair(), items = [{ exerciseId: 1, name: 'P', sets: 3, reps: '8', rir: '', rest: 60, note: '' }], plan = (dow, dow2) => ({ clientId: id, name: 'P', data: { note: '', days: [{ name: 'A', items, dow }, { name: 'B', items, dow: dow2 }] } })
+  const goal = async () => [(await t.get('/clients')).find((x) => x.id === id).week_goal, (await t.get(`/clients/${id}`)).planDays]
+  const p = await t.post('/plans', plan([4, 1, 4], [6])); await t.post(`/plans/${p.id}/activate`, {}, 200)
+  assert.deepEqual((await c.get('/my/home')).plan.data.days.map((x) => x.dow), [[1, 4], [6]]); assert.deepEqual(await goal(), [3, 3])
+  await t.put(`/plans/${p.id}`, plan([], undefined)); assert.deepEqual((await c.get('/my/home')).plan.data.days.map((x) => x.dow), [undefined, undefined]); assert.deepEqual(await goal(), [2, 2])
+  for (const bad of [[0], [8], ['x'], [1.5], 'pon', [1, 2, 3, 4, 5, 6, 7, 1]]) await t.put(`/plans/${p.id}`, plan(bad), 400)
+})
