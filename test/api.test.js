@@ -467,6 +467,12 @@ test('plan bez zmian od 8 tygodni trafia na koniec listy spraw', async () => {
   await t.put(`/plans/${p.id}`, { name: 'P', data: plan }); assert.ok(!(await kinds()).includes('old'))
 })
 
+test('starsze wiadomości i szukanie w rozmowie', async () => {
+  const { t, c, id } = await pair(), other = await pair(); for (let i = 1; i <= 205; i++) mem.run("INSERT INTO messages (client_id, from_trainer, text, sent) VALUES (?, ?, ?, '2026-01-01T10:00:00Z')", id, i % 2, i === 3 ? 'Ból ŁOKCIA, 100%' : 'm' + i)
+  const last = await c.get(`/messages/${id}`); assert.equal(last.length, 200); assert.deepEqual((await c.get(`/messages/${id}?before=${last[0].id}`)).map((m) => m.text), ['m1', 'm2', 'Ból ŁOKCIA, 100%', 'm4', 'm5'])
+  const find = (q, a = t) => a.get(`/messages/${id}/search?q=${encodeURIComponent(q)}`); assert.equal((await find('łokcia'))[0].mine, 1); assert.equal((await find('lokcia', c))[0].mine, 0); assert.equal((await find('0%')).length, 1); assert.equal((await find('m')).length, 50); await other.t.get(`/messages/${id}/search?q=mm`, 404); await t.get(`/messages/${id}/search?q=`, 400)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

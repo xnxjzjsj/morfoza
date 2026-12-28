@@ -229,7 +229,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (push) watching.set(`${req.user.id}/${c.id}`, Date.now())
     const mine = req.user.role === 'trainer' ? 1 : 0
     db.run('UPDATE messages SET read = 1 WHERE client_id = ? AND from_trainer = ? AND read = 0', c.id, 1 - mine)
-    res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine, (SELECT p.id FROM photos p WHERE p.message_id = messages.id) AS photo FROM messages WHERE client_id = ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id))
+    res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine, (SELECT p.id FROM photos p WHERE p.message_id = messages.id) AS photo FROM messages WHERE client_id = ? AND id < ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id, req.query.before ? idOf(req.query.before) : Number.MAX_SAFE_INTEGER))
+  })
+  // SQLite nie rozróżnia wielkości liter tylko w ASCII, więc polskie znaki porównujemy tutaj
+  const plain = (s) => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  api.get('/messages/:client/search', (req, res) => {
+    const c = clientOf(req, req.params.client), t = plain(v.text(req.query.q, 'szukany tekst', { max: 100 })), mine = req.user.role === 'trainer' ? 1 : 0
+    res.json(db.all("SELECT id, text, sent, from_trainer = ? AS mine FROM messages WHERE client_id = ? AND text != '' ORDER BY id DESC", mine, c.id).filter((m) => plain(m.text).includes(t)).slice(0, 50))
   })
   api.post('/messages/:client', (req, res, next) => req.body.photo ? chatPhotos(req, res, next) : next(), (req, res) => {
     const c = clientOf(req, req.params.client), jpeg = req.body.photo ? v.photo(req.body.photo) : null

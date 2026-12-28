@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { store } from '../offline.js'
 import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
 import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, Whom } from '../ui.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
@@ -78,13 +79,15 @@ function Dashboard({ user }) {
         <section className="panel"><div className="between"><h2>Najbliższe 7 dni</h2><Link to="/kalendarz">Kalendarz</Link></div>{!d.events.length ? <Empty title="Brak spotkań" /> : <ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small></span><b className="num time">{e.time}</b></li>)}</ul>}</section></div></>}</>}</Load></>
 }
 
+const LAST = (k) => (a, b) => (a[k] || '').localeCompare(b[k] || '')
+const SORT = { name: ['Nazwisko', (a, b) => a.name.split(' ').at(-1).localeCompare(b.name.split(' ').at(-1), 'pl')], workout: ['Najdawniejszy trening', LAST('last_workout')], report: ['Najdawniejszy raport', LAST('last_report')] }
 function Clients() {
-  const q = useApi('/clients'), loc = useLocation(), nav = useNavigate(), [text, setText] = useState(''), [arch, setArch] = useState(0), [run, busy] = useAction()
+  const q = useApi('/clients'), loc = useLocation(), nav = useNavigate(), [text, setText] = useState(''), [arch, setArch] = useState(0), [run, busy] = useAction(), [by, setBy] = useState(() => SORT[store.get('morfoza-lista')] ? store.get('morfoza-lista') : 'name')
   const [form, setForm] = useState(loc.search === '?nowy'), [made, setMade] = useState(null)
   const create = async (b) => { const r = await run(() => post('/clients', b)); if (r) { setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
   return <><Head icon="people" title="Podopieczni" sub="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
-    <div className="filters"><input type="search" placeholder="Szukaj po nazwisku" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div></div>
-    <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && fold(c.name).includes(fold(text.trim())))
+    <div className="filters"><input type="search" placeholder="Szukaj po nazwisku" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div><select aria-label="Kolejność" value={by} onChange={(e) => { setBy(e.target.value); store.set('morfoza-lista', e.target.value) }}>{Object.entries(SORT).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
+    <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && fold(c.name).includes(fold(text.trim()))).sort(SORT[by][1])
       return !list.length ? <Empty title={text ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{!c.joined && <span className="tag">jeszcze bez konta</span>}</span>
         <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col wk"><small>Ten tydzień</small>{c.week_goal ? <span className={c.week >= c.week_goal ? 'hit' : ''}>{c.week >= c.week_goal && <Icon n="check" size={14} />}{c.week} z {c.week_goal}</span> : c.week}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
     {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}

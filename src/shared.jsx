@@ -18,23 +18,38 @@ function PhraseList({ text, onPick, onClose }) {
   return <Modal title="Gotowe odpowiedzi" onClose={onClose}><Load q={q}>{(l) => <>{l.length ? <ul className="rows phrases">{l.map((x, i) => <li key={i}><button type="button" className="phrase" onClick={() => onPick(x)}>{x}</button><IconBtn n="trash" label={`Usuń: ${x.slice(0, 40)}`} disabled={busy} onClick={() => save(l.filter((_, k) => k !== i), 'Usunięto')} /></li>)}</ul> : <p className="muted">Zapisz tu zwroty, których często używasz. Potem wstawisz je jednym dotknięciem.</p>}
     <div className="form"><Field textarea label="Nowy zwrot" value={neu} maxLength={1000} onChange={(e) => setNeu(e.target.value)} /><div className="actions"><button type="button" className="btn primary" disabled={busy || !neu.trim() || l.length >= 30 || l.includes(neu.trim())} onClick={async () => { if (await save([...l, neu], 'Zapisano')) setNeu('') }}>Zapisz zwrot</button></div></div></>}</Load></Modal>
 }
+function ChatSearch({ clientId, onClose }) {
+  const [text, setText] = useState(''), [list, setList] = useState(null), t = text.trim()
+  useEffect(() => {
+    if (t.length < 2) return setList(null)
+    let on = true; const w = setTimeout(() => api('GET', `/messages/${clientId}/search?q=${encodeURIComponent(t)}`).then((x) => on && setList(x), () => on && setList([])), 250)
+    return () => { on = false; clearTimeout(w) }
+  }, [t, clientId])
+  return <Modal title="Szukaj w rozmowie" onClose={onClose}><input type="search" autoFocus aria-label="Szukany tekst" placeholder="Co najmniej 2 znaki" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
+    {list && (list.length ? <ul className="rows found">{list.map((m) => <li key={m.id}><span><small>{m.mine ? 'Ty' : 'Druga strona'}, {dLong(iso(new Date(m.sent)))}</small><span className="pre">{m.text}</span></span></li>)}</ul> : <Empty title="Nic nie znaleziono" />)}</Modal>
+}
+const PAGE = 200 // tyle wiadomości naraz oddaje serwer
 export function Chat({ clientId, onRead, trainer }) {
   const q = useApi(`/messages/${clientId}`, 5000), about = useLocation().state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
-  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef()
+  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef(), box = useRef(), [old, setOld] = useState({ list: [], more: true }), [seek, setSeek] = useState(false)
+  // W zapasie zostają też wiadomości widoczne teraz, bo nowe wypchną je z ostatniej strony
+  const more = (ms) => run(async () => { const l = await api('GET', `/messages/${clientId}?before=${ms[0].id}`), h = box.current.scrollHeight; setOld({ list: [...l, ...ms], more: l.length === PAGE }); requestAnimationFrame(() => { if (box.current) box.current.scrollTop += box.current.scrollHeight - h }) })
   useEffect(() => { copy.set(key, text || null) }, [key, text])
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])
   const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
   const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setPic(await toJpeg(f))) }
-  const drop = async (m) => { if (await ask('Usunąć tę wiadomość? Zniknie po obu stronach.', 'Usuń wiadomość')) run(() => del(`/messages/${clientId}/${m.id}`).then(q.reload), 'Usunięto') }
+  const drop = async (m) => { if (await ask('Usunąć tę wiadomość? Zniknie po obu stronach.', 'Usuń wiadomość')) run(() => del(`/messages/${clientId}/${m.id}`).then(() => { setOld((o) => ({ ...o, list: o.list.filter((x) => x.id !== m.id) })); return q.reload() }), 'Usunięto') }
   return <div className="chat">
-    <div className="msgs" tabIndex={0} aria-label="Wiadomości"><Load q={q}>{(ms) => <>
+    {n > 0 && <button type="button" className="btn small seek" onClick={() => setSeek(true)}><Icon n="search" size={16} /> Szukaj</button>}{seek && <ChatSearch clientId={clientId} onClose={() => setSeek(false)} />}
+    <div className="msgs" ref={box} tabIndex={0} aria-label="Wiadomości"><Load q={q}>{(last) => { const ms = [...old.list.filter((m) => m.id < (last[0]?.id ?? Infinity)), ...last]; return <>
+      {old.more && last.length === PAGE && <button type="button" className="btn small earlier" disabled={busy} onClick={() => more(ms)}>Pokaż wcześniejsze</button>}
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
         <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <a href={`/api/photos/${m.photo}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${m.photo}`} alt="Zdjęcie z rozmowy" onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} /></a>}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
-      <div ref={end} /></>}</Load></div>
+      <div ref={end} /></> }}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
     {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
     <form className="compose" onSubmit={send}><label className="btn" title="Dodaj zdjęcie"><Icon n="image" /><input className="sr" type="file" accept="image/*" aria-label="Dodaj zdjęcie" disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
