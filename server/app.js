@@ -324,7 +324,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: active('plans'), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly,
+      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
     })
@@ -458,6 +458,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     goal: v.text(b.goal, 'cel', { max: 500, optional: true }), health: v.text(b.health, 'zdrowie i ograniczenia', { max: 2000, optional: true }),
     report_every: v.num(b.report_every ?? 7, 'co ile dni raport', { min: 1, max: 90, int: true }), start_date: v.date(b.start_date || day(), 'data startu'),
     weekly: v.num(b.weekly ?? 0, 'treningi w tygodniu', { max: 14, optional: true, int: true }) ?? 0,
+    goal_kg: v.num(b.goal_kg, 'waga docelowa', { min: 20, max: 400, optional: true }),
   })
   api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
@@ -488,7 +489,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.id)
     const f = clientFields({ ...c, ...req.body })
     const archived = 'archived' in req.body ? (req.body.archived ? 1 : 0) : c.archived
-    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
+    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
     res.json({})
   })
   api.delete('/clients/:id', (req, res) => { db.run('DELETE FROM users WHERE id = ?', clientOf(req, req.params.id).id); res.json({}) })

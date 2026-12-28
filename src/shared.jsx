@@ -44,13 +44,22 @@ export function Chat({ clientId, onRead, trainer }) {
 }
 
 const LIFT = { top: ['Ciężar', 'Największy ciężar w serii na każdym treningu', (sets) => Math.max(...sets.map((s) => s.w))], one: ['1RM', 'Szacowany ciężar na jedno powtórzenie, liczony z serii do 12 powtórzeń', (sets) => Math.round(Math.max(...sets.map(oneRep)) * 2) / 2], vol: ['Objętość', 'Suma ciężaru ze wszystkich serii na każdym treningu', (sets) => sets.reduce((s, x) => s + x.w * x.r, 0)] }
-export function Progress({ reports, workouts, weights }) {
+// Droga od pierwszego pomiaru do wagi docelowej; działa w obie strony
+export function goalWay(pts, goal) {
+  if (!goal || !pts.length) return null
+  const from = pts[0].value, now = weekMean(pts)?.value ?? pts.at(-1).value, all = goal - from, left = Math.round((goal - now) * 10) / 10
+  const done = Math.abs(left) < 0.05 || (all && (goal - now) * all <= 0)
+  return { left: Math.abs(left), done: !!done, part: done ? 1 : all ? Math.min(1, Math.max(0, (now - from) / all)) : 0 }
+}
+const Way = ({ way, goal }) => <div className="way"><div className="between"><span>{way.done ? <b>Cel osiągnięty</b> : <>Do celu: <b className="num">{nf(way.left)} kg</b></>}</span><span className="muted">{nf(goal)} kg</span></div><div className="bar" aria-hidden="true"><i style={{ width: `${Math.round(way.part * 100)}%` }} /></div></div>
+export function Progress({ reports, workouts, weights, goal_kg }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top')
   const asc = [...reports].reverse(), pts = m === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
-  const lifts = new Map()
+  const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map()
   for (const w of [...workouts].reverse()) for (const i of w.items) {
     const top = LIFT[how][2](i.sets)
+    for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date })
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
   const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
@@ -59,11 +68,13 @@ export function Progress({ reports, workouts, weights }) {
     <section className="panel"><div className="between"><h2>Pomiary</h2><div className="seg" role="group" aria-label="Pomiar">{Object.entries(MEASURES).map(([k, [l]]) => <button key={k} aria-pressed={m === k} onClick={() => setM(k)}>{l}</button>)}</div></div>
       {pts.length > 0 && <p className="big"><b className="num">{nf(pts.at(-1).value)}</b> {MEASURES[m][1]} {diff !== false && <span className="muted">{diff > 0 ? '+' : ''}{nf(diff)} od {dShort(pts[0].date)}</span>}</p>}
       {mean && mean.n > 1 && <p className="muted">Średnia z 7 dni: {nf(mean.value)} kg{before && `, w poprzednich 7 dniach ${nf(before.value)} kg`}</p>}
-      <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} />
+      {way && <Way way={way} goal={goal_kg} />}
+      <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} goal={m === 'weight' ? goal_kg : null} />
       {asc.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
         <tbody>{reports.map((r) => <tr key={r.id}><td>{dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r.data[k] == null ? '–' : nf(r.data[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
-      {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}</section>
+      {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
+      {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{nf(x.w, 2)} kg × {nf(x.r)}</b></li>)}</ul></details>}</section>
     <Compare reports={reports} />
   </div>
 }

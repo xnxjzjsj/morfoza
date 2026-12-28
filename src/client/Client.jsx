@@ -5,7 +5,7 @@ import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { AddExercise, EditWorkout } from './Extra.jsx'
-import { Account, DownloadLink, Chat, DietView, MealCheck, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -67,7 +67,7 @@ const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.plan
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
-  const week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value)
+  const week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
@@ -82,7 +82,7 @@ function Today({ d, user, reload, draftKey }) {
       {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
       {(week.goal > 0 || week.done > 0 || kg.length > 0) && <div className="duo">
         <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w tym tygodniu</small><b className="num">{week.done}{week.goal > 0 && <i> z {week.goal}</i>}</b>{week.goal > 0 && <span className="goalbar" aria-hidden="true">{Array.from({ length: week.goal }, (_, i) => <i key={i} className={i < week.done ? 'on' : ''} />)}</span>}{week.row > 1 && <small className="row-ok">Cel wykonany {week.row} tyg. z rzędu</small>}</Link>
-        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
+        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} />{way && <small className={way.done ? 'row-ok' : ''}>{way.done ? 'Cel osiągnięty' : `Do celu: ${nf(way.left)} kg`}</small>}</Link>}</div>}
       {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
       {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div><ul className="meals">{d.diet.data.meals.map((m, i) => <li key={i}><label><MealCheck diet={d.diet} meals={d.meals} k={i} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}

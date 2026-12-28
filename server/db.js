@@ -115,6 +115,8 @@ const MIGRATIONS = [
   // Plan albo dieta z datą startu: czeka, a w tym dniu zastępuje obecną wersję
   `ALTER TABLE plans ADD COLUMN starts TEXT; ALTER TABLE diets ADD COLUMN starts TEXT;
    CREATE INDEX plans_starts ON plans(starts) WHERE starts IS NOT NULL; CREATE INDEX diets_starts ON diets(starts) WHERE starts IS NOT NULL;`,
+  // Waga docelowa podopiecznego, kg
+  `ALTER TABLE users ADD COLUMN goal_kg REAL;`,
 ]
 
 export function openDb(path) {

@@ -449,6 +449,11 @@ test('plan z datą startu włącza się w swoim dniu, a pusty nie wypiera używa
   assert.deepEqual((await t.get(`/clients/${id}`)).plans.map((p) => [p.name, p.active, p.starts]), [['Nowy', 1, null], ['Pusty', 0, null], ['Stary', 0, null]].sort((a, b) => b[1] - a[1]))
 })
 
+test('waga docelowa', async () => {
+  const { t, c, id } = await pair(); assert.equal((await c.get('/my/home')).goal_kg, null); await t.patch(`/clients/${id}`, { goal_kg: 5 }, 400); await t.patch(`/clients/${id}`, { goal_kg: '62.5' })
+  assert.equal((await c.get('/my/home')).goal_kg, 62.5); await t.patch(`/clients/${id}`, { archived: 0 }); assert.equal((await t.get(`/clients/${id}`)).goal_kg, 62.5); await t.patch(`/clients/${id}`, { goal_kg: '' }); assert.equal((await t.get(`/clients/${id}`)).goal_kg, null)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

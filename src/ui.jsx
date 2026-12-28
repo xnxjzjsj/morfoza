@@ -132,7 +132,7 @@ export function Spark({ values, tone = 'p', fill = true }) {
 }
 
 // Jedna seria, jedna oś. points: [{date, value}] rosnąco po dacie; zero = oś od zera, whole = tylko liczby całkowite
-export function LineChart({ points, unit, label, tone = 'p', zero, whole, tick = dShort, when = dLong, height = 230 }) {
+export function LineChart({ points, unit, label, tone = 'p', zero, whole, goal, tick = dShort, when = dLong, height = 230 }) {
   const box = useRef(), [w, setW] = useState(560), [hover, setHover] = useState(null), id = useGradient()
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)))
@@ -141,7 +141,7 @@ export function LineChart({ points, unit, label, tone = 'p', zero, whole, tick =
   if (points.length < 2) return <div className="chart" ref={box}><p className="muted">Wykres pojawi się po dwóch pomiarach.</p></div>
   const H = height, L = 46, R = 34, T = 40, B = 40
   const xs = points.map((p) => Date.parse(p.date)), ys = points.map((p) => p.value), last = points.length - 1
-  const lo = zero ? 0 : Math.min(...ys), hi = Math.max(...ys), span = Math.max(hi - lo, 1)
+  const all = goal ? [...ys, goal] : ys, lo = zero ? 0 : Math.min(...all), hi = Math.max(...all), span = Math.max(hi - lo, 1)
   const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => (!whole || s >= 1) && span / s <= 4) || span / 4
   const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step)
   const X = (i) => L + (w - L - R) * (xs[i] - xs[0]) / Math.max(xs[last] - xs[0], 1), Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0))
@@ -158,6 +158,7 @@ export function LineChart({ points, unit, label, tone = 'p', zero, whole, tick =
       <Fade id={id} />
       {grid.map((v) => <g key={v}><line className="grid" x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} /><text x={L - 12} y={Y(v) + 4} textAnchor="end">{nf(v)}</text></g>)}
       {dates.map((i) => (!active || Math.abs(X(i) - X(h)) > 76) && <text key={i} x={X(i)} y={H - 12} textAnchor="middle">{tick(points[i].date)}</text>)}
+      {goal && <><line className="goal" x1={L} x2={w - R} y1={Y(goal)} y2={Y(goal)} /><text className="goalt" x={L + 6} y={Y(goal) - 6}>cel {nf(goal)} {unit}</text></>}
       <path d={`${line}V${H - B}H${X(0)}Z`} fill={`url(#${id})`} /><path className="line glow" d={line} />
       <line className="cross" x1={X(h)} x2={X(h)} y1={active ? T - 6 : Y(ys[h]) - 14} y2={active ? H - B : Y(ys[h])} />
       <circle className="mark" cx={X(h)} cy={Y(ys[h])} r="5.5" />

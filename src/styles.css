@@ -192,3 +192,5 @@ th { position: relative }
 .grid2 > *, .grid2 input, .grid2 select { min-width: 0 } .grid2 input { width: 100% }
 .col { flex: 0 1 130px } .col.wk { flex-basis: 96px } .col .icon { vertical-align: -2px; margin-right: 3px }
 .notice.soon { margin: 14px 0 0 }
+.chart line.goal { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 8 5 } .chart text.goalt { font-size: 12px; fill: var(--ink) }
+.way { display: grid; gap: 6px; margin: 8px 0 4px } .way .bar { height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden } .way .bar i { display: block; height: 100%; border-radius: 4px; background: var(--brand) }

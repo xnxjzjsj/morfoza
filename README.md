@@ -4,7 +4,7 @@ Aplikacja dla trenera online i jego podopiecznych. Zakres funkcji jest inspirowa
 
 **Trener:** pulpit z listą spraw do załatwienia, profile podopiecznych, kreator planów (z superseriami i liczbą serii na partię) i diet z szablonami (także gotowymi, dla wielu osób naraz i z datą startu) i kalkulatorem kalorii, wydruk do PDF, baza 115 ćwiczeń i 187 produktów, raporty z podsumowaniem okresu, odpowiedzią i gotowymi zwrotami, wykresy postępów, nawyki, prywatne notatki, kalendarz, ewidencja płatności (także cyklicznych, z eksportem CSV), własne pytania w raporcie, czat ze zdjęciami i wiadomość do wielu osób naraz.
 
-**Podopieczny (telefon):** ankieta startowa, cel treningów na tydzień, trening (z planu albo własny) z zapisem serii, poprzednimi wynikami, rekordami, zamianą ćwiczenia i minutnikiem przerw, podpowiedzią większego ciężaru i notatkami do ćwiczeń, jadłospis z odhaczaniem posiłków, zamiennikami i listą zakupów, codzienne ważenie, nawyki, raport ze zdjęciami, postępy, czat.
+**Podopieczny (telefon):** ankieta startowa, cel treningów na tydzień, trening (z planu albo własny) z zapisem serii, poprzednimi wynikami, rekordami, zamianą ćwiczenia i minutnikiem przerw, podpowiedzią większego ciężaru i notatkami do ćwiczeń, jadłospis z odhaczaniem posiłków, zamiennikami i listą zakupów, codzienne ważenie, nawyki, raport ze zdjęciami, postępy z wagą docelową i rekordami, czat.
 
 ## Uruchomienie
 
