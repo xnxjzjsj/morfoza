@@ -1,0 +1,36 @@
+// Obcy trener, obcy podopieczny i osoba bez konta próbują każdego adresu API z cudzymi numerami. Adresy czytamy z kodu, więc nowe sprawdzają się same.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { openDb } from '../server/db.js'
+import { createApp } from '../server/app.js'
+
+test('nikt obcy nie widzi ani nie zmienia cudzych danych', async () => {
+const db=openDb(':memory:'), s=createApp(db,{authLimit:1e4,writeLimit:1e5}).listen(0); await new Promise(r=>s.once('listening',r)); const B=`http://localhost:${s.address().port}/api`
+const agent=()=>{let ck='';return async(m,p,b)=>{const r=await fetch(B+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:m==='GET'?undefined:JSON.stringify(b??{})});const c=r.headers.get('set-cookie');if(c)ck=c.split(';')[0];const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}return {s:r.status,j,t}}}
+const mk=async(k)=>{const t=agent(),c=agent();await t('POST','/register',{name:'T'+k,email:`t${k}@x.pl`,password:'haslo1234'});const id=(await t('POST','/clients',{name:'SEKRET'+k})).j.id;const inv=(await t('GET','/clients/'+id)).j.invite;await c('POST','/join',{code:inv,email:`c${k}@x.pl`,password:'haslo1234',consent:'on'});return {t,c,id}}
+const A=await mk('A'),E=await mk('E'),X=agent(),jpg='data:image/jpeg;base64,/9j/',pd={note:'SEKRET',days:[{name:'d',items:[{exerciseId:1,name:'x',sets:1,reps:'1',rest:1}]}]},dd={target:{kcal:1,p:1,f:1,c:1},meals:[{name:'m',items:[]}]}
+const ids={};const t=A.t,c=A.c
+ids.plans=(await t('POST','/plans',{name:'SEKRET',data:pd,clientId:A.id})).j.id;ids.diets=(await t('POST','/diets',{name:'SEKRET',data:dd,clientId:A.id})).j.id
+await t('POST','/exercises',{name:'SEKRET ex',muscle:'Nogi'});ids.exercises=db.get("SELECT id FROM exercises WHERE trainer_id IS NOT NULL").id;await t('POST','/products',{name:'SEKRET pr',kcal:1,p:1,f:1,c:1});ids.products=db.get("SELECT id FROM products WHERE trainer_id IS NOT NULL").id
+ids.payments=(await t('POST','/payments',{clientId:A.id,title:'SEKRET',amount:5,due:'2027-01-01'})).j.id;await t('POST','/events',{clientId:A.id,title:'SEKRET',date:'2027-01-01',time:'10:00',minutes:30});ids.events=1
+ids.notes=(await t('POST',`/clients/${A.id}/notes`,{text:'SEKRET'})).j.id;ids.habits=(await t('POST',`/clients/${A.id}/habits`,{name:'SEKRET',target:1})).j.id
+ids.reports=(await c('POST','/my/reports',{uid:'aaaaaaaa1',date:new Date().toISOString().slice(0,10),data:{weight:70,sleep:3,energy:3,stress:3,diet:3,training:3},note:'SEKRET',photos:{front:jpg}})).j.id;ids.photos=1
+ids.workouts=(await c('POST','/my/workouts',{uid:'bbbbbbbb1',date:new Date().toISOString().slice(0,10),day:'SEKRET',items:[{exerciseId:1,name:'x',sets:[{w:1,r:1}]}]})).j.id;ids.msg=(await c('POST',`/messages/${A.id}`,{text:'SEKRET',photo:jpg})).j.id
+const snap=()=>{const T=['users','plans','diets','exercises','products','payments','events','notes','habits','habit_logs','reports','photos','workouts','messages','weights','meal_logs'];return JSON.stringify(T.map(x=>db.all(`SELECT * FROM ${x}`+(x==='users'?` WHERE id IN (${A.id},1)`:x==='exercises'||x==='products'?' WHERE trainer_id=1':['plans','diets','payments','events'].includes(x)?' WHERE trainer_id=1':['habit_logs','photos'].includes(x)?'':` WHERE client_id=${A.id}`)))) }
+const src=readFileSync(new URL('../server/app.js', import.meta.url), 'utf8'); const routes=new Set()
+for(const m of src.matchAll(/(api|my)\.(get|post|put|patch|delete)\(['`]([^'`]+)['`]/g)) for(const x of m[3].includes('${t}')?['plans','diets','exercises','products','payments','notes','habits']:['']) routes.add(m[2].toUpperCase()+' '+(m[1]==='my'?'/my':'')+m[3].replace('${t}',x))
+const before=snap();let n=0;const bad=[]
+const body={name:'zhakowane',text:'zhakowane',title:'zhakowane',reply:'zhakowane',clientId:A.id,ids:[A.id],data:pd,muscle:'x',kcal:1,p:1,f:1,c:1,amount:1,due:'2027-01-01',date:'2027-01-01',time:'10:00',minutes:30,target:1,value:1,id:0,paid:'2027-01-01'}
+for(const r of routes){const [m,p]=r.split(' '); if(/logout|register|\/me$|\/login|recover|\/join|\/push|\/privacy|pay-info|questions/.test(p)&&m!=='GET')continue
+ const kind=p.match(/^\/(?:my\/)?([a-z]+)/)[1]; const u=p.replace(':client/:id',`${A.id}/${ids.msg}`).replace(':client',A.id).replace('/clients/:id',`/clients/${A.id}`).replace(':id',ids[kind]??A.id).replace(':code','x')+(p==='/events'?'?from=2027-01-01&to=2027-01-01':'')
+ for(const [who,a] of [['obcy trener',E.t],['obcy podopieczny',E.c],['bez konta',X]]){for(const b of [body,{...body,data:dd}]){const x=await a(m,u,b);n++
+  if(/SEKRETA|"SEKRET"|SEKRET (ex|pr)/.test(x.t)||(x.s<400&&/:/.test(p)&&!/ready/.test(p))||x.s>=500){bad.push(['PROBLEM',who,m,u,x.s,x.t.slice(0,150)].join(' '))}
+  if(who==='bez konta'&&x.s<400&&!['/health','/status'].includes(p)){bad.push(['BEZ KONTA',m,u,x.s].join(' '))}}}}
+if(snap()!==before){bad.push(['DANE A ZMIENIONE'].join(' '))}
+// podopieczny A: rzeczy tylko dla trenera
+for(const r of routes){const [m,p]=r.split(' ');if(p.startsWith('/my')||!/clients|notes|habits|plans|diets|payments|dashboard|broadcast|privacy|pay-info|questions|reply|products|ready/.test(p))continue;const u=p.replace('/clients/:id',`/clients/${A.id}`).replace(':id',ids[p.split('/')[1]]??1);const x=await A.c(m,u,body);n++;if(x.s!==403){bad.push(['PODOPIECZNY',m,u,x.s,x.t.slice(0,100)].join(' '))}}
+s.close()
+  assert.ok(routes.size > 80 && n > 500, `za mało prób: ${routes.size} adresów, ${n} prób`)
+  assert.deepEqual(bad, [])
+})

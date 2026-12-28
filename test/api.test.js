@@ -383,6 +383,14 @@ test('gotowe szablony i spotkanie do kalendarza', async () => {
   }
 })
 
+test('film i wskazówka do wspólnego ćwiczenia widzi tylko trener i jego podopieczni', async () => {
+  const { t, c } = await pair(), other = await pair(), of = async (a) => (await a.get('/exercises')).find((x) => x.id === 1), was = await of(t)
+  await t.put('/exercises/1/tip', { tip: 'Moja', video: 'https://film.pl/a' }); for (const a of [t, c]) { const x = await of(a); assert.equal(x.tip, 'Moja'); assert.equal(x.video, 'https://film.pl/a') }
+  assert.deepEqual(await of(other.t), was); assert.deepEqual(await of(other.c), was)
+  await t.put('/exercises/1/tip', { tip: '', video: 'javascript:alert(1)' }, 400); await c.put('/exercises/1/tip', { tip: 'x' }, 403); await t.put('/exercises/99999/tip', { tip: 'x' }, 404)
+  await t.put('/exercises/1/tip', { tip: '', video: '' }); assert.deepEqual(await of(t), was)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

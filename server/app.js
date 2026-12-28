@@ -203,7 +203,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
-    'SELECT id, name, muscle, equipment, tip, video, trainer_id IS NOT NULL AS own FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', trainerId(req))))
+    `SELECT e.id, e.name, e.muscle, e.equipment, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
+      FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req))))
   api.get('/photos/:id', async (req, res) => {
     const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     clientOf(req, p.client_id)
@@ -509,6 +510,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     api.put(`/${t}/:id`, (req, res) => { change(req, t, read(req.body)); res.json({}) })
   }
   editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video) }))
+  // Dwa puste pola przywracają wskazówkę ze wspólnej bazy
+  api.put('/exercises/:id/tip', (req, res) => {
+    const e = db.get('SELECT id FROM exercises WHERE id = ? AND trainer_id IS NULL', idOf(req.params.id)) || missing()
+    const tip = v.text(req.body.tip, 'wskazówka', { max: 1000, optional: true }), video = v.url(req.body.video)
+    if (!tip && !video) db.run('DELETE FROM exercise_tips WHERE trainer_id = ? AND exercise_id = ?', req.user.id, e.id)
+    else db.run('INSERT INTO exercise_tips VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET tip = excluded.tip, video = excluded.video', req.user.id, e.id, tip, video)
+    res.json({})
+  })
   editable('products', (b) => {
     const g = (k, l, max = 100) => v.num(b[k], l, { max })
     return { name: v.text(b.name, 'nazwa', { max: 120 }), kind: v.text(b.kind, 'rodzaj', { max: 40, optional: true }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }

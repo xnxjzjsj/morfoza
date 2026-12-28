@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 import { put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
@@ -7,9 +8,9 @@ import { pushState, pushOn, pushOff } from './push.js'
 
 const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 export function Chat({ clientId, onRead }) {
-  const q = useApi(`/messages/${clientId}`, 5000)
+  const q = useApi(`/messages/${clientId}`, 5000), about = useLocation().state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
-  const key = `czat-${clientId}`, [text, setText] = useState(() => copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef()
+  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef()
   useEffect(() => { copy.set(key, text || null) }, [key, text])
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])

@@ -105,6 +105,9 @@ const MIGRATIONS = [
    CREATE TRIGGER photos_trash AFTER DELETE ON photos WHEN OLD.file IS NOT NULL BEGIN INSERT OR IGNORE INTO file_trash VALUES (OLD.file); END;`,
   `ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT '';
    CREATE TABLE meal_logs (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, diet_id INTEGER NOT NULL, done TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
+  // Własny film i wskazówka trenera do ćwiczenia ze wspólnej bazy
+  `CREATE TABLE exercise_tips (trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+     tip TEXT NOT NULL, video TEXT NOT NULL, PRIMARY KEY (trainer_id, exercise_id));`,
 ]
 
 export function openDb(path) {
