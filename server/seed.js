@@ -19,7 +19,7 @@ const pass = await hashPassword('demo1234')
 const ex = Object.fromEntries(db.all('SELECT id, name FROM exercises').map((e) => [e.name, e.id]))
 const ready = (list, name) => withIds(list.find((x) => x[0] === name)[2])
 const withIds = (d) => d.days ? { ...d, days: d.days.map((x) => ({ ...x, items: x.items.map((i) => ({ exerciseId: ex[i.name], ...i })) })) } : d
-const fbw = ready(PLANS, 'FBW 3× w tygodniu'), beginner = ready(PLANS, 'Start na siłowni'), reduction = ready(DIETS, 'Redukcja 1800 kcal')
+const fbw = ready(PLANS, 'FBW 3× w tygodniu'), beginner = ready(PLANS, 'Start na siłowni'), reduction = { ...ready(DIETS, 'Redukcja 1800 kcal'), supps: [{ name: 'Witamina D3', dose: '2000 IU', when: 'do śniadania' }, { name: 'Kreatyna', dose: '5 g', when: 'o dowolnej porze' }] }
 
 db.tx(() => {
   const t = db.insert('users', { role: 'trainer', name: 'Marta Zielińska', email: TRAINER, pass })

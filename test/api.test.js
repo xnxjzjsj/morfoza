@@ -495,6 +495,11 @@ test('zmiana nawyku i notatki bez utraty historii', async () => {
   assert.deepEqual([x.habits[0].target, x.habits[0].unit, x.habits[0].logs[back(0)], x.notes[0].text], [10000, 'kr.', 9000, 'nowa'])
 })
 
+test('suplementy w diecie', async () => {
+  const { t, c, id } = await pair(), data = { target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: [{ name: 'A', items: [{ name: 'Ryż', grams: 1, kcal: 1, p: 1, f: 1, c: 1 }] }], supps: [{ name: 'Kreatyna', dose: '5 g', x: 1 }] }
+  await t.post('/diets', { name: 'D', clientId: id, data }); assert.deepEqual((await c.get('/my/home')).diet.data.supps, [{ name: 'Kreatyna', dose: '5 g', when: '' }]); await t.post('/diets', { name: 'D', data: { ...data, supps: [{ name: '' }] } }, 400); await t.post('/diets', { name: 'D', data: { ...data, supps: 'x' } }, 400)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

@@ -67,6 +67,7 @@ export const dietData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   target: target(d?.target),
   ...(d?.rest && { rest: target(d.rest) }),
+  ...(d?.supps?.length && { supps: list(d.supps, 'suplementy', 20).map((x) => ({ name: text(x.name, 'nazwa suplementu', { max: 100 }), dose: text(x.dose, 'dawka', opt(60)), when: text(x.when, 'pora', opt(60)) })) }),
   meals: list(d?.meals, 'posiłki', 12).map((m) => ({
     name: text(m.name, 'nazwa posiłku'),
     ...(d.rest && ['train', 'rest'].includes(m.on) && { on: m.on }),
