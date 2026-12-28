@@ -9,7 +9,7 @@ const run=async(mail,list)=>{const c=await b.newContext({viewport:{width:320,hei
 const go=(...sel)=>async(p)=>{for(const s of sel)await p.locator(s).first().click()}
 await Promise.all([run('trener@demo.pl',[
  ['szablon-wiele','/plany',go('[aria-label^="Przypisz:"]')],['szablon-jeden','/podopieczni/2/trening',go('text=Przypisz z szablonu')],['gotowe','/diety',go('text=Gotowe diety')],
- ['start','/podopieczni/2/trening',async(p)=>{await p.click('text=Ułóż nowy plan');await p.click('text=Ustaw start')}],['dane','/podopieczni/2',go('text=Edytuj dane')],['zapotrzebowanie','/diety/1',go('text=Policz zapotrzebowanie')],
+ ['start','/podopieczni/2/trening',async(p)=>{await p.click('text=Ułóż nowy plan');await p.click('text=Ustaw start')}],['nawyk','/podopieczni/2',go('[aria-label^="Popraw nawyk"]')],['notatka','/podopieczni/2',go('[aria-label="Popraw notatkę"]')],['dane','/podopieczni/2',go('text=Edytuj dane')],['zapotrzebowanie','/diety/1',go('text=Policz zapotrzebowanie')],
  ['wybierak','/plany/1',go('text=Dodaj ćwiczenie')],['wielu','/wiadomosci',go('text=Napisz do wielu')],['spotkanie','/kalendarz',go('.btn.primary')],['platnosc','/podopieczni/2/platnosci',go('.btn.primary')]]),
 run('klient@demo.pl',[
  ['dodaj','/trening/wlasny',go('text=Dodaj ćwiczenie')],['zamien','/trening/0',go('text=Zamień')],['historia','/trening/0',go('text="Historia"')],['popraw','/trening',go('.wcard summary','text="Popraw"')],

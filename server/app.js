@@ -535,7 +535,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.post('/clients/:id/habits', (req, res) => {
     const c = clientOf(req, req.params.id)
-    res.status(201).json({ id: db.insert('habits', { client_id: c.id, name: v.text(req.body.name, 'nawyk', { max: 80 }), target: v.num(req.body.target, 'cel', { min: 0.01 }), unit: v.text(req.body.unit, 'jednostka', { max: 20, optional: true }) }) })
+    res.status(201).json({ id: db.insert('habits', { client_id: c.id, ...habitRow(req.body) }) })
+  })
+  const habitRow = (b) => ({ name: v.text(b.name, 'nawyk', { max: 80 }), target: v.num(b.target, 'cel', { min: 0.01 }), unit: v.text(b.unit, 'jednostka', { max: 20, optional: true }) })
+  for (const [t, row] of [['habits', habitRow], ['notes', (b) => ({ text: v.text(b.text, 'notatka', { max: 4000 }) })]]) api.put(`/${t}/:id`, (req, res) => {
+    const f = row(req.body), r = db.run(`UPDATE ${t} SET ${Object.keys(f).map((k) => k + ' = ?')} WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)`, ...Object.values(f), idOf(req.params.id), req.user.id)
+    if (!r.changes) missing()
+    res.json({})
   })
   for (const t of ['notes', 'habits']) api.delete(`/${t}/:id`, (req, res) => {
     const r = db.run(`DELETE FROM ${t} WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)`, idOf(req.params.id), req.user.id)

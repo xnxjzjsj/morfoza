@@ -198,3 +198,4 @@ th { position: relative }
 @media (max-width: 359px) { dialog .grid2 { grid-template-columns: 1fr } } .edsets input { padding-inline: 6px }
 .week .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); margin-bottom: 0 } .week .facts b { font-size: 1.13rem } .week dd small { display: block; color: var(--mute) }
 .chat .seek { justify-self: end; align-self: flex-end; margin-bottom: 8px } .earlier { display: block; margin: 0 auto 12px } .found span.pre { overflow-wrap: anywhere }
+td.two { white-space: nowrap; text-align: right }

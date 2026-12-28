@@ -488,6 +488,13 @@ test('ćwiczenia na czas mają jednostkę w planie i historii', async () => {
   assert.deepEqual(h.plan.data.days[0].items.map((i) => i.u), ['s', undefined]); assert.equal(h.workouts[0].items[0].u, 'min'); assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].u, 'min')
 })
 
+test('zmiana nawyku i notatki bez utraty historii', async () => {
+  const { t, c, id } = await pair(), other = await pair(), h = await t.post(`/clients/${id}/habits`, { name: 'Kroki', target: 8000, unit: '' }), n = await t.post(`/clients/${id}/notes`, { text: 'stara' })
+  await c.put(`/my/habits/${h.id}`, { date: back(0), value: 9000 }); await other.t.put(`/habits/${h.id}`, { name: 'x', target: 1 }, 404); await other.t.put(`/notes/${n.id}`, { text: 'x' }, 404); await t.put(`/habits/${h.id}`, { name: 'Kroki', target: 0 }, 400)
+  await t.put(`/habits/${h.id}`, { name: 'Kroki', target: 10000, unit: 'kr.' }); await t.put(`/notes/${n.id}`, { text: 'nowa' }); const x = await t.get(`/clients/${id}`)
+  assert.deepEqual([x.habits[0].target, x.habits[0].unit, x.habits[0].logs[back(0)], x.notes[0].text], [10000, 'kr.', 9000, 'nowa'])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
