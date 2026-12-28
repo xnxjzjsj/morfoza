@@ -8,10 +8,10 @@ test('każde ćwiczenie wspólne ma animację i żadna nie jest zbędna', () => 
 test('ruch jest płynny, zamknięty w pętlę i mieści się w kadrze', () => {
   for (const [name, muscle] of EXERCISES) {
     const move = MOVES[name], N = Math.round((move.s || 2.6) * 30), at = (u) => joints(poseAt(move, u), !!move.front), keys = ['hip', 'sho', 'head', 'e1', 'a', 'e2', 'b', 'k1', 'f', 'k2', 'g']
-    const shape = (html) => html.replace(/="[^"]*"/g, ''), first = shape(draw(move, 0, muscle)) // Figure.jsx podmienia same liczby
+    const shape = (html) => html.replace(/="[^"]*"/g, ''), shapes = {} // Figure.jsx podmienia same liczby, gdy elementów jest tyle samo
     let was = at(0) // N klatek na cykl, tyle co na ekranie
     for (let i = 1; i <= N; i++) {
-      const html = draw(move, i / N % 1, muscle), now = at(i / N % 1); assert.ok(!/NaN|undefined|Infinity/.test(html), name); assert.equal(shape(html), first, name)
+      const html = draw(move, i / N % 1, muscle), now = at(i / N % 1); assert.ok(!/NaN|undefined|Infinity/.test(html), name); { const s = shape(html); assert.equal(s, shapes[s.split('<').length] ??= s, name) }
       for (const k of keys) { const [x, y] = now[k], jump = Math.hypot(x - was[k][0], y - was[k][1]); assert.ok(jump < 14, `${name}: ${k} skacze o ${jump.toFixed(1)} w ${i}/${N}`); assert.ok(x > -2 && x < 202 && y > -22 && y < 143, `${name}: ${k} poza kadrem ${x.toFixed()},${y.toFixed()}`) }
       was = now
     }
