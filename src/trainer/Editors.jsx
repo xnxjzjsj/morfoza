@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, weekOf } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
+import { copy } from '../offline.js'
 import { Materials } from './Materials.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction, Whom } from '../ui.jsx'
 
@@ -73,9 +74,13 @@ function EditorForm({ kind, doc, reload, restart }) {
   const fit = macros(d.meals?.flatMap((m) => m.items) || []).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
   const blocker = useBlocker(dirty)
   useEffect(() => { if (!dirty) return; const f = (e) => e.preventDefault(); window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f) }, [dirty])
+  // Kopia robocza na wypadek zamknięcia aplikacji; pamięta, od której wersji zaczęto, więc nie nadpisze nowszej po cichu
+  const key = `edytor-${kind}-${doc.id}`, [kept, setKept] = useState(() => copy.get(key))
+  useEffect(() => { if (dirty) copy.set(key, { name, d, base: base.current, at: Date.now() }) }, [name, d, dirty])
+  const revive = () => { base.current = kept.base; setPast([d]); setName(kept.name); setD({ ...kept.d, [group]: withKeys(kept.d[group]) }); setDirty(true); setKept(null) }
   // Cofanie: wpisywanie w jedno pole (ten sam znacznik) liczy się jako jedna zmiana
   const [past, setPast] = useState([]), last = useRef()
-  const change = (fn, tag) => { if (!tag || tag !== last.current) setPast((l) => [...l.slice(-49), d]); last.current = tag; setD(fn); setDirty(true) }
+  const change = (fn, tag) => { if (!tag || tag !== last.current) setPast((l) => [...l.slice(-49), d]); last.current = tag; setD(fn); setDirty(true); setKept(null) }
   const undo = () => { last.current = undefined; setD(past.at(-1)); setPast(past.slice(0, -1)); setDirty(true) }
   const setGroups = (fn, tag) => change((o) => ({ ...o, [group]: fn(o[group]) }), tag)
   const setGroup = (g, p, tag) => setGroups((l) => l.map((x, k) => k === g ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x), tag)
@@ -83,7 +88,7 @@ function EditorForm({ kind, doc, reload, restart }) {
   const swap = (l, a, b) => { if (b < 0 || b >= l.length) return l; const c = [...l]; [c[a], c[b]] = [c[b], c[a]]; return c }
   const store = async (force) => {
     try { base.current = (await put(`${PATH[kind]}/${doc.id}`, { name, data: d, base: force === true ? undefined : base.current })).updated } catch (e) { if (e.status === 409) { setStart(false); setClash(true) } throw e }
-    setDirty(false)
+    copy.set(key, null); setDirty(false)
   }, save = (e) => { e.preventDefault(); run(store, 'Zapisano') }
   // Zamiana na miejscu: ćwiczenie zachowuje serie, produkt tyle samo kalorii
   const trade = (x) => { const { g, i } = pick, it = d[group][g].items[i], kcal = macros([it]).kcal, grams = kcal > 0 && x.kcal > 0 ? Math.min(5000, Math.max(1, kcal / x.kcal * 100 < 50 ? Math.round(kcal / x.kcal * 100) : Math.round(kcal / x.kcal * 20) * 5)) : it.grams
@@ -100,7 +105,8 @@ function EditorForm({ kind, doc, reload, restart }) {
   return <>{pick && <Picker kind={plan ? 'exercises' : 'products'} one={pick.i >= 0} title={pick.i >= 0 ? `Zamiast: ${d[group][pick.g].items[pick.i].name}` : `Dodaj do: ${d[group][pick.g].name}`} onNew={lib.reload} onPick={pick.i >= 0 ? trade : add} onClose={() => setPick(null)} />}{borrow && <Borrow kind={kind} group={group} onPick={({ on, ...x }) => { setGroups((l) => [...l, ...withKeys([x])]); setBorrow(false) }} onClose={() => setBorrow(false)} />}{start && <Start kind={kind} doc={{ ...doc, name }} before={dirty ? store : null} reload={reload} onClose={() => setStart(false)} />}{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
     <div className="between"><Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link><span className="docops">{doc.client_id && <button type="button" className="btn small" disabled={busy || dirty} onClick={() => run(() => post(`${PATH[kind]}/${doc.id}/copy`), 'Zapisano jako szablon')}>Zapisz jako szablon</button>}<PrintBtn doc={{ name, data: d }} plan={plan} className="btn small" /></span></div>
     <h1 className="sr">{plan ? 'Edycja planu' : 'Edycja diety'}</h1>
-    <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
+    <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true); setKept(null) }} />
+    {kept && <div className="notice"><Icon n="clock" /><span><b>Masz niezapisane zmiany</b><small>{dLong(iso(new Date(kept.at)))}, {new Date(kept.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}</small></span><span className="docops"><button type="button" className="btn small" onClick={() => { copy.set(key, null); setKept(null) }}>Odrzuć</button><button type="button" className="btn small" onClick={revive}>Przywróć</button></span></div>}
     {doc.client_id && !doc.active && <div className="notice plain"><Icon n="cal" /><span><b>{doc.starts ? `Start: ${dLong(doc.starts)}` : `${doc.client} jeszcze tego nie widzi`}</b><small>{doc.starts ? 'W tym dniu zastąpi obecną wersję.' : 'Gdy skończysz, wybierz dzień startu.'}</small></span><button type="button" className="btn small" onClick={() => setStart(true)}>{doc.starts ? 'Zmień' : 'Ustaw start'}</button></div>}
     {!plan && <section className="panel"><div className="between"><h2>Bilans dnia</h2><button type="button" className="btn small" onClick={() => setCalc(true)}>Policz zapotrzebowanie</button></div>
       {(d.rest ? ['train', 'rest'] : ['train']).map((k) => { const at = k === 'rest' ? 'rest' : 'target'; return <div key={k} className="aim">{d.rest && <h3>{DAY_KINDS[k]}</h3>}<MacroBar sum={macros(mealsOn(d, k).flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d[at]).map(([x, v]) => [x, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([x, l]) => <Field key={x} label={l} type="number" min="0" max="20000" step="any" required value={d[at][x]} onChange={(e) => change({ ...d, [at]: { ...d[at], [x]: e.target.value } }, at + x)} />)}</div></div> })}
@@ -122,8 +128,8 @@ function EditorForm({ kind, doc, reload, restart }) {
       <button type="button" className="btn small" disabled={d.supps?.length >= 20} onClick={() => change({ ...d, supps: [...(d.supps || []), { name: '', dose: '', when: '' }] })}><Icon n="plus" size={16} /> Dodaj suplement</button></section>}
     <section className="panel"><Field textarea label="Uwagi do całości" suffix="opcjonalnie" value={d.note} maxLength={4000} onChange={(e) => change({ ...d, note: e.target.value }, 'note')} />{plan && <label className="check"><input type="checkbox" checked={d.hint !== false} onChange={(e) => change({ ...d, hint: e.target.checked })} /><span>Podpowiadaj większy ciężar<small>Gdy ostatnio wszystkie serie doszły do górnej granicy powtórzeń, podopieczny zobaczy propozycję w trakcie treningu.</small></span></label>}</section>
     <div className="savebar"><span className="muted">{dirty ? 'Niezapisane zmiany' : 'Wszystko zapisane'}</span><IconBtn n="undo" label="Cofnij ostatnią zmianę" disabled={!past.length || busy} onClick={undo} /><button className="btn primary" disabled={busy || !dirty}>Zapisz</button></div>
-    {clash && <Modal title="Jest nowsza wersja" onClose={() => setClash(false)}><p>„{name}” zmieniono w innym oknie albo na innym urządzeniu. Którą wersję zostawić?</p><div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => run(restart, 'Wczytano nowszą wersję')}>Wczytaj nowszą</button><button type="button" className="btn primary" disabled={busy} onClick={async () => { if (await run(() => store(true), 'Zapisano Twoją wersję')) setClash(false) }}>Zapisz moją</button></div></Modal>}
-    {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => blocker.proceed()}>Wyjdź bez zapisu</button></div></Modal>}
+    {clash && <Modal title="Jest nowsza wersja" onClose={() => setClash(false)}><p>„{name}” zmieniono w innym oknie albo na innym urządzeniu. Którą wersję zostawić?</p><div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => run(() => { copy.set(key, null); return restart() }, 'Wczytano nowszą wersję')}>Wczytaj nowszą</button><button type="button" className="btn primary" disabled={busy} onClick={async () => { if (await run(() => store(true), 'Zapisano Twoją wersję')) setClash(false) }}>Zapisz moją</button></div></Modal>}
+    {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => { copy.set(key, null); blocker.proceed() }}>Wyjdź bez zapisu</button></div></Modal>}
   </form></>
 }
 
