@@ -131,6 +131,8 @@ aside nav a { position: relative; display: flex; align-items: center; gap: 12px;
 
 th { position: relative }
 .notice.push { background: var(--brand-soft); border-color: #1d5c3f } .notice.push small { color: #b9c9c0 } .notice.push > .icon:first-child { color: var(--brand) } .tmain > .notice.push { margin-bottom: 14px }
+.loading p { margin-top: 8px } .offline { margin: 0 0 14px; padding: 9px 14px; border-radius: var(--r); background: var(--raise); border: 1px solid var(--line); color: var(--mute); font-size: .93rem }
+.fresh { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: 14px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: var(--brand-soft); border-bottom: 1px solid #1d5c3f }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .gap { margin-top: 14px } .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; margin-bottom: 14px }
 .secret { position: relative; display: block } .secret input { padding-right: 48px } .secret button { position: absolute; inset: 0 0 0 auto; width: 46px; border: 0; border-radius: 10px; background: none; color: var(--mute) } .secret [aria-pressed=true] { color: var(--brand) }

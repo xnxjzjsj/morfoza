@@ -53,6 +53,10 @@ docker run -p 3000:3000 -v morfoza-data:/data morfoza
 
 Aplikacja wysyła powiadomienia Web Push: trenerowi o wiadomości i raporcie, podopiecznemu o wiadomości, odpowiedzi na raport, nowym planie lub diecie i terminie raportu. Klucze powstają przy pierwszym starcie i zostają w bazie. Wymagany jest HTTPS, a na iPhonie dodanie aplikacji do ekranu początkowego. Przypomnienie o raporcie wychodzi między 8 a 21, gdy serwer działa; uśpiony serwer wyśle je po najbliższym przebudzeniu.
 
+### Praca bez internetu
+
+Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), więc otwiera się ona od razu, także bez zasięgu i przy uśpionym serwerze. Podopieczny widzi wtedy ostatnio pobrany plan, dietę i historię, a ukończony trening czeka w telefonie i wysyła się sam. Serwer rozpoznaje ponowioną wysyłkę po `uid`, więc nie powstają duplikaty. Wylogowanie usuwa kopie danych z urządzenia.
+
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki. Przed użyciem z prawdziwymi osobami zapewnij HTTPS, kopie zapasowe oraz zgody i politykę prywatności zgodne z RODO.
 
 ### Render, plan darmowy

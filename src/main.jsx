@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { get, post, useApi } from './lib.js'
-import { AskProvider, Empty, Field, formData, Load, ToastProvider, useAction, useTitle } from './ui.jsx'
+import { AskProvider, Empty, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
+import { copy, outdated } from './offline.js'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
 
@@ -39,11 +40,21 @@ function Join({ onDone }) {
 }
 
 function App() {
-  const [user, setUser] = useState(), [err, setErr] = useState(null), [run] = useAction(), nav = useNavigate()
-  const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? setUser(null) : setErr(e)) }
+  // Zapamiętane konto pozwala otworzyć aplikację od razu; sesję i tak sprawdzamy w tle
+  const [user, set] = useState(() => copy.get('konto') || undefined), [err, setErr] = useState(null), [fresh, setFresh] = useState(false), [run] = useAction(), nav = useNavigate()
+  const setUser = (u) => { if (u && copy.get('konto')?.id !== u.id) copy.clear(); u ? copy.set('konto', u) : copy.clear(); set(u) }
+  const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? setUser(null) : copy.get('konto') || setErr(e)) }
   useEffect(() => { check(); const out = () => setUser(null); window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
   // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
-  useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user])
+  useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user?.id, user?.push])
+  useEffect(() => {
+    if (import.meta.env.VITE_PREVIEW || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    const sw = navigator.serviceWorker, look = () => outdated().then((x) => x && setFresh(true), () => {})
+    const seen = (e) => e.data?.update && look(), back = () => document.hidden || sw.controller?.postMessage('sprawdz')
+    sw.addEventListener('message', seen); document.addEventListener('visibilitychange', back); look()
+    sw.register('/sw.js').catch(() => {}) // bez niego aplikacja działa, tylko nie offline
+    return () => { sw.removeEventListener('message', seen); document.removeEventListener('visibilitychange', back) }
+  }, [])
   useEffect(() => {
     if (!user?.push) return // bez powiadomień nie dotykamy serviceWorker: w zamkniętej ramce samo odczytanie rzuca błąd
     const sw = navigator.serviceWorker, go = (e) => { if (typeof e.data?.go === 'string' && /^\/(?!\/)/.test(e.data.go)) nav(e.data.go) }
@@ -51,14 +62,14 @@ function App() {
     return () => sw?.removeEventListener('message', go)
   }, [nav, user?.push])
   if (err) return <Empty title="Nie udało się połączyć">{err.message} <button className="link" onClick={check}>Spróbuj ponownie</button></Empty>
-  if (user === undefined) return <div className="loading">Wczytuję…</div>
+  if (user === undefined) return <Waiting />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
   const Area = user?.role === 'trainer' ? Trainer : Client
-  return <Routes>
+  return <>{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>
     <Route path="/dolacz/:code" element={<Join onDone={setUser} />} />
     {!user && <><Route path="/odzyskaj" element={<Recover onDone={setUser} />} /><Route path="/rejestracja" element={<Register onDone={setUser} />} /><Route path="*" element={<Login onDone={setUser} />} /></>}
     {user && <><Route path="/rejestracja" element={<Navigate to="/" />} /><Route path="/*" element={<Area user={user} setUser={setUser} onLogout={logout} />} /></>}
-  </Routes>
+  </Routes></>
 }
 // Ostatnia deska ratunku: błąd w widoku nie może zostawić pustego ekranu
 function Crash() {

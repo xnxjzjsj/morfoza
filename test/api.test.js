@@ -246,6 +246,19 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
   } finally { s.close(); base = old }
 })
 
+test('ponowiona wysyłka nie dubluje treningu ani raportu', async () => {
+  const { c, id, t } = await pair(), w = { uid: 'abc-12345', date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w: 50, r: 5 }] }] }
+  const a = await c.post('/my/workouts', w), b = await c.post('/my/workouts', w)
+  assert.equal(a.id, b.id); assert.equal((await c.get('/my/home')).workouts.length, 1)
+  await c.post('/my/workouts', { ...w, uid: 'abc-99999' }); await c.post('/my/workouts', { ...w, uid: undefined }); await c.post('/my/workouts', { ...w, uid: undefined })
+  assert.equal((await c.get('/my/home')).workouts.length, 4)
+  await c.post('/my/workouts', { ...w, uid: "x'; DROP" }, 400)
+  const r = { uid: 'rap-12345', date: back(0), data: { weight: 70, ...scores } }
+  assert.equal((await c.post('/my/reports', r)).id, (await c.post('/my/reports', r)).id)
+  assert.equal((await t.get(`/clients/${id}`)).reports.length, 1)
+  const other = await pair(); await other.c.post('/my/workouts', w); assert.equal((await other.c.get('/my/home')).workouts.length, 1) // cudzy identyfikator nie koliduje
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

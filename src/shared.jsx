@@ -66,7 +66,7 @@ export function ReportCard({ r, prev, children }) {
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
     {r.reply && <div className="reply"><strong>Odpowiedź trenera</strong><p>{r.reply}</p></div>}{children}</article>
 }
-export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg</span></summary>
+export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> <span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 function Shopping({ diet, onClose }) {

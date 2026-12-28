@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export async function api(method, path, body) {
+export async function api(method, path, body, { timeout = 90e3 } = {}) {
   let r
   try {
-    r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) })
+    r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}), signal: AbortSignal.timeout?.(timeout) })
   } catch { throw new Error('Brak połączenia. Sprawdź internet i spróbuj ponownie.') }
   const data = await r.json().catch(() => ({}))
   if (r.status === 401 && !['/login', '/me'].includes(path)) window.dispatchEvent(new Event('logged-out'))
   if (!r.ok) throw Object.assign(new Error(data.error || 'Coś poszło nie tak. Spróbuj ponownie.'), { status: r.status })
   return data
 }
-export const get = (p) => api('GET', p), post = (p, b) => api('POST', p, b), put = (p, b) => api('PUT', p, b), patch = (p, b) => api('PATCH', p, b), del = (p) => api('DELETE', p)
+export const get = (p) => api('GET', p), post = (p, b, o) => api('POST', p, b, o), put = (p, b) => api('PUT', p, b), patch = (p, b) => api('PATCH', p, b), del = (p) => api('DELETE', p)
 
-export function useApi(path, everyMs) {
-  const [state, set] = useState({})
+// keep: { get, set } pokazuje od razu ostatnią kopię z telefonu i odświeża ją w tle
+export function useApi(path, everyMs, keep) {
+  const [state, set] = useState(() => { const data = keep?.get(); return data ? { path, data } : {} })
   const current = useRef(path)
   current.current = path
   const reload = useCallback(() => path ? get(path).then(
-    (data) => { if (current.current === path) set({ path, data }) },
-    (error) => { if (current.current === path) set((s) => s.path === path && s.data ? s : { path, error }) }) : Promise.resolve(), [path])
+    (data) => { keep?.set(data); if (current.current === path) set({ path, data }) },
+    (error) => { if (current.current === path) set((s) => s.path === path && s.data ? { ...s, offline: !error.status || error.status >= 500 } : { path, error }) }) : Promise.resolve(), [path])
   useEffect(() => {
     reload()
     if (!everyMs) return
@@ -26,7 +27,7 @@ export function useApi(path, everyMs) {
     return () => clearInterval(t)
   }, [reload, everyMs])
   const fresh = state.path === path
-  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
+  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, offline: fresh && !!state.offline, reload }
 }
 
 const pad = (n) => String(n).padStart(2, '0')

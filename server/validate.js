@@ -30,6 +30,7 @@ export function pushKeys(k) {
   const len = (x, n) => typeof x === 'string' && /^[\w-]{1,100}$/.test(x) && Buffer.from(x, 'base64url').length === n
   return len(k?.p256dh, 65) && len(k?.auth, 16) ? { p256dh: k.p256dh, auth: k.auth } : bad('Nieprawidłowe dane powiadomień.')
 }
+export const uid = (v) => v == null ? null : typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : bad('Nieprawidłowy identyfikator.')
 export function email(v) {
   const s = text(v, 'e-mail').toLowerCase()
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : bad('Podaj poprawny adres e-mail.')

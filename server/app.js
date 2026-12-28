@@ -250,11 +250,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.post('/workouts', (req, res) => {
     const items = v.workoutItems(req.body.items)
     if (!items.length) v.bad('Zaznacz co najmniej jedną wykonaną serię.')
+    // Telefon ponawia wysyłkę po zerwanym połączeniu: ten sam trening zapisujemy raz
+    const uid = v.uid(req.body.uid), again = uid && db.get('SELECT id FROM workouts WHERE client_id = ? AND uid = ?', req.user.id, uid)
+    if (again) return res.status(201).json({ ...again, records: [] })
     const best = {}
     for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', req.user.id)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
     res.status(201).json({ records, id: db.insert('workouts', {
-      client_id: req.user.id, date: v.recent(req.body.date, day(), 120), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
+      client_id: req.user.id, uid, date: v.recent(req.body.date, day(), 120), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(req.body.note, 'notatka', { max: 2000, optional: true }) }) })
   })
   my.delete('/workouts/:id', (req, res) => {
@@ -267,9 +270,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   my.get('/export', (req, res) => attach(res, 'moje-dane.json', 'application/json', JSON.stringify(exportOf(req.user), null, 2)))
   my.post('/reports', uploads, (req, res) => {
+    const uid = v.uid(req.body.uid), again = uid && db.get('SELECT id FROM reports WHERE client_id = ? AND uid = ?', req.user.id, uid)
+    if (again) return res.status(201).json(again)
     const data = v.reportData(req.body.data)
     const pics = v.photos(req.body.photos)
-    const row = { client_id: req.user.id, date: v.recent(req.body.date, day(), 31), data: JSON.stringify(data), note: v.text(req.body.note, 'notatka', { max: 4000, optional: true }) }
+    const row = { client_id: req.user.id, uid, date: v.recent(req.body.date, day(), 31), data: JSON.stringify(data), note: v.text(req.body.note, 'notatka', { max: 4000, optional: true }) }
     const id = db.tx(() => {
       const rid = db.insert('reports', row)
       for (const [side, jpeg] of pics) db.insert('photos', { report_id: rid, side, jpeg })
@@ -491,6 +496,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   const dist = resolve(import.meta.dirname, '../dist')
   if (existsSync(dist)) {
+    // Pliki w /assets mają skrót treści w nazwie, więc przeglądarka może trzymać je na stałe
+    app.use('/assets', express.static(resolve(dist, 'assets'), { immutable: true, maxAge: '365d' }), (req, res) => { res.status(404).type('text').send('Nie znaleziono.') })
     app.use(express.static(dist))
     app.use((req, res, next) => req.method === 'GET' ? res.sendFile('index.html', { root: dist }) : next())
   }

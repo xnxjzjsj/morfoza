@@ -80,6 +80,10 @@ const MIGRATIONS = [
    CREATE INDEX push_subs_user ON push_subs(user_id);
    CREATE INDEX push_subs_session ON push_subs(session);
    ALTER TABLE users ADD COLUMN reminded TEXT;`,
+  `ALTER TABLE workouts ADD COLUMN uid TEXT;
+   CREATE UNIQUE INDEX workouts_uid ON workouts(client_id, uid);
+   ALTER TABLE reports ADD COLUMN uid TEXT;
+   CREATE UNIQUE INDEX reports_uid ON reports(client_id, uid);`,
 ]
 
 export function openDb(path) {
