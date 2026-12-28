@@ -82,9 +82,18 @@ function Today({ d, user, reload, draftKey }) {
       {[1, 2].includes(new Date().getDay()) && <Week d={d} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
       {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div>{d.diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<ul className="meals">{mealsOn(d.diet.data, kind).map((m) => <li key={m.k}><label><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
-      {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b><Going e={e} reload={reload} /></li>)}</ul></section>}
+      <Meetings list={d.events} reload={reload} />
       {d.materials > 0 && <Link className="notice plain" to="/materialy"><Icon n="book" /><span><b>Materiały od trenera</b><small>{plural(d.materials, 'poradnik albo link', 'poradniki i linki', 'poradników i linków')}</small></span><Icon n="right" /></Link>}
     </div></>
+}
+function Meetings({ list, reload }) {
+  const [add, setAdd] = useState(false), [run, busy] = useAction()
+  const send = async (e) => { const b = formData(e); if (await run(() => post('/my/events', b), 'Wysłano propozycję')) { setAdd(false); reload() } }
+  return <section className="panel meet"><div className="between"><h2>Spotkania</h2><button className="btn small" onClick={() => setAdd(true)}>Zaproponuj termin</button></div>
+    {list.length > 0 && <ul className="rows">{list.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{e.answer === 'ask' ? <small>Czeka na odpowiedź trenera</small> : DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b>{e.answer === 'ask' ? <button className="btn small" disabled={busy} onClick={() => run(() => del(`/my/events/${e.id}`).then(reload), 'Wycofano propozycję')}>Wycofaj</button> : <Going e={e} reload={reload} />}</li>)}</ul>}
+    {add && <Modal title="Zaproponuj termin" onClose={() => setAdd(false)}><form className="form" onSubmit={send}><Field label="Czego dotyczy" name="title" defaultValue="Konsultacja" required maxLength={120} />
+      <div className="grid2"><Field label="Data" name="date" type="date" min={addDays(iso(), 1)} max={addDays(iso(), 90)} defaultValue={addDays(iso(), 1)} required /><Field label="Godzina" name="time" type="time" defaultValue="17:00" required /><Field label="Czas trwania" suffix="min" name="minutes" type="number" inputMode="numeric" min="5" max="1440" defaultValue="30" required /></div>
+      <div className="actions"><button className="btn primary" disabled={busy}>Wyślij trenerowi</button></div></form></Modal>}</section>
 }
 // Druga próba tego samego przycisku cofa odpowiedź
 function Going({ e, reload }) {

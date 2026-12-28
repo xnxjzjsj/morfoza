@@ -48,7 +48,7 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (all) => {
     const w = all.find((c) => c.visibilityState === 'visible') || all[0]
     if (!w) return self.clients.openWindow(url.href)
-    w.postMessage({ go: url.pathname }) // aplikacja przechodzi sama, więc pyta o niezapisane zmiany
+    w.postMessage({ go: url.pathname + url.search }) // aplikacja przechodzi sama, więc pyta o niezapisane zmiany
     await w.focus().catch(() => {}) // system może odmówić przeniesienia okna na wierzch
   }))
 })

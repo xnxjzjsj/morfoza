@@ -250,6 +250,18 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     await c.put(`/my/events/${e.id}`, { answer: 'no' }); await c.put(`/my/events/${e.id}`, { answer: 'x' }); assert.deepEqual(sent(), []); await c.put(`/my/events/${e.id}`, { answer: 'yes' }); assert.deepEqual(sent(), ['trener: Spotkanie potwierdzone'])
     await t.put(`/events/${e.id}`, { ...ev, date: back(0), title: 'Inny tytuł' }); assert.equal(await said(), 'yes'); await t.put(`/events/${e.id}`, { ...ev, date: back(0), time: '23:58' }); assert.equal(await said(), ''); sent()
     await other.t.del(`/events/${e.id}`, 404); await t.del(`/events/${e.id}`); assert.deepEqual(sent(), ['klient: Spotkanie odwołane'])
+    // propozycja terminu od podopiecznego: najwyżej trzy naraz, trener przyjmuje, zmienia albo odmawia
+    const ask = { title: 'Konsultacja', date: back(-3), time: '10:00', minutes: 30 }, week = () => t.get(`/events?from=${back(0)}&to=${back(-7)}`)
+    await c.post('/my/events', { ...ask, date: back(0) }, 400); await c.post('/my/events', { ...ask, date: back(-91) }, 400); await c.post('/my/events', { ...ask, time: '25:00' }, 400)
+    const a = (await c.post('/my/events', { ...ask, clientId: 1, trainer_id: 1, answer: 'yes' })).id; assert.equal(out[0][1].url, `/kalendarz?dzien=${ask.date}`); assert.deepEqual(sent(), ['trener: Propozycja spotkania'])
+    assert.equal((await week())[0].answer, 'ask'); assert.equal((await week())[0].client_id, id); assert.equal((await t.get('/dashboard')).alerts.filter((x) => x.kind === 'ask').length, 1)
+    await c.put(`/my/events/${a}`, { answer: 'yes' }, 409); await other.c.del(`/my/events/${a}`, 404); await other.t.post(`/events/${a}/accept`, {}, 404); await c.post(`/events/${a}/accept`, {}, 403)
+    const b2 = (await c.post('/my/events', ask)).id, b3 = (await c.post('/my/events', ask)).id; await c.post('/my/events', ask, 409); sent()
+    await t.post(`/events/${a}/accept`, {}, 200); await t.post(`/events/${a}/accept`, {}, 200); assert.deepEqual(sent(), ['klient: Termin przyjęty']); await c.del(`/my/events/${a}`, 404)
+    await t.put(`/events/${b2}`, { ...ask, clientId: id, time: '11:00' }); assert.deepEqual(sent(), ['klient: Trener proponuje inny termin']); assert.equal((await week()).find((x) => x.id === b2).answer, '')
+    await t.del(`/events/${b3}`); assert.deepEqual(sent(), ['klient: Ten termin nie pasuje trenerowi']); const b4 = (await c.post('/my/events', ask)).id; await c.del(`/my/events/${b4}`); assert.equal((await week()).length, 2); sent()
+    // nowy termin płatności przypomina się od nowa
+    const pay = (await t.get('/payments'))[0]; await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(-1) }); await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(0) }); app.remind(12); assert.deepEqual(sent(), ['klient: Dzisiaj mija termin płatności'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
     await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])
     // wyciszone rodzaje; trener nie wyciszy tego, czego nie dostaje, a wycofanie zgody przychodzi zawsze

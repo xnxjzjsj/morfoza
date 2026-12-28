@@ -187,6 +187,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
   const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide' }
   const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'report', 'event', 'pay', 'guide'] }
+  const eventRow = (b) => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
+    return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
+  }
+  const eventText = (e) => `${e.title}: ${longDate(e.date)}, ${e.time}`
   const notify = (userId, title, body, url, tag) => {
     if (!push || JSON.parse(db.get('SELECT muted FROM users WHERE id = ?', userId)?.muted || '[]').includes(KIND[tag.split('-')[0]])) return
     push.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message))
@@ -442,10 +447,21 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   my.put('/events/:id', (req, res) => {
     const e = db.get('SELECT * FROM events WHERE id = ? AND client_id = ? AND date >= ?', idOf(req.params.id), req.user.id, day()) || missing(), a = ['yes', 'no'].includes(req.body.answer) ? req.body.answer : ''
+    if (e.answer === 'ask') throw new HttpError(409, 'Trener jeszcze nie odpowiedział na tę propozycję.')
     db.run('UPDATE events SET answer = ? WHERE id = ?', a, e.id)
     if (a && a !== e.answer) notify(e.trainer_id, a === 'yes' ? 'Spotkanie potwierdzone' : 'Podopieczny nie może przyjść', `${req.user.name}, ${eventText(e)}`, '/kalendarz', `spotkanie-${e.id}`)
     res.json({})
   })
+  // Propozycja terminu to spotkanie z odpowiedzią „ask”: czeka, aż trener ją przyjmie albo usunie
+  my.post('/events', (req, res) => {
+    const u = req.user, row = { ...eventRow(req.body), client_id: u.id, trainer_id: u.trainer_id, answer: 'ask' }
+    if (row.date <= day() || row.date > day(90)) v.bad('Wybierz dzień od jutra do 90 dni naprzód.')
+    if (db.get("SELECT COUNT(*) AS n FROM events WHERE client_id = ? AND answer = 'ask' AND date >= ?", u.id, day()).n >= 3) throw new HttpError(409, 'Trzy propozycje już czekają na odpowiedź trenera.')
+    const id = db.insert('events', row)
+    notify(u.trainer_id, 'Propozycja spotkania', `${u.name}, ${eventText(row)}`, `/kalendarz?dzien=${row.date}`, `spotkanie-${id}`)
+    res.status(201).json({ id })
+  })
+  my.delete('/events/:id', (req, res) => { if (!db.run("DELETE FROM events WHERE id = ? AND client_id = ? AND answer = 'ask'", idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   my.put('/measures', (req, res) => res.json(setMeasures(req.user.id, req.body)))
   my.put('/habits/:id', (req, res) => {
     const h = db.get('SELECT id FROM habits WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing()
@@ -477,6 +493,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       (SELECT MAX(p.since, substr(p.updated, 1, 10)) FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS fresh, EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.starts IS NOT NULL) AS next
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
+    for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
+      add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
     for (const c of clients) if (c.waiting) add('report', c, c.last, 'raporty')
     for (const p of db.all('SELECT p.*, u.name FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? AND p.paid IS NULL AND p.due < ? ORDER BY p.due', t, today))
       add('payment', { id: p.client_id, name: p.name }, p.due, 'platnosci')
@@ -729,32 +747,33 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   api.get('/events', (req, res) => res.json(db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time',
     req.user.id, v.date(req.query.from), v.date(req.query.to))))
-  const eventRow = (req) => {
-    const b = req.body
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
-    return { client_id: b.clientId ? clientOf(req, b.clientId).id : null, title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
-  }
-  const eventText = (e) => `${e.title}: ${longDate(e.date)}, ${e.time}`
+  const eventFor = (req) => ({ client_id: req.body.clientId ? clientOf(req, req.body.clientId).id : null, ...eventRow(req.body) })
   const eventNews = (title, e) => { if (e.client_id && e.date >= day()) notify(e.client_id, title, eventText(e), '/', 'spotkanie') }
   api.post('/events', (req, res) => {
-    const row = eventRow(req), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true }), series = weeks > 1 ? now() : null
+    const row = eventFor(req), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true }), series = weeks > 1 ? now() : null
     db.tx(() => { for (let i = 0; i < weeks; i++) db.insert('events', { trainer_id: req.user.id, ...row, date: addDays(row.date, i * 7), series }) })
     eventNews(weeks > 1 ? `Nowe spotkania (${weeks})` : 'Nowe spotkanie', row)
     res.status(201).json({})
   })
   const eventOf = (req) => db.get('SELECT * FROM events WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
   api.put('/events/:id', (req, res) => {
-    const old = eventOf(req), row = eventRow(req), moved = old.date !== row.date || old.time !== row.time
-    change(req, 'events', { ...row, ...(moved && { reminded: 0 }), ...((moved || old.client_id !== row.client_id) && { answer: '' }) })
+    const old = eventOf(req), row = eventFor(req), moved = old.date !== row.date || old.time !== row.time, same = old.client_id === row.client_id
+    change(req, 'events', { ...row, ...(moved && { reminded: 0 }), ...(moved || !same ? { answer: '' } : old.answer === 'ask' && { answer: 'yes' }) })
     if (old.client_id && old.client_id !== row.client_id) eventNews('Spotkanie odwołane', old)
     if (old.client_id !== row.client_id) eventNews('Nowe spotkanie', row)
-    else if (moved) eventNews('Zmiana terminu spotkania', row)
+    else if (moved) eventNews(old.answer === 'ask' ? 'Trener proponuje inny termin' : 'Zmiana terminu spotkania', row)
+    else if (old.answer === 'ask') eventNews('Termin przyjęty', row)
+    res.json({})
+  })
+  api.post('/events/:id/accept', (req, res) => {
+    const e = eventOf(req)
+    if (e.answer === 'ask') { db.run("UPDATE events SET answer = 'yes' WHERE id = ?", e.id); eventNews('Termin przyjęty', e) }
     res.json({})
   })
   // ?rest=1: razem z kolejnymi z tej samej serii
   api.delete('/events/:id', (req, res) => {
     const e = eventOf(req), n = req.query.rest && e.series ? db.run('DELETE FROM events WHERE trainer_id = ? AND series = ? AND (date >= ? OR id = ?)', req.user.id, e.series, e.date, e.id).changes : db.run('DELETE FROM events WHERE id = ?', e.id).changes
-    eventNews(n > 1 ? `Odwołane spotkania (${n})` : 'Spotkanie odwołane', e)
+    eventNews(n > 1 ? `Odwołane spotkania (${n})` : e.answer === 'ask' ? 'Ten termin nie pasuje trenerowi' : 'Spotkanie odwołane', e)
     res.json({ count: n })
   })
   api.get('/privacy', (req, res) => res.json({ text: privacyText(req.user), own: !!req.user.privacy }))
@@ -781,7 +800,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const n = db.run('DELETE FROM payments WHERE id = ? OR (? AND trainer_id = ? AND series = ? AND due > ? AND paid IS NULL)', p.id, req.query.rest ? 1 : 0, req.user.id, p.series, p.due).changes
     res.json({ count: n })
   })
-  api.put('/payments/:id', (req, res) => { change(req, 'payments', paymentRow(req)); res.json({}) })
+  api.put('/payments/:id', (req, res) => {
+    const row = paymentRow(req), old = db.get('SELECT due FROM payments WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
+    change(req, 'payments', { ...row, ...(old.due !== row.due && { reminded: 0 }) }) // nowy termin, nowe przypomnienie
+    res.json({})
+  })
   api.patch('/payments/:id', (req, res) => {
     const paid = req.body.paid ? v.date(req.body.paid) : null
     if (!db.run('UPDATE payments SET paid = ? WHERE id = ? AND trainer_id = ?', paid, idOf(req.params.id), req.user.id).changes) missing()
@@ -814,7 +837,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     }
     const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
-    for (const e of due('events', "x.answer <> 'no' AND x.date = ?")) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
+    for (const e of due('events', "x.answer NOT IN ('no', 'ask') AND x.date = ?")) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
     for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/konto', 'platnosc')
   }
   return app

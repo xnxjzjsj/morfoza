@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
@@ -30,14 +30,15 @@ function ChatSearch({ clientId, onClose }) {
 }
 const PAGE = 200 // tyle wiadomości naraz oddaje serwer
 export function Chat({ clientId, onRead, trainer }) {
-  const q = useApi(`/messages/${clientId}`, 5000), about = useLocation().state?.about
+  const q = useApi(`/messages/${clientId}`, 5000), at = useLocation(), nav = useNavigate(), about = at.state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
-  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef(), box = useRef(), tall = useRef(0), [old, setOld] = useState({ list: [], more: true }), [seek, setSeek] = useState(false)
+  const key = `czat-${clientId}`, [text, setText] = useState(() => { const was = copy.get(key) || ''; return !about || was.includes(about) ? was : was ? was.trimEnd() + '\n' + about : about }), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef(), box = useRef(), tall = useRef(0), [old, setOld] = useState({ list: [], more: true }), [seek, setSeek] = useState(false)
   // W zapasie zostają też wiadomości widoczne teraz, bo nowe wypchną je z ostatniej strony
   const more = (ms) => run(async () => { const l = await api('GET', `/messages/${clientId}?before=${ms[0].id}`); tall.current = box.current?.scrollHeight; setOld({ list: [...l, ...ms], more: l.length === PAGE }) })
   // Dopiero gdy starsze wiadomości są już na stronie, ale przed pokazaniem jej na ekranie
   useLayoutEffect(() => { if (tall.current && box.current) box.current.scrollTop += box.current.scrollHeight - tall.current; tall.current = 0 }, [old.list])
   useEffect(() => { copy.set(key, text || null) }, [key, text])
+  useEffect(() => { if (about) nav(at.pathname, { replace: true, state: null }) }, []) // odświeżenie strony nie wpisze tej treści drugi raz
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])
   const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
