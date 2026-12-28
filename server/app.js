@@ -622,6 +622,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     api.put(`/${t}/:id`, (req, res) => {
       const d = own(req, req.params.id), data = clean(req.body.data)
       db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), now(), d.id)
+      if (d.starts && !filled(data)) db.run(`UPDATE ${t} SET starts = NULL WHERE id = ?`, d.id) // opróżniony plan nie może sam się włączyć
       if (d.active && !filled(d.data)) announce(d.client_id, data)
       res.json({})
     })

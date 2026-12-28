@@ -445,6 +445,7 @@ test('plan z datą startu włącza się w swoim dniu, a pusty nie wypiera używa
   await t.post(`/plans/${e.id}/activate`, {}, 400); const tpl = await t.post('/plans', { name: 'Nowy', data: full }); await t.post(`/plans/${tpl.id}/copy`, { clientId: id, from: back(-400) }, 400)
   const n = await t.post(`/plans/${tpl.id}/copy`, { clientId: id, from: back(-3) }); assert.equal(await name(), 'Stary'); assert.deepEqual((await c.get('/my/home')).nextPlan, { name: 'Nowy', starts: back(-3) })
   await t.del(`/plans/${n.id}/start`); assert.equal((await c.get('/my/home')).nextPlan, null); await t.post(`/plans/${n.id}/activate`, { from: back(-1) }, 200); assert.equal(await name(), 'Stary')
+  await t.put(`/plans/${n.id}`, { name: 'Nowy', data: { note: '', days: [] } }); assert.equal((await c.get('/my/home')).nextPlan, null); await t.put(`/plans/${n.id}`, { name: 'Nowy', data: full })
   mem.run('UPDATE plans SET starts = ? WHERE id = ?', back(0), n.id); assert.equal(await name(), 'Nowy'); assert.equal((await c.get('/my/home')).nextPlan, null)
   assert.deepEqual((await t.get(`/clients/${id}`)).plans.map((p) => [p.name, p.active, p.starts]), [['Nowy', 1, null], ['Pusty', 0, null], ['Stary', 0, null]].sort((a, b) => b[1] - a[1]))
 })
