@@ -108,6 +108,7 @@ export const mealsOn = (data, kind) => data.meals.map((m, k) => ({ ...m, k })).f
 export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.target
 // Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest
 export const usualKind = (workouts, today) => workouts.some((w) => w.date === today) || [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1 ? 'train' : 'rest'
+export const weekOf = (since) => since ? Math.floor(Math.round((toDate(iso()) - toDate(since)) / 864e5) / 7) + 1 : 0
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
 // Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
 const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne']

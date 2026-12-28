@@ -461,6 +461,12 @@ test('dieta na dzień treningowy i wolny', async () => {
   await put(2, 'rest'); assert.deepEqual(await log(), [[0, 2], 2]); await t.post('/diets', { name: 'E', clientId: id, data: { target, meals } }); assert.equal((await c.get('/my/home')).diet.data.meals[1].on, undefined); await put(2, 'train'); assert.deepEqual(await log(), [[2], 3])
 })
 
+test('plan bez zmian od 8 tygodni trafia na koniec listy spraw', async () => {
+  const { t, c, id } = await pair(), p = await t.post('/plans', { name: 'P', data: plan, clientId: id }), kinds = async () => (await t.get('/dashboard')).alerts.map((a) => a.kind)
+  assert.equal((await c.get('/my/home')).plan.since, back(0)); assert.ok(!(await kinds()).includes('old')); mem.run('UPDATE plans SET since = ?, updated = ? WHERE id = ?', back(70), back(60), p.id); assert.equal((await kinds()).at(-1), 'old')
+  await t.put(`/plans/${p.id}`, { name: 'P', data: plan }); assert.ok(!(await kinds()).includes('old'))
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

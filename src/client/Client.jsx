@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weighings, weekMean, zl } from '../lib.js'
+import { addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -122,7 +122,7 @@ function DietPage({ d, reload }) {
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
-  return <><Head title="Trening" sub={d.plan?.name}>{days.length > 0 && <PrintBtn doc={d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
+  return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {i.reps}</b></li>)}</ul></section>)}</div>}

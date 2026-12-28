@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
+import { weekOf, ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
 import { Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
@@ -77,7 +77,7 @@ function Docs({ kind, list, c, reload }) {
   const plan = kind === 'plany', path = plan ? '/plans' : '/diets', nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [start, setStart] = useState(null), [rm, setRm] = useState(null)
   const create = async () => { const r = await run(() => post(path, { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind), clientId: c.id })); if (r) nav(`/${kind}/${r.id}`) }
   return <><div className="actions start"><button className="btn primary" onClick={() => setPick(true)}>Przypisz z szablonu</button><button className="btn" disabled={busy} onClick={create}>{plan ? 'Ułóż nowy plan' : 'Ułóż nową dietę'}</button></div>
-    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <>{d.starts && <span className="tag"><Icon n="cal" size={14} /> od {dShort(d.starts)}</span>}<button className="btn small" aria-label={`Ustaw start: ${d.name}`} onClick={() => setStart(d)}>{d.starts ? 'Zmień' : 'Ustaw start'}</button></>}
+    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{d.active && d.since ? `${weekOf(d.since)}. tydzień, ` : ''}zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <>{d.starts && <span className="tag"><Icon n="cal" size={14} /> od {dShort(d.starts)}</span>}<button className="btn small" aria-label={`Ustaw start: ${d.name}`} onClick={() => setStart(d)}>{d.starts ? 'Zmień' : 'Ustaw start'}</button></>}
       <IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section> : <Empty title={plan ? 'Brak planu treningowego' : 'Brak diety'}>Przypisz gotowy szablon albo ułóż coś od zera.</Empty>}
     {pick && <TplPick kind={kind} clientId={c.id} reload={reload} onClose={() => setPick(false)} />}
     {start && <Start kind={kind} doc={start} reload={reload} onClose={() => setStart(null)} />}

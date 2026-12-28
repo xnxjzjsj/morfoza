@@ -117,6 +117,9 @@ const MIGRATIONS = [
    CREATE INDEX plans_starts ON plans(starts) WHERE starts IS NOT NULL; CREATE INDEX diets_starts ON diets(starts) WHERE starts IS NOT NULL;`,
   // Waga docelowa podopiecznego, kg
   `ALTER TABLE users ADD COLUMN goal_kg REAL;`,
+  // Od kiedy podopieczny używa tej wersji; dla dotychczasowych: dzień ostatniej zmiany
+  `ALTER TABLE plans ADD COLUMN since TEXT; ALTER TABLE diets ADD COLUMN since TEXT;
+   UPDATE plans SET since = substr(updated, 1, 10) WHERE active = 1; UPDATE diets SET since = substr(updated, 1, 10) WHERE active = 1;`,
 ]
 
 export function openDb(path) {

@@ -23,7 +23,7 @@ const fbw = ready(PLANS, 'FBW 3× w tygodniu'), beginner = ready(PLANS, 'Start n
 
 db.tx(() => {
   const t = db.insert('users', { role: 'trainer', name: 'Marta Zielińska', email: TRAINER, pass })
-  const doc = (table, name, data, client_id = null) => db.insert(table, { trainer_id: t, client_id, name, data: JSON.stringify(data), active: client_id ? 1 : 0, updated: at(-20) })
+  const doc = (table, name, data, client_id = null) => db.insert(table, { trainer_id: t, client_id, name, data: JSON.stringify(data), active: client_id ? 1 : 0, since: client_id && at(-20).slice(0, 10), updated: at(-20) })
   doc('plans', 'FBW 3× w tygodniu', fbw); doc('plans', 'Start na siłowni', beginner); doc('diets', 'Redukcja 1800 kcal', reduction)
 
   const people = [

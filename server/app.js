@@ -139,8 +139,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Zaplanowane plany i diety włączają się przy pierwszym zapytaniu danego dnia, bo serwer może spać o północy
   const startDocs = () => {
     for (const t of ['plans', 'diets']) for (const d of db.all(`SELECT id, client_id FROM ${t} WHERE starts <= ? ORDER BY starts, id`, day()))
-      db.run(`UPDATE ${t} SET active = (id = ?), starts = CASE WHEN id = ? THEN NULL ELSE starts END WHERE client_id = ?`, d.id, d.id, d.client_id)
+      turnOn(t, d.id, d.client_id)
   }
+  const turnOn = (t, id, clientId) => { db.run(`UPDATE ${t} SET active = 0 WHERE client_id = ?`, clientId); db.run(`UPDATE ${t} SET active = 1, starts = NULL, since = ? WHERE id = ?`, day(), id) }
   const byUser = (req) => req.user.id
   const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
@@ -320,7 +321,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.get('/home', (req, res) => {
     const u = req.user
     const soon = (t) => db.get(`SELECT name, starts FROM ${t} WHERE client_id = ? AND starts IS NOT NULL ORDER BY starts, id`, u.id) || null
-    const active = (t) => parse(db.get(`SELECT id, name, data, updated FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
+    const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
       plan: active('plans'), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
@@ -418,7 +419,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.consent_off, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
       (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS workout,
       (SELECT COUNT(*) FROM reports r WHERE r.client_id = u.id AND r.replied IS NULL) AS waiting,
-      EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan
+      EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
+      (SELECT MAX(p.since, substr(p.updated, 1, 10)) FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS fresh, EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.starts IS NOT NULL) AS next
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const c of clients) if (c.waiting) add('report', c, c.last, 'raporty')
@@ -431,6 +433,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
       if (c.plan && (c.workout || c.start_date) < day(-7)) add('idle', c, c.workout, 'trening')
     }
+    // Na końcu listy: plan bez zmian od 8 tygodni i nic nowego w kolejce
+    for (const c of clients) if (c.joined && c.fresh && c.fresh <= day(-56) && !c.next) add('old', c, c.fresh, 'trening')
     // 12 kolejnych okien 7-dniowych (ostatnie kończy się dziś) i 12 miesięcy
     const weekly = (table) => {
       const n = Array(12).fill(0)
@@ -476,7 +480,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/clients/:id', (req, res) => {
     const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, intake, phrases, ...c } = clientOf(req, req.params.id)
-    const docs = (t) => db.all(`SELECT id, name, active, starts, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
+    const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
       ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
@@ -561,7 +565,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Plany i diety mają ten sam cykl życia: szablon → kopia u podopiecznego → aktywacja
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {
     const own = (req, id) => parse(db.get(`SELECT d.*, u.name AS client FROM ${t} d LEFT JOIN users u ON u.id = d.client_id WHERE d.id = ? AND d.trainer_id = ?`, idOf(id), req.user.id)) || missing()
-    const activate = (id, clientId) => db.run(`UPDATE ${t} SET active = (id = ?), starts = CASE WHEN id = ? THEN NULL ELSE starts END WHERE client_id = ?`, id, id, clientId)
+    const activate = (id, clientId) => turnOn(t, id, clientId)
     // Dzisiaj albo brak daty: od razu; później: czeka na swój dzień
     const startOf = (b) => { const d = b.from ? v.date(b.from) : day(); if (d > addDays(day(), 366)) v.bad('Data startu może być najwyżej rok do przodu.'); return d > day() ? d : null }
     // Puste dokumenty pomijamy: trener dopiero zaczyna je układać

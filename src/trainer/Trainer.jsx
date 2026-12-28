@@ -51,7 +51,7 @@ function Finder({ onClose }) {
 
 const ALERT = {
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
-  idle: ['lift', 'Nie trenuje od tygodnia', (d) => `ostatni trening: ${ago(d)}`], plan: ['plus', 'Brak planu treningowego', () => 'przypisz szablon lub ułóż nowy'], invite: ['user', 'Konto czeka na aktywację', () => 'wyślij link z zaproszeniem'],
+  idle: ['lift', 'Nie trenuje od tygodnia', (d) => `ostatni trening: ${ago(d)}`], plan: ['plus', 'Brak planu treningowego', () => 'przypisz szablon lub ułóż nowy'], old: ['cal', 'Plan bez zmian od 8 tygodni', (d) => `ostatnia zmiana: ${dLong(d)}`], invite: ['user', 'Konto czeka na aktywację', () => 'wyślij link z zaproszeniem'],
 }
 const week = (d) => `7 dni do ${dLong(d)}`, change = (n, unit = '') => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), 0)}${unit}`
 const SERIES = {
