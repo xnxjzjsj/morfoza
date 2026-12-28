@@ -295,6 +295,17 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       .map((h) => ({ ...h, logs: Object.fromEntries(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l.value])) }))
   }
   // Ważenia między raportami; waga z raportu dokłada się dopiero w przeglądarce
+  const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
+  // Zapisuje stan z danego dnia: puste pola znikają, a pusty komplet usuwa pomiar
+  const setMeasures = (id, b) => {
+    const date = v.recent(b.date, day(), 3700), { weight, ...rest } = v.measures(b.data)
+    db.tx(() => {
+      if (weight == null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', id, date); else setWeight(id, date, weight)
+      if (Object.keys(rest).length) db.run('INSERT INTO sizes VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET data = excluded.data', id, date, JSON.stringify(rest)); else db.run('DELETE FROM sizes WHERE client_id = ? AND date = ?', id, date)
+    })
+    return {}
+  }
+  const setWeight = (id, date, value) => db.run('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', id, date, value)
   const weightsOf = (id) => db.all('SELECT date, value FROM weights WHERE client_id = ? ORDER BY date', id)
   const lastReport = '(SELECT MAX(date) FROM reports r WHERE r.client_id = u.id)'
   const nextReport = (u, last) => addDays(last || u.start_date, last ? u.report_every : 0)
@@ -307,7 +318,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
-    wazenia: weightsOf(u.id), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
     wiadomosci: db.all('SELECT sent, from_trainer, text FROM messages WHERE client_id = ? ORDER BY id', u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   const attach = (res, name, type, text) => { res.set({ 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Type': type }); res.send(text) }
@@ -348,7 +359,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
+      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -417,9 +428,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.put('/weight', (req, res) => {
     const date = v.recent(req.body.date, day(), 60), value = v.num(req.body.value, 'waga', { min: 20, max: 400, optional: true })
     if (value === null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', req.user.id, date)
-    else db.run('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', req.user.id, date, value)
+    else setWeight(req.user.id, date, value)
     res.json({})
   })
+  my.put('/measures', (req, res) => res.json(setMeasures(req.user.id, req.body)))
   my.put('/habits/:id', (req, res) => {
     const h = db.get('SELECT id FROM habits WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing()
     db.run('INSERT INTO habit_logs VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', h.id, v.recent(req.body.date, day(), 31), v.num(req.body.value, 'wartość'))
@@ -510,7 +522,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
+      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -541,6 +553,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.id)
     if (c.consent_off) v.bad('Ta osoba wycofała zgodę na przetwarzanie danych.')
     res.status(201).json(addWorkout(c.id, req.body, 1))
+  })
+  api.put('/clients/:id/measures', (req, res) => {
+    const c = clientOf(req, req.params.id)
+    if (c.consent_off) v.bad('Ta osoba wycofała zgodę na przetwarzanie danych.')
+    res.json(setMeasures(c.id, req.body))
   })
   const ledWorkout = (req) => db.get('SELECT * FROM workouts WHERE id = ? AND by_trainer = 1 AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)', idOf(req.params.id), req.user.id) || missing()
   api.put('/workouts/:id', (req, res) => res.json(fixWorkout(ledWorkout(req), req.body)))

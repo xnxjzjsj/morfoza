@@ -515,6 +515,15 @@ test('trening zapisany przez trenera', async () => {
   await c.put('/my/consent', { given: false }); await t.post(`/clients/${id}/workouts`, set(50), 400)
 })
 
+test('pomiary między raportami', async () => {
+  const { t, c, id } = await pair(), other = await pair(), m = (date, data) => ({ date, data }), get = async () => { const d = await c.get('/my/home'); return [d.weights, d.sizes] }
+  await t.put(`/clients/${id}/measures`, m(back(100), { weight: 80, waist: 90 })); await c.put('/my/measures', m(back(0), { waist: 85, weight: '' }))
+  assert.deepEqual(await get(), [[{ date: back(100), value: 80 }], [{ date: back(100), waist: 90 }, { date: back(0), waist: 85 }]]); assert.deepEqual((await t.get(`/clients/${id}`)).sizes.length, 2)
+  await other.t.put(`/clients/${id}/measures`, m(back(0), { waist: 50 }), 404); await t.put(`/clients/${id}/measures`, m(back(0), { waist: 5 }), 400); await t.put(`/clients/${id}/measures`, m(back(-3), { waist: 50 }), 400)
+  await c.put('/my/measures', m(back(100), { hips: 99 })); assert.deepEqual(await get(), [[], [{ date: back(100), hips: 99 }, { date: back(0), waist: 85 }]]); await t.put(`/clients/${id}/measures`, m(back(0), {})); assert.equal((await get())[1].length, 1)
+  assert.equal((await c.get('/my/export')).obwody.length, 1); await c.put('/my/consent', { given: false }); await t.put(`/clients/${id}/measures`, m(back(0), { waist: 85 }), 400)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

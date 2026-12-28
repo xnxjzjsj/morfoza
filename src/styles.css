@@ -203,3 +203,4 @@ th { position: relative }
 .supp { display: grid; grid-template-columns: 2fr 1fr 1.4fr 44px; gap: 8px; align-items: end; margin-bottom: 10px } .supp input { min-width: 0; width: 100% } @media (max-width: 480px) { .supp { grid-template-columns: 1fr 1fr 44px } .supp > label:first-child { grid-column: 1 / -1 } }
 .kinds { border: 0; padding: 0; margin: 20px 0 0; min-width: 0 } .kinds legend { padding: 0; font-weight: 600 } .kinds p { margin: 14px 0 0 }
 .edsets > .edhint { display: flex; justify-content: space-between } .between.sec h2 { margin: 0 }
+.wcard summary .tag { margin-left: 8px } .edsets > input { margin-top: 6px; text-align: left !important }

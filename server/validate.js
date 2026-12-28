@@ -99,6 +99,7 @@ export const intake = (d, year) => ({
   level: oneOf(d.level, LEVELS, 'doświadczenie'), place: oneOf(d.place, PLACES, 'miejsce treningów'), active: oneOf(Number(d.active), ACTIVE, 'aktywność'), days: num(d.days, 'dni treningowe', { min: 1, max: 7, int: true }),
   ...Object.fromEntries(Object.entries({ goal: 'cel', gear: 'sprzęt', health: 'zdrowie i kontuzje', food: 'jedzenie', more: 'coś jeszcze' }).map(([k, l]) => [k, text(d[k], l, opt(2000))])),
 })
+export const measures = (d) => Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: true })]).filter(([, x]) => x !== null))
 export const questions = (v) => list(v, 'pytania', 10).map((q) => text(q, 'pytanie', { max: 200 }))
 export const muted = (v, kinds) => kinds.filter((k) => list(v, 'powiadomienia', 20).includes(k))
 export const phrases = (v) => list(v, 'gotowe odpowiedzi', 30).map((q) => text(q, 'gotowa odpowiedź', { max: 1000 }))

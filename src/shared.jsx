@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -67,9 +67,20 @@ export function goalWay(pts, goal) {
   return { left: Math.abs(left), done: !!done, part: done ? 1 : all ? Math.min(1, Math.max(0, (now - from) / all)) : 0 }
 }
 const Way = ({ way, goal }) => <div className="way"><div className="between"><span>{way.done ? <b>Cel osiągnięty</b> : <>Do celu: <b className="num">{nf(way.left)} kg</b></>}</span><span className="muted">{nf(goal)} kg</span></div><div className="bar" aria-hidden="true"><i style={{ width: `${Math.round(way.part * 100)}%` }} /></div></div>
-export function Progress({ name, reports, workouts, weights, goal_kg, oldBest = [] }) {
-  const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top')
-  const asc = [...reports].reverse(), pts = m === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[m] != null).map((r) => ({ date: r.date, value: r.data[m] }))
+// Pomiar z jednego dnia bez całego raportu; zmiana daty pokazuje to, co już zapisano na ten dzień
+function MeasureForm({ d, path, date, reload, onClose }) {
+  const [day, setDay] = useState(date || iso()), [run, busy] = useAction(), was = { weight: d.weights?.find((x) => x.date === day)?.value, ...d.sizes?.find((x) => x.date === day) }
+  const send = (data, ok) => run(() => put(path, { date: day, data }).then(reload), ok).then((r) => r && onClose()), old = Object.keys(MEASURES).some((k) => was[k] != null)
+  return <Modal title={date ? 'Popraw pomiar' : 'Dodaj pomiar'} onClose={onClose}><form className="form" onSubmit={(e) => send(formData(e), 'Zapisano pomiar')}>
+    <Field label="Data" name="date" type="date" max={iso()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} required />
+    <div className="grid2" key={day}>{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} label={l} suffix={u} name={k} type="number" step="0.1" min={k === 'weight' ? 20 : 5} max="400" inputMode="decimal" defaultValue={was[k] ?? ''} />)}</div>
+    <p className="muted">Wpisz to, co zmierzono. Reszta może zostać pusta.</p>
+    <div className="actions">{old && <button type="button" className="btn danger" disabled={busy} onClick={() => send({}, 'Usunięto pomiar')}>Usuń pomiar</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>
+}
+export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, oldBest = [], path, reload }) {
+  const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null)
+  const all = { reports, weights, sizes }, pts = measured(m, all)
+  const table = [...reports.map((r) => ({ id: r.id, date: r.date, ...r.data })), ...sizes.filter((x) => !reports.some((r) => r.date === x.date)).map((x) => ({ weight: weights?.find((w) => w.date === x.date)?.value, ...x, own: true }))].sort((a, b) => b.date.localeCompare(a.date))
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
   const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map(oldBest.map((x) => [x.id, x]))
   for (const w of [...workouts].reverse()) for (const i of w.items) {
@@ -85,13 +96,14 @@ export function Progress({ name, reports, workouts, weights, goal_kg, oldBest = 
       {mean && mean.n > 1 && <p className="muted">Średnia z 7 dni: {nf(mean.value)} kg{before && `, w poprzednich 7 dniach ${nf(before.value)} kg`}</p>}
       {way && <Way way={way} goal={goal_kg} />}
       <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} goal={m === 'weight' ? goal_kg : null} />
-      {asc.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
-        <tbody>{reports.map((r) => <tr key={r.id}><td>{dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r.data[k] == null ? '–' : nf(r.data[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
+      {path && <div className="actions start"><button className="btn small" onClick={() => setForm({})}><Icon n="plus" size={16} /> Dodaj pomiar</button></div>}{form && <MeasureForm d={all} path={path} date={form.date} reload={reload} onClose={() => setForm(null)} />}
+      {table.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
+        <tbody>{table.map((r) => <tr key={r.id || r.date}><td>{r.own && path ? <button type="button" className="hname" aria-label={`Popraw pomiar: ${dLong(r.date)}`} onClick={() => setForm({ date: r.date })}>{dLong(r.date)}<Icon n="edit" size={14} /></button> : dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r[k] == null ? '–' : nf(r[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
     <Compare reports={reports} />
-    <Results name={name} reports={reports} workouts={workouts} weights={weights} />
+    <Results name={name} all={all} workouts={workouts} />
   </div>
 }
 function Compare({ reports }) {
@@ -116,7 +128,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
-export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
+export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 // Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów
@@ -146,9 +158,9 @@ function Paper({ title, className = 'btn', label = 'Drukuj lub PDF', children })
   return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> {label}</button>{n > 0 && createPortal(<div className="print"><h1>{title}</h1>{children}</div>, document.body)}</>
 }
 // Podsumowanie całej współpracy na jednej kartce: pomiary, treningi i siła na początku i teraz
-function Results({ name, reports, workouts, weights }) {
-  const asc = [...reports].reverse(), diff = (a, b, u) => a === b ? 'bez zmian' : `${b > a ? '+' : '−'}${nf(Math.abs(b - a))} ${u}`
-  const sizes = Object.entries(MEASURES).map(([k, [l, u]]) => { const p = k === 'weight' ? weighings({ reports, weights }) : asc.filter((r) => r.data[k] != null).map((r) => ({ date: r.date, value: r.data[k] })); return p.length > 1 && { l, u, a: p[0], b: p.at(-1) } }).filter(Boolean)
+function Results({ name, all, workouts }) {
+  const diff = (a, b, u) => a === b ? 'bez zmian' : `${b > a ? '+' : '−'}${nf(Math.abs(b - a))} ${u}`
+  const sizes = Object.entries(MEASURES).map(([k, [l, u]]) => { const p = measured(k, all); return p.length > 1 && { l, u, a: p[0], b: p.at(-1) } }).filter(Boolean)
   const lifts = new Map(), top = (sets) => sets.reduce((a, x) => x.w > a.w || (x.w === a.w && x.r > a.r) ? x : a)
   for (const w of [...workouts].reverse()) for (const i of w.items) { if (!i.sets.some((x) => x.w > 0)) continue; const t = top(i.sets), o = lifts.get(i.exerciseId); lifts.set(i.exerciseId, o ? { ...o, n: o.n + 1, b: top([o.b, t]) } : { name: i.name, u: i.u, n: 1, a: t, b: t }) }
   const strong = [...lifts.values()].filter((x) => x.n > 1).sort((x, y) => y.n - x.n).slice(0, 15), from = [sizes[0]?.a.date, workouts.at(-1)?.date].filter(Boolean).sort()[0]

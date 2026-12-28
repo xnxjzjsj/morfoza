@@ -87,6 +87,8 @@ export function weighings({ reports, weights = [] }) {
   for (const r of [...reports].reverse()) if (r.data.weight != null) m.set(r.date, r.data.weight)
   return [...m].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date))
 }
+// Punkty jednego pomiaru z raportów i z wpisów między nimi; w tym samym dniu ważniejszy jest raport
+export const measured = (k, d) => k === 'weight' ? weighings(d) : [...new Map([...(d.sizes || []), ...[...d.reports].reverse().map((r) => ({ date: r.date, ...r.data }))].filter((x) => x[k] != null).map((x) => [x.date, x[k]]))].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date))
 // Średnia z 7 dni do podanej daty: pojedyncze ważenie skacze od wody i posiłków
 export function weekMean(pts, to = iso()) {
   const l = pts.filter((p) => p.date > addDays(to, -7) && p.date <= to)

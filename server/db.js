@@ -126,6 +126,8 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN muted TEXT NOT NULL DEFAULT '[]';`,
   // Trening prowadzony na miejscu, wpisany przez trenera
   `ALTER TABLE workouts ADD COLUMN by_trainer INTEGER NOT NULL DEFAULT 0;`,
+  // Obwody zmierzone między raportami; waga z tego samego dnia trafia do weights
+  `CREATE TABLE sizes (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {
