@@ -244,6 +244,11 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     await t.put(`/events/${e.id}`, { ...ev, date: back(0) }); assert.deepEqual(sent(), ['klient: Zmiana terminu spotkania'])
     await t.post('/payments', { clientId: id, title: 'Miesiąc', amount: 349, due: back(0) }); assert.ok(!JSON.stringify(out).includes('349')); assert.deepEqual(sent(), ['klient: Nowa płatność'])
     app.remind(12); assert.deepEqual(sent().sort(), ['klient: Dzisiaj masz spotkanie', 'klient: Dzisiaj mija termin płatności']); app.remind(12); assert.deepEqual(sent(), [])
+    // odpowiedź podopiecznego; zmiana terminu ją zeruje
+    const said = async () => (await t.get(`/events?from=${back(0)}&to=${back(-7)}`))[0].answer
+    await other.c.put(`/my/events/${e.id}`, { answer: 'no' }, 404); await c.put(`/my/events/${e.id}`, { answer: 'no' }); assert.equal(out[0][1].url, '/kalendarz'); assert.deepEqual(sent(), ['trener: Podopieczny nie może przyjść']); assert.equal(await said(), 'no')
+    await c.put(`/my/events/${e.id}`, { answer: 'no' }); await c.put(`/my/events/${e.id}`, { answer: 'x' }); assert.deepEqual(sent(), []); await c.put(`/my/events/${e.id}`, { answer: 'yes' }); assert.deepEqual(sent(), ['trener: Spotkanie potwierdzone'])
+    await t.put(`/events/${e.id}`, { ...ev, date: back(0), title: 'Inny tytuł' }); assert.equal(await said(), 'yes'); await t.put(`/events/${e.id}`, { ...ev, date: back(0), time: '23:58' }); assert.equal(await said(), ''); sent()
     await other.t.del(`/events/${e.id}`, 404); await t.del(`/events/${e.id}`); assert.deepEqual(sent(), ['klient: Spotkanie odwołane'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
     await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])

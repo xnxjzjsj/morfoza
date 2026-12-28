@@ -186,7 +186,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
   const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay' }
-  const KINDS = { trainer: ['chat', 'report'], client: ['chat', 'plan', 'report', 'event', 'pay'] }
+  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'report', 'event', 'pay'] }
   const notify = (userId, title, body, url, tag) => {
     if (!push || JSON.parse(db.get('SELECT muted FROM users WHERE id = ?', userId)?.muted || '[]').includes(KIND[tag.split('-')[0]])) return
     push.notify(userId, { title, body, url, tag }).catch((e) => console.error('Powiadomienie nie wyszło:', e.message))
@@ -361,7 +361,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({
       plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
-      events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
+      events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
@@ -429,6 +429,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const date = v.recent(req.body.date, day(), 60), value = v.num(req.body.value, 'waga', { min: 20, max: 400, optional: true })
     if (value === null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', req.user.id, date)
     else setWeight(req.user.id, date, value)
+    res.json({})
+  })
+  my.put('/events/:id', (req, res) => {
+    const e = db.get('SELECT * FROM events WHERE id = ? AND client_id = ? AND date >= ?', idOf(req.params.id), req.user.id, day()) || missing(), a = ['yes', 'no'].includes(req.body.answer) ? req.body.answer : ''
+    db.run('UPDATE events SET answer = ? WHERE id = ?', a, e.id)
+    if (a && a !== e.answer) notify(e.trainer_id, a === 'yes' ? 'Spotkanie potwierdzone' : 'Podopieczny nie może przyjść', `${req.user.name}, ${eventText(e)}`, '/kalendarz', `spotkanie-${e.id}`)
     res.json({})
   })
   my.put('/measures', (req, res) => res.json(setMeasures(req.user.id, req.body)))
@@ -706,7 +712,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const eventOf = (req) => db.get('SELECT * FROM events WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
   api.put('/events/:id', (req, res) => {
     const old = eventOf(req), row = eventRow(req), moved = old.date !== row.date || old.time !== row.time
-    change(req, 'events', moved ? { ...row, reminded: 0 } : row)
+    change(req, 'events', { ...row, ...(moved && { reminded: 0 }), ...((moved || old.client_id !== row.client_id) && { answer: '' }) })
     if (old.client_id && old.client_id !== row.client_id) eventNews('Spotkanie odwołane', old)
     if (old.client_id !== row.client_id) eventNews('Nowe spotkanie', row)
     else if (moved) eventNews('Zmiana terminu spotkania', row)
@@ -775,7 +781,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     }
     const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
-    for (const e of due('events', 'x.date = ?')) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
+    for (const e of due('events', "x.answer <> 'no' AND x.date = ?")) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
     for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/konto', 'platnosc')
   }
   return app
