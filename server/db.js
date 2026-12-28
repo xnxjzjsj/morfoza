@@ -108,6 +108,8 @@ const MIGRATIONS = [
   // Własny film i wskazówka trenera do ćwiczenia ze wspólnej bazy
   `CREATE TABLE exercise_tips (trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
      tip TEXT NOT NULL, video TEXT NOT NULL, PRIMARY KEY (trainer_id, exercise_id));`,
+  // Ankieta startowa podopiecznego (JSON) i cel treningów na tydzień; 0 = tyle, ile dni ma plan
+  `ALTER TABLE users ADD COLUMN intake TEXT; ALTER TABLE users ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 export function openDb(path) {

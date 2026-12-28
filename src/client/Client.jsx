@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, appBadge, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weighings, weekMean, zl } from '../lib.js'
+import { addDays, ago, appBadge, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
+import { Intake } from './Intake.jsx'
 import { Account, DownloadLink, Chat, DietView, MealCheck, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -26,6 +27,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} reload={q.reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
       <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>)}</div></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
+      <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}>{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
@@ -42,9 +44,9 @@ function Remove({ title, action, path, reload }) {
 // Osoby, które dołączyły przed wprowadzeniem zgód, potwierdzają ją tutaj
 function Privacy({ d, user, reload }) {
   const ask = useAsk(), [run, busy] = useAction(), set = (given, ok) => run(() => put('/my/consent', { given }).then(reload), ok)
-  return <section className="panel" id="zgoda"><h2>Zgoda i dane osobowe</h2>{d.consent ? <><p className="muted">Zgoda z dnia {dLong(d.consent.slice(0, 10))}.</p><details><summary>Informacja o danych osobowych</summary><p className="pre">{d.privacy}</p></details>
+  return <>{d.consent && <Link className="notice flat" to="/ankieta"><Icon n="edit" /><span><b>Ankieta startowa</b><small>{d.intake ? `Ostatnia zmiana: ${dLong(d.intake.date)}` : 'Jeszcze niewypełniona'}</small></span><Icon n="right" /></Link>}<section className="panel" id="zgoda"><h2>Zgoda i dane osobowe</h2>{d.consent ? <><p className="muted">Zgoda z dnia {dLong(d.consent.slice(0, 10))}.</p><details><summary>Informacja o danych osobowych</summary><p className="pre">{d.privacy}</p></details>
     <div className="actions start gap"><button className="btn" disabled={busy} onClick={async () => { if (await ask('Wycofać zgodę? Trener dostanie prośbę o usunięcie danych, a Ty nie dodasz nowych treningów ani raportów.', 'Wycofaj zgodę')) set(false, 'Zgoda wycofana') }}>Wycofaj zgodę</button></div></>
-    : <form className="form" onSubmit={(e) => { e.preventDefault(); set(true, 'Dziękujemy, zgoda zapisana') }}>{d.consentOff && <p className="muted">Zgoda wycofana {dLong(d.consentOff.slice(0, 10))}. Trener dostał prośbę o usunięcie danych.</p>}<Consent text={d.privacy} trainer={user.trainer} /><div className="actions start"><button className="btn primary" disabled={busy}>Wyrażam zgodę</button></div></form>}</section>
+    : <form className="form" onSubmit={(e) => { e.preventDefault(); set(true, 'Dziękujemy, zgoda zapisana') }}>{d.consentOff && <p className="muted">Zgoda wycofana {dLong(d.consentOff.slice(0, 10))}. Trener dostał prośbę o usunięcie danych.</p>}<Consent text={d.privacy} trainer={user.trainer} /><div className="actions start"><button className="btn primary" disabled={busy}>Wyrażam zgodę</button></div></form>}</section></>
 }
 const Payments = ({ list, info }) => { const [run] = useAction(); return list.length > 0 && <section className="panel"><h2>Płatności</h2>{info && list.some((p) => !p.paid) && <div className="payinfo"><small>Dane do wpłaty</small><p className="pre">{info}</p><button className="btn small" onClick={() => run(() => navigator.clipboard.writeText(info), 'Skopiowano')}><Icon n="copy" size={16} /> Kopiuj</button></div>}<ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section> }
 const saveDraft = store.set
@@ -64,7 +66,7 @@ const resumable = (dr, d) => !!dr && (!!dr.items?.length || (dr.planId === d.pla
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
-  const week = d.workouts.filter((w) => w.date > addDays(today, -7)).length, kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value)
+  const week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
@@ -73,11 +75,12 @@ function Today({ d, user, reload, draftKey }) {
         : day?.items.length ? <section className="hero"><small>Następny trening</small><h2>{day.name}</h2><p>{day.items.slice(0, 3).map((i) => i.name).join(', ')}{day.items.length > 3 && ` i ${day.items.length - 3} więcej`}</p><Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link></section>
         : <Empty title="Plan treningowy jest w przygotowaniu">Trener udostępni go tutaj.</Empty>}
       {d.privacy && !d.consent && <Link className="notice" to="/konto"><Icon n="alert" /><span><b>{d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu'}</b><small>{d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'}</small></span><Icon n="right" /></Link>}
+      {d.consent && !d.intake && d.workouts.length < 5 && <Link className="notice push" to="/ankieta"><Icon n="edit" /><span><b>Wypełnij ankietę startową</b><small>Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.</small></span><Icon n="right" /></Link>}
       <PushNotice user={user} />
       {d.nextReport <= today && <Link className="notice" to="/raport"><Icon n="report" /><span><b>Czas na raport</b><small>{d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`}</small></span><Icon n="right" /></Link>}
       {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
-      {(week > 0 || kg.length > 0) && <div className="duo">
-        <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w ostatnich 7 dniach</small><b className="num">{week}</b></Link>
+      {(week.goal > 0 || week.done > 0 || kg.length > 0) && <div className="duo">
+        <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w tym tygodniu</small><b className="num">{week.done}{week.goal > 0 && <i> z {week.goal}</i>}</b>{week.goal > 0 && <span className="goalbar" aria-hidden="true">{Array.from({ length: week.goal }, (_, i) => <i key={i} className={i < week.done ? 'on' : ''} />)}</span>}{week.row > 1 && <small className="row-ok">Cel wykonany {week.row} tyg. z rzędu</small>}</Link>
         {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
       {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}

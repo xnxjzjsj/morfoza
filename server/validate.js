@@ -84,6 +84,13 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
 
 const MEASURES = { weight: ['waga', 20, 400], waist: ['talia', 20, 300], hips: ['biodra', 20, 300], chest: ['klatka', 20, 300], arm: ['ramię', 5, 100], thigh: ['udo', 10, 150] }
 const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
+const PLACES = ['gym', 'home', 'none'], LEVELS = ['new', 'mid', 'pro'], ACTIVE = [1.2, 1.375, 1.55, 1.725]
+const oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
+export const intake = (d, year) => ({
+  sex: oneOf(d?.sex, ['k', 'm'], 'płeć'), born: num(d.born, 'rok urodzenia', { min: year - 100, max: year - 13, int: true }), cm: num(d.cm, 'wzrost', { min: 120, max: 230 }),
+  level: oneOf(d.level, LEVELS, 'doświadczenie'), place: oneOf(d.place, PLACES, 'miejsce treningów'), active: oneOf(Number(d.active), ACTIVE, 'aktywność'), days: num(d.days, 'dni treningowe', { min: 1, max: 7, int: true }),
+  ...Object.fromEntries(Object.entries({ goal: 'cel', gear: 'sprzęt', health: 'zdrowie i kontuzje', food: 'jedzenie', more: 'coś jeszcze' }).map(([k, l]) => [k, text(d[k], l, opt(2000))])),
+})
 export const questions = (v) => list(v, 'pytania', 10).map((q) => text(q, 'pytanie', { max: 200 }))
 export const reportData = (d) => ({
   answers: list(d?.answers ?? [], 'odpowiedzi', 10).map((x) => ({ q: text(x.q, 'pytanie', { max: 200 }), a: text(x.a, 'odpowiedź', opt(2000)) })).filter((x) => x.a),

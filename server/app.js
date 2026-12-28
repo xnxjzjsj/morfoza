@@ -271,8 +271,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   // Odhaczone posiłki z ostatnich dwóch tygodni
   const mealsOf = (id) => db.all('SELECT date, diet_id, done, total FROM meal_logs WHERE client_id = ? AND date > ? ORDER BY date', id, day(-14)).map((r) => parse(r, 'done'))
+  const intakeOf = (u) => u.intake ? JSON.parse(u.intake) : null
   const exportOf = (u, extra) => ({
-    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'start_date'].map((k) => [k, u[k]])),
+    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'start_date'].map((k) => [k, u[k]])), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
@@ -299,13 +300,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
 
+  my.put('/intake', (req, res) => {
+    const u = req.user
+    if (!u.consent) throw new HttpError(403, 'Najpierw potwierdź zgodę na dane w zakładce Konto.')
+    const data = JSON.stringify({ ...v.intake(req.body, Number(day().slice(0, 4))), date: day() })
+    db.tx(() => {
+      db.run('UPDATE users SET intake = ? WHERE id = ?', data, u.id)
+      if (!u.intake) db.insert('messages', { client_id: u.id, from_trainer: 0, text: 'Ankieta startowa gotowa. Znajdziesz ją w moim profilu.', sent: now() })
+    })
+    notify(u.trainer_id, u.intake ? 'Zmieniona ankieta' : 'Ankieta startowa', `Od: ${u.name}`, `/podopieczni/${u.id}`, `ankieta-${u.id}`)
+    res.json({})
+  })
   my.get('/home', (req, res) => {
     const u = req.user
     const active = (t) => parse(db.get(`SELECT id, name, data, updated FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
       plan: active('plans'), diet: active('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off,
+      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
     })
@@ -429,6 +441,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     name: v.text(b.name, 'imię i nazwisko', { max: 80 }), phone: v.text(b.phone, 'telefon', { max: 40, optional: true }),
     goal: v.text(b.goal, 'cel', { max: 500, optional: true }), health: v.text(b.health, 'zdrowie i ograniczenia', { max: 2000, optional: true }),
     report_every: v.num(b.report_every ?? 7, 'co ile dni raport', { min: 1, max: 90, int: true }), start_date: v.date(b.start_date || day(), 'data startu'),
+    weekly: v.num(b.weekly ?? 0, 'treningi w tygodniu', { max: 14, optional: true, int: true }) ?? 0,
   })
   api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
@@ -443,11 +456,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, intake, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, joined: !!pass, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
+      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get('SELECT json_array_length(data, ?) AS n FROM plans WHERE client_id = ? AND active = 1', '$.days', c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -457,7 +470,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.id)
     const f = clientFields({ ...c, ...req.body })
     const archived = 'archived' in req.body ? (req.body.archived ? 1 : 0) : c.archived
-    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
+    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
     res.json({})
   })
   api.delete('/clients/:id', (req, res) => { db.run('DELETE FROM users WHERE id = ?', clientOf(req, req.params.id).id); res.json({}) })

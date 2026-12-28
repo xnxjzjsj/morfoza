@@ -391,6 +391,18 @@ test('film i wskazówka do wspólnego ćwiczenia widzi tylko trener i jego podop
   await t.put('/exercises/1/tip', { tip: '', video: '' }); assert.deepEqual(await of(t), was)
 })
 
+test('ankieta startowa i cel tygodnia', async () => {
+  const { t, c, id } = await pair(), a = { sex: 'k', born: 1990, cm: 168, level: 'new', place: 'gym', active: '1.375', days: '3', goal: 'Siła', health: 'Kolano' }
+  assert.equal((await c.get('/my/home')).intake, null)
+  await c.put('/my/intake', { ...a, sex: 'x' }, 400); await c.put('/my/intake', { ...a, born: 2024 }, 400); await c.put('/my/intake', { ...a, days: 9 }, 400); await t.put('/my/intake', a, 403)
+  await c.put('/my/intake', a); await c.put('/my/intake', { ...a, cm: 169 })
+  const p = await t.get(`/clients/${id}`); assert.equal(p.intake.cm, 169); assert.equal(p.intake.active, 1.375); assert.equal(p.intake.date, back(0)); assert.equal((await t.get(`/messages/${id}`)).length, 1)
+  assert.equal((await c.get('/my/home')).intake.health, 'Kolano'); assert.equal((await c.get('/my/export')).ankieta.goal, 'Siła')
+  await t.patch(`/clients/${id}`, { weekly: '4' }); assert.equal((await c.get('/my/home')).weekly, 4); await t.patch(`/clients/${id}`, { goal: 'x' }); assert.equal((await c.get('/my/home')).weekly, 4)
+  await t.patch(`/clients/${id}`, { weekly: '' }); assert.equal((await c.get('/my/home')).weekly, 0); await t.patch(`/clients/${id}`, { weekly: 99 }, 400)
+  await c.put('/my/consent', { given: false }); await c.put('/my/intake', a, 403)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

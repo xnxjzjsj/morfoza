@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
+import { ACTIVE, fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
@@ -24,18 +24,18 @@ function Ready({ kind, onClose, reload }) {
   return <Modal title={kind === 'plany' ? 'Gotowe plany' : 'Gotowe diety'} onClose={onClose}><p className="muted">Dodaj do swoich szablonów i zmień po swojemu.</p><Load q={q}>{(list) => <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.about}</small></span>{x.added ? <span className="tag on"><Icon n="check" size={14} /> dodany</span> : <button className="btn small" disabled={busy} aria-label={`Dodaj: ${x.name}`} onClick={() => run(() => post(path, { id: x.id }).then(() => Promise.all([q.reload(), reload()])), 'Dodano do szablonów')}>Dodaj</button>}</li>)}</ul>}</Load></Modal>
 }
 // Wzór Mifflina i St Jeora. Wynik to punkt startu, trener może go zmienić.
-const ACTIVE = [[1.2, 'Praca siedząca, bez treningów'], [1.375, 'Lekka: 1–3 treningi w tygodniu'], [1.55, 'Średnia: 3–5 treningów w tygodniu'], [1.725, 'Duża: 6–7 treningów lub praca fizyczna']]
 export function targets({ sex, kg, cm, age, active, goal }) {
   const rest = 10 * kg + 6.25 * cm - 5 * age + (sex === 'm' ? 5 : -161), kcal = Math.round(Math.max(rest, rest * active * goal) / 50) * 50
   const p = Math.round(Math.min(kg * (goal < 1 ? 2 : 1.8), kcal * 0.35 / 4) / 5) * 5, f = Math.round(kcal * 0.27 / 9 / 5) * 5
   return { kcal, p, f, c: Math.round((kcal - p * 4 - f * 9) / 4) }
 }
 function Calc({ clientId, onSet, onClose }) {
-  const q = useApi(clientId ? `/clients/${clientId}` : null), kg = q.data && weighings(q.data).at(-1)?.value
+  const q = useApi(clientId ? `/clients/${clientId}` : null), kg = q.data && weighings(q.data).at(-1)?.value, a = q.data?.intake, form = useRef()
   const [r, setR] = useState(null), read = (form) => { const b = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, k === 'sex' ? v : Number(v)])); setR(form.checkValidity() ? targets(b) : null) }
-  return <Modal title="Policz zapotrzebowanie" onClose={onClose}><form className="form" key={kg} onInput={(e) => read(e.currentTarget)} onSubmit={(e) => { e.preventDefault(); if (r) { onSet(r); onClose() } }}>
-    <div className="grid2"><Field label="Płeć" name="sex" options={[['k', 'Kobieta'], ['m', 'Mężczyzna']]} /><Field label="Wiek, lata" name="age" type="number" min="15" max="100" required /><Field label="Wzrost, cm" name="cm" type="number" min="120" max="230" required /><Field label="Waga, kg" name="kg" type="number" min="30" max="300" step="0.1" defaultValue={kg} required /></div>
-    <Field label="Aktywność" name="active" options={ACTIVE} defaultValue={1.375} /><Field label="Cel" name="goal" options={[[0.8, 'Redukcja (−20%)'], [1, 'Utrzymanie wagi'], [1.1, 'Masa (+10%)']]} />
+  useEffect(() => { if (a && kg) read(form.current) }, [q.data])
+  return <Modal title="Policz zapotrzebowanie" onClose={onClose}><form className="form" ref={form} key={q.data ? 1 : 0} onInput={(e) => read(e.currentTarget)} onSubmit={(e) => { e.preventDefault(); if (r) { onSet(r); onClose() } }}>
+    <div className="grid2"><Field label="Płeć" name="sex" options={[['k', 'Kobieta'], ['m', 'Mężczyzna']]} defaultValue={a?.sex} /><Field label="Wiek, lata" name="age" type="number" min="15" max="100" defaultValue={a && new Date().getFullYear() - a.born} required /><Field label="Wzrost, cm" name="cm" type="number" min="120" max="230" defaultValue={a?.cm} required /><Field label="Waga, kg" name="kg" type="number" min="30" max="300" step="0.1" defaultValue={kg} required /></div>
+    <Field label="Aktywność" name="active" options={ACTIVE} defaultValue={a?.active || 1.375} /><Field label="Cel" name="goal" options={[[0.8, 'Redukcja (−20%)'], [1, 'Utrzymanie wagi'], [1.1, 'Masa (+10%)']]} />
     <div role="status">{r ? <p><b className="num">{nf(r.kcal, 0)} kcal</b> <span className="muted">białko {r.p} g, tłuszcz {r.f} g, węglowodany {r.c} g</span></p> : <p className="muted">Uzupełnij pola, żeby zobaczyć wynik.</p>}</div><p className="muted">To szacunek dla zdrowych dorosłych, nie zalecenie lekarskie. Sprawdź go po dwóch tygodniach na podstawie wagi.</p>
     <div className="actions"><button className="btn primary" disabled={!r}>Ustaw jako cel</button></div></form></Modal>
 }

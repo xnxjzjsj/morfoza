@@ -171,3 +171,8 @@ th { position: relative }
   .print { display: block } .print h1 { font-size: 18pt; margin-bottom: 6pt } .print h2 { font-size: 13pt; margin: 14pt 0 4pt } .print p { margin: 4pt 0; color: #444 } .print section { break-inside: avoid } .print small { display: block; color: #555 }
   .print table { width: 100%; border-collapse: collapse } .print th, .print td { padding: 5pt 6pt; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; color: #111; font-size: 10pt; white-space: normal } .print .r { text-align: right } .print .w { width: 32% }
 }
+
+.goalbar { display: flex; gap: 4px; width: 100%; margin-top: 10px } .goalbar i { flex: 1; max-width: 26px; height: 6px; border-radius: 3px; background: #333 } .goalbar .on { background: var(--brand) } .stat .row-ok { margin-top: 8px; color: var(--brand) }
+.choice { display: flex; flex-wrap: wrap; gap: 8px 6px; min-width: 0; margin: 0; padding: 0; border: 0 } .choice legend { margin-bottom: 7px; font-weight: 500 } .choice label { position: relative; cursor: pointer } .choice input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer }
+.choice span { display: grid; place-items: center; min-width: 42px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--field); border-radius: 10px } .choice input:checked + span { border-color: var(--brand); background: var(--brand-soft); color: var(--brand) } .choice input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px }
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; margin-top: 12px } .answers dt { color: var(--mute); font-size: .867rem } .answers dd { margin: 0 } .answers .wide { grid-column: 1 / -1 }
