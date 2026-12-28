@@ -82,6 +82,15 @@ export function plural(n, one, few, many) {
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
 export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
+// Siła w ostatnich 4 tygodniach na tle 4 poprzednich, po szacowanym ciężarze na raz: { id, name, now, diff w procentach }
+export function strides(workouts, today = iso()) {
+  const best = new Map(), from = addDays(today, -28), before = addDays(today, -56)
+  for (const w of workouts) if (w.date > before && w.date <= today) for (const i of w.items) {
+    const top = Math.max(0, ...i.sets.map((s) => i.u ? 0 : oneRep(s) || 0)), x = best.get(i.exerciseId) || { id: i.exerciseId, name: i.name, now: 0, was: 0 }, k = w.date > from ? 'now' : 'was'
+    x[k] = Math.max(x[k], top); best.set(i.exerciseId, x)
+  }
+  return [...best.values()].filter((x) => x.now > 0 && x.was > 0).map(({ was, ...x }) => ({ ...x, diff: Math.round((x.now / was - 1) * 100) })).sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name, 'pl'))
+}
 // Talerze na jedną stronę gryfu, od największego; left: ile kg na stronę nie da się dobrać
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25], BARS = [20, 15, 10, 8]
 export function plates(kg, bar) {

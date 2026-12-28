@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -91,6 +91,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
     for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date, u: i.u })
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
+  const moves = strides(workouts)
   const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
   const diff = pts.length > 1 && pts.at(-1).value - pts[0].value
   return <div className="stack">
@@ -104,6 +105,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
         <tbody>{table.map((r) => <tr key={r.id || r.date}><td>{r.own && path ? <button type="button" className="hname" aria-label={`Popraw pomiar: ${dLong(r.date)}`} onClick={() => setForm({ date: r.date })}>{dLong(r.date)}<Icon n="edit" size={14} /></button> : dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r[k] == null ? '–' : nf(r[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
+      {moves.length > 0 && <details><summary>Zmiana siły w 4 tygodnie</summary><p className="muted">Szacowany ciężar na jedno powtórzenie, w porównaniu z poprzednimi 4 tygodniami.</p><ul className="rows">{moves.map((x) => <li key={x.id}><span><b>{x.name}</b><small>około {nf(x.now, 0)} kg</small></span><b className={'num move' + (x.diff > 0 ? ' up' : '')}>{x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)}%` : 'bez zmian'}</b></li>)}</ul></details>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
     <Compare reports={reports} />
     <Results name={name} all={all} workouts={workouts} />

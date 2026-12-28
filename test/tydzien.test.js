@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup } from '../src/lib.js'
+import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -40,4 +40,9 @@ test('talerze na stronę i rozgrzewka', () => {
   assert.deepEqual(plates(61, 20), { list: [[1, 20]], left: 0.5 }); assert.equal(plates(15, 20), null); assert.equal(plates(NaN, 20), null)
   for (let kg = 20; kg <= 300; kg += 2.5) { const p = plates(kg, 20); assert.equal(20 + 2 * p.list.reduce((s, [n, x]) => s + n * x, 0), kg) }
   assert.deepEqual(warmup(100, 20), [[20, 10], [50, 8], [70, 4], [85, 2]]); assert.deepEqual(warmup(30, 20), [[20, 10], [25, 2]]); assert.deepEqual(warmup(20, 20), []); assert.deepEqual(warmup(0, 20), [])
+})
+test('zmiana siły: 4 tygodnie na tle poprzednich 4', () => {
+  const s = (date, w, exerciseId = 1, u) => ({ date, items: [{ exerciseId, name: 'E' + exerciseId, u, sets: [{ w, r: 1 }, { w: w / 2, r: 1 }] }] }), t = '2026-12-28'
+  assert.deepEqual(strides([s('2026-12-28', 110), s('2026-12-01', 105), s('2026-11-30', 100), s('2026-11-02', 200)], t).map((x) => [x.id, Math.round(x.now), x.diff]), [[1, Math.round(strides([s(t, 110), s('2026-11-30', 100)], t)[0].now), 10]])
+  assert.deepEqual(strides([s(t, 50), s('2026-11-20', 50), s(t, 9, 2), s('2026-11-20', 10, 2), s(t, 30, 3, 's'), s('2026-11-20', 20, 3, 's'), s(t, 30, 4), s(t, 0, 5), s('2026-11-20', 0, 5)], t).map((x) => [x.id, x.diff]), [[1, 0], [2, -10]])
 })
