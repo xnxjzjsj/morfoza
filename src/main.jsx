@@ -42,9 +42,11 @@ function Join({ onDone }) {
 function App() {
   // Zapamiętane konto pozwala otworzyć aplikację od razu; sesję i tak sprawdzamy w tle
   const [user, set] = useState(() => copy.get('konto') || undefined), [err, setErr] = useState(null), [fresh, setFresh] = useState(false), [run] = useAction(), nav = useNavigate()
-  const setUser = (u) => { if (u && copy.get('konto')?.id !== u.id) copy.clear(); if (u) copy.set('konto', u); else { copy.clear(); appBadge(0) } set(u) }
-  const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? setUser(null) : copy.get('konto') || setErr(e)) }
-  useEffect(() => { check(); const out = () => setUser(null); window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
+  const setUser = (u) => { if (u && (copy.get('konto')?.id ?? copy.get('szkice')) !== u.id) copy.clear(); if (u) copy.set('konto', u); else { copy.clear(); appBadge(0) } set(u) }
+  // Sesja wygasła sama: dane znikają jak przy wylogowaniu, ale niedokończona praca czeka na tę samą osobę
+  const expired = () => { const id = copy.get('konto')?.id; if (id) { copy.clear(/^(czat|trening|edytor)-/); copy.set('szkice', id) } appBadge(0); set(null) }
+  const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? expired() : copy.get('konto') || setErr(e)) }
+  useEffect(() => { check(); const out = expired; window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
   // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
   useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user?.id, user?.push])
   useEffect(() => {

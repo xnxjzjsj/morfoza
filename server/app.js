@@ -5,7 +5,7 @@ import * as v from './validate.js'
 import { HttpError } from './validate.js'
 import { privacyText } from './privacy.js'
 import { DIETS, PLANS } from './templates.js'
-import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
+import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
 
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
@@ -151,7 +151,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.use('/messages', json('3mb'))
   api.use(json('1mb'), body)
   const confirmed = async (req) => { if (!await checkPassword(String(req.body.password || '').slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
-  api.get('/me', (req, res) => res.json(me(req.user)))
+  api.get('/me', (req, res) => { extendSession(db, req, res); res.json(me(req.user)) })
   api.patch('/me', slow, async (req, res) => {
     const u = req.user
     const name = v.text(req.body.name, 'imię i nazwisko', { max: 80 })
@@ -369,7 +369,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({
       plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
-      events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
+      // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
+      events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })

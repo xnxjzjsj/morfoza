@@ -11,7 +11,7 @@ const COPY = 'morfoza-kopia-'
 export const copy = {
   get: (k) => import.meta.env.VITE_PREVIEW ? null : store.get(COPY + k),
   set: (k, v) => !import.meta.env.VITE_PREVIEW && store.set(COPY + k, v),
-  clear: () => { try { for (const k of Object.keys(localStorage)) if (k.startsWith(COPY)) localStorage.removeItem(k) } catch { /* pamięć zablokowana */ } },
+  clear: (skip) => { try { for (const k of Object.keys(localStorage)) if (k.startsWith(COPY) && !skip?.test(k.slice(COPY.length))) localStorage.removeItem(k) } catch { /* pamięć zablokowana */ } },
 }
 // Czy pobrana w tle strona wskazuje na inny plik aplikacji niż ten, który właśnie działa
 export async function outdated() {

@@ -256,6 +256,7 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     const a = (await c.post('/my/events', { ...ask, clientId: 1, trainer_id: 1, answer: 'yes' })).id; assert.equal(out[0][1].url, `/kalendarz?dzien=${ask.date}`); assert.deepEqual(sent(), ['trener: Propozycja spotkania'])
     assert.equal((await week())[0].answer, 'ask'); assert.equal((await week())[0].client_id, id); assert.equal((await t.get('/dashboard')).alerts.filter((x) => x.kind === 'ask').length, 1)
     await c.put(`/my/events/${a}`, { answer: 'yes' }, 409); await other.c.del(`/my/events/${a}`, 404); await other.t.post(`/events/${a}/accept`, {}, 404); await c.post(`/events/${a}/accept`, {}, 403)
+    await t.post('/events', { ...ask, title: 'Seria', time: '08:00', date: back(0), weeks: 6, clientId: id }); const far = (await c.post('/my/events', { ...ask, date: back(-80) })).id; const seen = (await c.get('/my/home')).events; assert.equal(seen.length, 6); assert.equal(seen.at(-1).id, far); await c.del(`/my/events/${far}`); for (const x of (await t.get(`/events?from=${back(0)}&to=${back(-40)}`))) if (x.title === 'Seria') await t.del(`/events/${x.id}`); sent()
     const b2 = (await c.post('/my/events', ask)).id, b3 = (await c.post('/my/events', ask)).id; await c.post('/my/events', ask, 409); sent()
     await t.post(`/events/${a}/accept`, {}, 200); await t.post(`/events/${a}/accept`, {}, 200); assert.deepEqual(sent(), ['klient: Termin przyjęty']); await c.del(`/my/events/${a}`, 404)
     await t.put(`/events/${b2}`, { ...ask, clientId: id, time: '11:00' }); assert.deepEqual(sent(), ['klient: Trener proponuje inny termin']); assert.equal((await week()).find((x) => x.id === b2).answer, '')
@@ -594,4 +595,12 @@ test('materiały od trenera', async () => {
 
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
+})
+
+test('sesja przedłuża się przy wizycie, a po długiej nieobecności wygasa', async () => {
+  const { t } = await pair(), hash = mem.get('SELECT hash FROM sessions WHERE user_id = ?', (await t.get('/me')).id).hash
+  const at = (ms) => mem.run('UPDATE sessions SET expires = ? WHERE hash = ?', Date.now() + ms, hash), left = () => (mem.get('SELECT expires FROM sessions WHERE hash = ?', hash).expires - Date.now()) / 864e5
+  at(5 * 864e5); const was = t.cookie(); await t.get('/me'); assert.ok(left() > 25, `zostało ${left()}`); assert.equal(t.cookie(), was);
+  at(5 * 864e5); await t.get('/clients'); assert.ok(left() < 6)
+  at(-1000); await t.get('/me', 401)
 })

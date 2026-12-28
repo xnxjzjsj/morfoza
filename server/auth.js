@@ -30,6 +30,11 @@ export function startSession(db, res, userId) {
   db.insert('sessions', { hash: sha(token), user_id: userId, expires: Date.now() + ms })
   res.cookie(COOKIE, token, { ...cookieOpts(), maxAge: ms })
 }
+// Kto zagląda do aplikacji, nie musi logować się od nowa, a z sesją nie giną powiadomienia. Bez wizyty wygasa jak dotąd.
+export function extendSession(db, req, res) {
+  const end = Date.now() + DAYS * 864e5
+  if (db.run('UPDATE sessions SET expires = ? WHERE hash = ? AND expires < ?', end, sha(tokenOf(req)), end - 864e5).changes) res.cookie(COOKIE, tokenOf(req), { ...cookieOpts(), maxAge: DAYS * 864e5 })
+}
 const tokenOf = (req) => (req.headers.cookie || '').match(/(?:^|;\s*)morfoza=([\w-]+)/)?.[1] || ''
 export const sessionOf = (req) => sha(tokenOf(req))
 export const endOthers = (db, req) => db.run('DELETE FROM sessions WHERE user_id = ? AND hash <> ?', req.user.id, sha(tokenOf(req)))
