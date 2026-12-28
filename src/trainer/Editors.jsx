@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { ACTIVE, fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
+import { ACTIVE, addDays, fold, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction, Whom } from '../ui.jsx'
 
@@ -20,10 +20,22 @@ export function Templates({ kind }) {
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Kopie przypisane podopiecznym zostaną bez zmian." action="Usuń szablon" onClose={() => setRm(null)} onYes={() => del(`${PATH[kind]}/${rm.id}`).then(q.reload)} />}</>
 }
 
+const FromField = () => <Field label="Od kiedy" name="from" type="date" required min={iso()} max={addDays(iso(), 365)} defaultValue={iso()} hint="Późniejsza data: do tego dnia zostaje obecna wersja." />
+// Włączenie wersji od dziś albo od wybranego dnia
+export function Start({ kind, doc, before, reload, onClose }) {
+  const [run, busy] = useAction(), path = `${PATH[kind]}/${doc.id}`
+  const go = async (e) => { const { from } = formData(e); if (await run(async () => { await before?.(); await post(`${path}/activate`, { from }); await reload() }, from > iso() ? 'Zaplanowano' : 'Włączono')) onClose() }
+  return <Modal title={`Start: ${doc.name}`} onClose={onClose}><form className="form" onSubmit={go}><FromField /><div className="actions">{doc.starts && <button type="button" className="btn" disabled={busy} onClick={async () => { if (await run(() => del(`${path}/start`).then(reload), 'Odwołano start')) onClose() }}>Odwołaj start</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>
+}
+export const TplPick = ({ kind, clientId, reload, onClose }) => {
+  const path = PATH[kind], q = useApi(path), [run, busy] = useAction(), form = useRef()
+  const give = async (x) => { if (!form.current.reportValidity()) return; if (await run(() => post(`${path}/${x.id}/copy`, { clientId, from: new FormData(form.current).get('from') }).then(reload), 'Przypisano')) onClose() }
+  return <Modal title="Wybierz szablon" onClose={onClose}><p className="muted">Podopieczny dostanie kopię, którą możesz zmieniać bez wpływu na szablon.</p><Load q={q}>{(t) => t.length ? <form className="form" ref={form} onSubmit={(e) => e.preventDefault()}><FromField /><ul className="rows">{t.map((x) => <li key={x.id}><b>{x.name}</b><button type="button" className="btn small" aria-label={`Przypisz: ${x.name}`} disabled={busy} onClick={() => give(x)}>Przypisz</button></li>)}</ul></form> : <Empty title="Nie masz jeszcze szablonów"><Link to={`/${kind}`}>Utwórz pierwszy</Link></Empty>}</Load></Modal>
+}
 function Assign({ kind, doc, onClose }) {
   const q = useApi('/clients'), [ids, setIds] = useState([]), [run, busy] = useAction(), plan = kind === 'plany'
   return <Modal title={`Przypisz: ${doc.name}`} onClose={onClose}><p className="muted">Każda osoba dostanie własną kopię, która zastąpi {plan ? 'jej obecny plan' : 'jej obecną dietę'}. {plan ? 'Poprzedni zostanie w profilu.' : 'Poprzednia zostanie w profilu.'}</p>
-    <Load q={q}>{(all) => { const list = all.filter((c) => !c.archived); return list.length ? <div className="form"><Whom list={list} ids={ids} onChange={setIds} /><div className="actions"><button className="btn primary" disabled={busy || !ids.length} onClick={async () => { if (await run(() => post(`${PATH[kind]}/${doc.id}/assign`, { ids }), 'Przypisano')) onClose() }}>Przypisz ({ids.length})</button></div></div> : <Empty title="Nie masz jeszcze podopiecznych" /> }}</Load></Modal>
+    <Load q={q}>{(all) => { const list = all.filter((c) => !c.archived); return list.length ? <form className="form" onSubmit={async (e) => { const { from } = formData(e); if (await run(() => post(`${PATH[kind]}/${doc.id}/assign`, { ids, from }), 'Przypisano')) onClose() }}><Whom list={list} ids={ids} onChange={setIds} /><FromField /><div className="actions"><button className="btn primary" disabled={busy || !ids.length}>Przypisz ({ids.length})</button></div></form> : <Empty title="Nie masz jeszcze podopiecznych" /> }}</Load></Modal>
 }
 function Ready({ kind, onClose, reload }) {
   const path = '/ready' + PATH[kind], q = useApi(path), [run, busy] = useAction()
@@ -47,13 +59,13 @@ function Calc({ clientId, onSet, onClose }) {
 }
 export function Editor({ kind }) {
   const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`)
-  return <Load q={q}>{(d) => <EditorForm key={d.id} kind={kind} doc={d} />}</Load>
+  return <Load q={q}>{(d) => <EditorForm key={d.id} kind={kind} doc={d} reload={q.reload} />}</Load>
 }
 let uid = 0
 const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i) => ({ ...i, key: ++uid })) }))
-function EditorForm({ kind, doc }) {
+function EditorForm({ kind, doc, reload }) {
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
-  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false)
+  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false)
   const ask = useAsk(), lib = useApi(plan ? '/exercises' : null)
   useTitle(name)
   const fit = macros(d.meals?.flatMap((m) => m.items) || []).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
@@ -64,14 +76,15 @@ function EditorForm({ kind, doc }) {
   const setGroup = (g, p) => setGroups((l) => l.map((x, k) => k === g ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x))
   const setItem = (g, i, p) => setGroup(g, (x) => ({ items: x.items.map((y, k) => k === i ? { ...y, ...p } : y) }))
   const swap = (l, a, b) => { if (b < 0 || b >= l.length) return l; const c = [...l]; [c[a], c[b]] = [c[b], c[a]]; return c }
-  const save = (e) => { e.preventDefault(); run(async () => { await put(`${PATH[kind]}/${doc.id}`, { name, data: d }); setDirty(false) }, 'Zapisano') }
+  const store = async () => { await put(`${PATH[kind]}/${doc.id}`, { name, data: d }); setDirty(false) }, save = (e) => { e.preventDefault(); run(store, 'Zapisano') }
   const add = (x) => { setGroup(pick, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, sets: 3, reps: '8-12', rir: '2', rest: 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   const numIn = (g, i, it, key, label, p) => <label className="mini"><span>{label}</span><input value={it[key]} aria-label={`${it.name}: ${label}`} onChange={(e) => setItem(g, i, { [key]: e.target.value })} {...p} /></label>
-  return <>{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
+  return <>{start && <Start kind={kind} doc={{ ...doc, name }} before={dirty ? store : null} reload={reload} onClose={() => setStart(false)} />}{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
     <div className="between"><Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link><PrintBtn doc={{ name, data: d }} plan={plan} className="btn small" /></div>
     <h1 className="sr">{plan ? 'Edycja planu' : 'Edycja diety'}</h1>
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
+    {doc.client_id && !doc.active && <div className="notice plain"><Icon n="cal" /><span><b>{doc.starts ? `Start: ${dLong(doc.starts)}` : `${doc.client} jeszcze tego nie widzi`}</b><small>{doc.starts ? 'W tym dniu zastąpi obecną wersję.' : 'Gdy skończysz, wybierz dzień startu.'}</small></span><button type="button" className="btn small" onClick={() => setStart(true)}>{doc.starts ? 'Zmień' : 'Ustaw start'}</button></div>}
     {!plan && <section className="panel"><div className="between"><h2>Bilans dnia</h2><button type="button" className="btn small" onClick={() => setCalc(true)}>Policz zapotrzebowanie</button></div><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div>
       {Math.abs(scale - 1) > 0.02 && scale < 4 && scale > 0.25 && <div className="actions start gap"><button type="button" className="btn small" onClick={() => setGroups((l) => l.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i, grams: Number(i.grams) ? Math.min(5000, Math.max(1, i.grams * scale < 50 ? Math.round(i.grams * scale) : Math.round(i.grams * scale / 5) * 5)) : i.grams })) })))}>Dopasuj gramatury do {nf(goal, 0)} kcal</button><small>Zmieni wszystkie porcje proporcjonalnie.</small></div>}</section>}
     {plan && <Sets days={d.days} lib={lib.data} />}

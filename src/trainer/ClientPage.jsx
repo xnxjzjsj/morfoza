@@ -5,7 +5,7 @@ import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, L
 import { Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
 import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
-import { blank } from './Editors.jsx'
+import { blank, Start, TplPick } from './Editors.jsx'
 
 export const inviteUrl = (code) => `${location.origin}/dolacz/${code}`
 export const ClientForm = ({ c = {}, onSubmit, busy, submit, isNew }) => <form className="form" onSubmit={(e) => onSubmit(formData(e))}><Field label="Imię i nazwisko" name="name" defaultValue={c.name} required maxLength={80} />
@@ -74,11 +74,12 @@ function IntakeCard({ a }) {
       {[['goal', 'Cel'], ['health', 'Kontuzje, choroby, leki'], ['food', 'Alergie i czego nie je'], ['gear', 'Sprzęt'], ['more', 'Coś jeszcze']].map(([k, l]) => a[k] && <div key={k} className="wide"><dt>{l}</dt><dd className="pre">{a[k]}</dd></div>)}</dl></section>
 }
 function Docs({ kind, list, c, reload }) {
-  const plan = kind === 'plany', path = plan ? '/plans' : '/diets', tpl = useApi(path), nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [rm, setRm] = useState(null)
+  const plan = kind === 'plany', path = plan ? '/plans' : '/diets', nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [start, setStart] = useState(null), [rm, setRm] = useState(null)
   const create = async () => { const r = await run(() => post(path, { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind), clientId: c.id })); if (r) nav(`/${kind}/${r.id}`) }
   return <><div className="actions start"><button className="btn primary" onClick={() => setPick(true)}>Przypisz z szablonu</button><button className="btn" disabled={busy} onClick={create}>{plan ? 'Ułóż nowy plan' : 'Ułóż nową dietę'}</button></div>
-    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <button className="btn small" disabled={busy} onClick={() => run(() => post(`${path}/${d.id}/activate`).then(reload), 'Zmieniono')}>Aktywuj</button>}
+    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <>{d.starts && <span className="tag"><Icon n="cal" size={14} /> od {dShort(d.starts)}</span>}<button className="btn small" aria-label={`Ustaw start: ${d.name}`} onClick={() => setStart(d)}>{d.starts ? 'Zmień' : 'Ustaw start'}</button></>}
       <IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section> : <Empty title={plan ? 'Brak planu treningowego' : 'Brak diety'}>Przypisz gotowy szablon albo ułóż coś od zera.</Empty>}
-    {pick && <Modal title="Wybierz szablon" onClose={() => setPick(false)}><p className="muted">Podopieczny dostanie kopię, którą możesz zmieniać bez wpływu na szablon.</p><Load q={tpl}>{(t) => t.length ? <ul className="rows">{t.map((x) => <li key={x.id}><b>{x.name}</b><button className="btn small" disabled={busy} onClick={async () => { if (await run(() => post(`${path}/${x.id}/copy`, { clientId: c.id }).then(reload), 'Przypisano')) setPick(false) }}>Przypisz</button></li>)}</ul> : <Empty title="Nie masz jeszcze szablonów"><Link to={`/${kind}`}>Utwórz pierwszy</Link></Empty>}</Load></Modal>}
+    {pick && <TplPick kind={kind} clientId={c.id} reload={reload} onClose={() => setPick(false)} />}
+    {start && <Start kind={kind} doc={start} reload={reload} onClose={() => setStart(null)} />}
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text={rm.active ? 'Podopieczny używa tej wersji i straci do niej dostęp. Historia zostanie.' : 'Historia podopiecznego zostanie.'} action="Usuń" onClose={() => setRm(null)} onYes={() => del(`${path}/${rm.id}`).then(reload)} />}</>
 }

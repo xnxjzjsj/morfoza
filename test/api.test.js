@@ -7,9 +7,9 @@ import { createFiles } from '../server/files.js'
 import { createServer } from 'node:http'
 import { createECDH, randomBytes } from 'node:crypto'
 
-let base, server
+let base, server, mem
 before(async () => {
-  server = createApp(openDb(':memory:'), { authLimit: 1000 }).listen(0)
+  server = createApp(mem = openDb(':memory:'), { authLimit: 1000 }).listen(0)
   await new Promise((r) => server.once('listening', r))
   base = `http://localhost:${server.address().port}/api`
 })
@@ -437,6 +437,16 @@ test('szablon dla wielu osób i postęp tygodnia na liście', async () => {
   assert.equal((await t.post(`/plans/${p.id}/assign`, { ids: [id, id2, id] })).count, 2); assert.equal((await c.get('/my/home')).plan.name, 'P')
   await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'x', sets: [{ w: 1, r: 1 }] }] })
   const of = async () => { const x = (await t.get('/clients')).find((y) => y.id === id); return [x.week, x.week_goal] }; assert.deepEqual(await of(), [1, 2]); await t.patch(`/clients/${id}`, { weekly: 4 }); assert.deepEqual(await of(), [1, 4])
+})
+
+test('plan z datą startu włącza się w swoim dniu, a pusty nie wypiera używanego', async () => {
+  const { t, c, id } = await pair(), full = { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'x', sets: 1, reps: '5', rest: 0 }] }] }, name = async () => (await c.get('/my/home')).plan?.name
+  await t.post('/plans', { name: 'Stary', data: full, clientId: id }); const e = await t.post('/plans', { name: 'Pusty', data: { note: '', days: [] }, clientId: id }); assert.equal(await name(), 'Stary')
+  await t.post(`/plans/${e.id}/activate`, {}, 400); const tpl = await t.post('/plans', { name: 'Nowy', data: full }); await t.post(`/plans/${tpl.id}/copy`, { clientId: id, from: back(-400) }, 400)
+  const n = await t.post(`/plans/${tpl.id}/copy`, { clientId: id, from: back(-3) }); assert.equal(await name(), 'Stary'); assert.deepEqual((await c.get('/my/home')).nextPlan, { name: 'Nowy', starts: back(-3) })
+  await t.del(`/plans/${n.id}/start`); assert.equal((await c.get('/my/home')).nextPlan, null); await t.post(`/plans/${n.id}/activate`, { from: back(-1) }, 200); assert.equal(await name(), 'Stary')
+  mem.run('UPDATE plans SET starts = ? WHERE id = ?', back(0), n.id); assert.equal(await name(), 'Nowy'); assert.equal((await c.get('/my/home')).nextPlan, null)
+  assert.deepEqual((await t.get(`/clients/${id}`)).plans.map((p) => [p.name, p.active, p.starts]), [['Nowy', 1, null], ['Pusty', 0, null], ['Stary', 0, null]].sort((a, b) => b[1] - a[1]))
 })
 
 test('żądania inne niż JSON są odrzucane', async () => {

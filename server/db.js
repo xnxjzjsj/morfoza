@@ -112,6 +112,9 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN intake TEXT; ALTER TABLE users ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;`,
   // Pozycje dodane razem (co tydzień, co miesiąc) mają wspólną serię; phrases: gotowe odpowiedzi trenera
   `ALTER TABLE events ADD COLUMN series TEXT; ALTER TABLE payments ADD COLUMN series TEXT; ALTER TABLE users ADD COLUMN phrases TEXT NOT NULL DEFAULT '[]';`,
+  // Plan albo dieta z datą startu: czeka, a w tym dniu zastępuje obecną wersję
+  `ALTER TABLE plans ADD COLUMN starts TEXT; ALTER TABLE diets ADD COLUMN starts TEXT;
+   CREATE INDEX plans_starts ON plans(starts) WHERE starts IS NOT NULL; CREATE INDEX diets_starts ON diets(starts) WHERE starts IS NOT NULL;`,
 ]
 
 export function openDb(path) {
