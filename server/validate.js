@@ -93,10 +93,13 @@ export const reportData = (d) => ({
 export function photos(v) {
   return Object.entries(v || {}).filter(([, s]) => s).map(([side, s]) => {
     if (!['front', 'side', 'back'].includes(side)) bad('Nieprawidłowe zdjęcie.')
-    const m = typeof s === 'string' && s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)
-    const buf = m && Buffer.from(m[1], 'base64')
-    if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) bad('Zdjęcie musi być w formacie JPEG.')
-    if (buf.length > 2e6) bad('Zdjęcie jest za duże.')
-    return [side, buf]
+    return [side, photo(s)]
   })
+}
+export function photo(s) {
+  const m = typeof s === 'string' && s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)
+  const buf = m && Buffer.from(m[1], 'base64')
+  if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) bad('Zdjęcie musi być w formacie JPEG.')
+  if (buf.length > 2e6) bad('Zdjęcie jest za duże.')
+  return buf
 }

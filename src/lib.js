@@ -71,3 +71,27 @@ export function marks(items) {
   return items.map((it, i) => { const joined = items[i - 1]?.ss; if (joined) k++; else { n++; k = 0 } return joined || (it.ss && i < items.length - 1) ? n + String.fromCharCode(97 + k) : String(n) })
 }
 export const SIDES = { front: 'Przód', side: 'Bok', back: 'Tył' }
+// Zmniejsza zdjęcie z telefonu przed wysłaniem; przy okazji znikają z niego dane o miejscu i aparacie
+export async function toJpeg(file) {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image(); img.src = url; await img.decode()
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.82)
+  } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }
+}
+// Wyszukiwanie bez polskich znaków i wielkości liter: „losos” znajduje „Łosoś”
+export const fold = (t) => t.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
+// Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
+const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne']
+export function swapsFor(item, products) {
+  const me = products.find((x) => x.name === item.name), kcal = item.kcal * item.grams / 100
+  if (!me || SKIP.includes(me.kind) || kcal <= 0) return []
+  const cals = (x, g) => [x.p * 4, x.f * 9, x.c * 4].map((k) => k * g / 100), mine = cals(item, item.grams)
+  return products.filter((x) => x.id !== me.id && x.kcal > 0 && (x.kind === me.kind || (PROTEIN.includes(x.kind) && (PROTEIN.includes(me.kind) || me.kind === 'Odżywki białkowe')))).map((x) => {
+    const exact = kcal / x.kcal * 100, step = exact < 30 ? 1 : 5, grams = Math.max(1, Math.round(exact / step) * step)
+    return { ...x, grams, off: cals(x, grams).reduce((s, k, i) => s + Math.abs(k - mine[i]), 0) / kcal }
+  }).filter((x) => x.grams >= item.grams * 0.4 && x.grams <= item.grams * 2.2 && x.off < (kcal < 40 ? 0.8 : 0.45)).sort((a, b) => a.off - b.off).slice(0, 8)
+}

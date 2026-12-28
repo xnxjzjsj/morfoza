@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
+import { fold, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
 export const blank = (kind) => kind === 'plany' ? { note: '', days: [{ name: 'Trening A', items: [] }] } : { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: ['Śniadanie', 'Obiad', 'Kolacja'].map((name) => ({ name, recipe: '', items: [] })) }
+const KINDS = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa', 'Zboża i ziemniaki', 'Warzywa', 'Owoce', 'Tłuszcze i orzechy', 'Odżywki białkowe', 'Inne']
 const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Biceps', 'Triceps', 'Brzuch', 'Cardio', 'Inne']
 
 export function Templates({ kind }) {
@@ -72,8 +73,8 @@ function Sets({ days, lib }) {
 
 function useSearch(list, food) {
   const [t, setT] = useState(''), [m, setM] = useState('')
-  const found = useMemo(() => (list || []).filter((x) => x.name.toLowerCase().includes(t.toLowerCase().trim()) && (!m || x.muscle === m)), [list, t, m])
-  return [found, <div key="f" className="filters"><input type="search" onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder={food ? 'Szukaj produktu' : 'Szukaj ćwiczenia'} aria-label="Szukaj" value={t} onChange={(e) => setT(e.target.value)} />{!food && <select aria-label="Partia" value={m} onChange={(e) => setM(e.target.value)}><option value="">Wszystkie partie</option>{MUSCLES.map((x) => <option key={x}>{x}</option>)}</select>}</div>]
+  const found = useMemo(() => (list || []).filter((x) => fold(x.name).includes(fold(t.trim())) && (!m || (food ? x.kind : x.muscle) === m)), [list, t, m])
+  return [found, <div key="f" className="filters"><input type="search" onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder={food ? 'Szukaj produktu' : 'Szukaj ćwiczenia'} aria-label="Szukaj" value={t} onChange={(e) => setT(e.target.value)} /><select aria-label={food ? 'Rodzaj' : 'Partia'} value={m} onChange={(e) => setM(e.target.value)}><option value="">{food ? 'Wszystkie rodzaje' : 'Wszystkie partie'}</option>{(food ? KINDS : MUSCLES).map((x) => <option key={x}>{x}</option>)}</select></div>]
 }
 const sub = (x, food) => food ? `${nf(x.kcal, 0)} kcal · B ${nf(x.p)} · T ${nf(x.f)} · W ${nf(x.c)} na 100 g` : [x.muscle, x.equipment].filter(Boolean).join(', ')
 function Picker({ kind, into, onPick, onClose }) {
@@ -90,7 +91,7 @@ function LibraryList({ kind }) {
   const create = async (e) => { const b = formData(e); if (await run(() => (add.id ? put(`/${kind}/${add.id}`, b) : post('/' + kind, b)).then(q.reload), add.id ? 'Zapisano zmiany' : 'Dodano do bazy')) setAdd(null) }
   return <>{filters}<div className="actions start"><button className="btn primary" onClick={() => setAdd({})}><Icon n="plus" /> {food ? 'Dodaj produkt' : 'Dodaj ćwiczenie'}</button></div>
     <Load q={q}>{() => found.length ? <section className="panel"><ul className="rows">{found.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{sub(x, food)}</small>{x.tip && <small>{x.tip}</small>}</span>{x.video && <a href={x.video} target="_blank" rel="noreferrer">Film</a>}{!!x.own && <><span className="tag">własne</span><IconBtn n="edit" label={`Edytuj: ${x.name}`} onClick={() => setAdd(x)} /><IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => setRm(x)} /></>}</li>)}</ul></section> : <Empty title="Nic nie znaleziono" />}</Load>
-    {add && <Modal title={add.id ? 'Edytuj pozycję' : food ? 'Nowy produkt' : 'Nowe ćwiczenie'} onClose={() => setAdd(null)}><form className="form" onSubmit={create}><Field label="Nazwa" name="name" defaultValue={add.name} required maxLength={120} />{food ? <><p className="muted">Wartości na 100 g</p><div className="grid2">{[['kcal', 'Kalorie, kcal', 900], ['p', 'Białko, g', 100], ['f', 'Tłuszcz, g', 100], ['c', 'Węglowodany, g', 100]].map(([k, l, max]) => <Field key={k} label={l} name={k} type="number" min="0" max={max} step="any" defaultValue={add[k]} required />)}</div></>
+    {add && <Modal title={add.id ? 'Edytuj pozycję' : food ? 'Nowy produkt' : 'Nowe ćwiczenie'} onClose={() => setAdd(null)}><form className="form" onSubmit={create}><Field label="Nazwa" name="name" defaultValue={add.name} required maxLength={120} />{food ? <><Field label="Rodzaj" name="kind" defaultValue={add.kind || 'Inne'} options={KINDS} hint="Dzięki temu podopieczny zobaczy zamienniki z tej samej grupy." /><p className="muted">Wartości na 100 g</p><div className="grid2">{[['kcal', 'Kalorie, kcal', 900], ['p', 'Białko, g', 100], ['f', 'Tłuszcz, g', 100], ['c', 'Węglowodany, g', 100]].map(([k, l, max]) => <Field key={k} label={l} name={k} type="number" min="0" max={max} step="any" defaultValue={add[k]} required />)}</div></>
       : <><div className="grid2"><Field label="Partia" name="muscle" defaultValue={add.muscle} options={MUSCLES} /><Field label="Sprzęt" suffix="opcjonalnie" name="equipment" defaultValue={add.equipment} maxLength={60} /></div><Field textarea label="Wskazówka dla podopiecznego" suffix="opcjonalnie" name="tip" defaultValue={add.tip} maxLength={1000} /><Field label="Link do filmu" suffix="opcjonalnie" name="video" defaultValue={add.video} type="url" placeholder="https://" /></>}<div className="actions"><button className="btn primary" disabled={busy}>{add.id ? 'Zapisz' : 'Dodaj'}</button></div></form></Modal>}
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Pozycja zniknie z bazy, ale zostanie w planach, w których już jest." action="Usuń" onClose={() => setRm(null)} onYes={() => del(`/${kind}/${rm.id}`).then(q.reload)} />}</>
 }

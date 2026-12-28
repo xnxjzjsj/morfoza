@@ -1,25 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { put, api, post, patch, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
-import { Modal, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { put, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { copy } from './offline.js'
+import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 
 const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 export function Chat({ clientId, onRead }) {
   const q = useApi(`/messages/${clientId}`, 5000)
-  const [text, setText] = useState(''), [run, busy] = useAction(), end = useRef()
+  // Niedokończona wiadomość czeka po wyjściu z czatu
+  const key = `czat-${clientId}`, [text, setText] = useState(() => copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef()
+  useEffect(() => { copy.set(key, text || null) }, [key, text])
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])
-  const send = async (e) => { e?.preventDefault(); if (text.trim() && await run(() => post(`/messages/${clientId}`, { text }))) { setText(''); q.reload() } }
+  const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
+  const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setPic(await toJpeg(f))) }
+  const drop = async (m) => { if (await ask('Usunąć tę wiadomość? Zniknie po obu stronach.', 'Usuń wiadomość')) run(() => del(`/messages/${clientId}/${m.id}`).then(q.reload), 'Usunięto') }
   return <div className="chat">
     <div className="msgs" tabIndex={0} aria-label="Wiadomości"><Load q={q}>{(ms) => <>
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
-        <div className={'msg' + (m.mine ? ' mine' : '')}><p>{linkify(m.text)}</p><small>{dTime(m.sent)}{m.mine ? m.read ? ' · odczytano' : ' · wysłano' : ''}</small></div></div> })}
+        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <a href={`/api/photos/${m.photo}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${m.photo}`} alt="Zdjęcie z rozmowy" onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} /></a>}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
       <div ref={end} /></>}</Load></div>
-    <form className="compose" onSubmit={send}><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
+    {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
+    <form className="compose" onSubmit={send}><label className="btn" title="Dodaj zdjęcie"><Icon n="image" /><input className="sr" type="file" accept="image/*" aria-label="Dodaj zdjęcie" disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
-      <button className="btn primary" disabled={busy || !text.trim()} aria-label="Wyślij"><Icon n="send" /></button></form>
+      <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij"><Icon n="send" /></button></form>
   </div>
 }
 
@@ -79,10 +85,21 @@ function Shopping({ diet, onClose }) {
   return <Modal title="Lista zakupów" onClose={onClose}><div className="between"><span id="days">Na ile dni?</span><div className="seg" role="group" aria-labelledby="days">{[1, 3, 5, 7].map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}</div></div>
     <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
 }
-export const DietView = ({ diet }) => { const [shop, setShop] = useState(false); return <div className="stack">
-  <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} onClose={() => setShop(false)} />}<MacroBar sum={macros(diet.data.meals.flatMap((m) => m.items))} target={diet.data.target} />{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
-  {diet.data.meals.map((m, k) => <section className="panel" key={k}><div className="between"><h3>{m.name}</h3><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
-    <ul className="ingredients">{m.items.map((i, j) => <li key={j}><span>{i.name}</span><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div> }
+// Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
+export function MealCheck({ diet, meals, k, reload }) {
+  const today = iso(), done = DONE(meals, diet.id, today).includes(k), [on, setOn] = useState(done), [run] = useAction()
+  useEffect(() => setOn(done), [done])
+  return <input type="checkbox" className="mealtick" checked={on} aria-label={`Zjedzone: ${diet.data.meals[k].name}`} onChange={async (e) => { const x = e.target.checked; setOn(x); if (await run(() => put('/my/meals', { date: today, meal: k, on: x }))) reload(); else setOn(!x) }} />
+}
+const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
+function Swaps({ item, onClose }) {
+  const q = useApi('/my/products', 0, PRODUCTS)
+  return <Modal title={`Zamiast: ${item.name}, ${nf(item.grams)} g`} onClose={onClose}><p className="muted">Tyle samo kalorii i podobny skład. Omijaj produkty, na które masz alergię lub nietolerancję.</p><Load q={q}>{(all) => { const list = swapsFor(item, all); return list.length ? <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>B {nf(x.p * x.grams / 100, 0)} · T {nf(x.f * x.grams / 100, 0)} · W {nf(x.c * x.grams / 100, 0)} g</small></span><b className="num">{nf(x.grams, 0)} g</b></li>)}</ul> : <Empty title="Nie znamy dobrego zamiennika">Napisz do trenera, czym możesz to zastąpić.</Empty> }}</Load></Modal>
+}
+export const DietView = ({ diet, meals, reload }) => { const [shop, setShop] = useState(false), [swap, setSwap] = useState(null); return <div className="stack">
+  <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} onClose={() => setShop(false)} />}<MacroBar sum={macros(diet.data.meals.flatMap((m) => m.items))} target={diet.data.target} />{swap && <Swaps item={swap} onClose={() => setSwap(null)} />}{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
+  {diet.data.meals.map((m, k) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} reload={reload} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
+    <ul className="ingredients">{m.items.map((i, j) => <li key={j}><button type="button" className="ing" title="Pokaż zamienniki" onClick={() => setSwap(i)}><span>{i.name}</span><Icon n="swap" size={15} /></button><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div> }
 
 const dl = (path, label) => !import.meta.env.VITE_PREVIEW && <a className="btn" href={'/api' + path} download>{label}</a>
 export { dl as DownloadLink }

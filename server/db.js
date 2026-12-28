@@ -92,9 +92,19 @@ const MIGRATIONS = [
    ALTER TABLE users ADD COLUMN consent TEXT;
    ALTER TABLE users ADD COLUMN consent_off TEXT;`,
   // Zdjęcia w osobnych plikach (server/files.js). Wyzwalacz działa też przy kaskadzie, więc usunięcie osoby kasuje jej pliki.
-  `ALTER TABLE photos ADD COLUMN file TEXT;
+  // Zdjęcie należy do raportu albo do wiadomości.
+  `CREATE TABLE photos_new (
+     id INTEGER PRIMARY KEY, report_id INTEGER REFERENCES reports(id) ON DELETE CASCADE, message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+     side TEXT NOT NULL DEFAULT '', jpeg BLOB NOT NULL, file TEXT);
+   INSERT INTO photos_new (id, report_id, side, jpeg) SELECT id, report_id, side, jpeg FROM photos;
+   DROP TABLE photos;
+   ALTER TABLE photos_new RENAME TO photos;
+   CREATE INDEX photos_report ON photos(report_id);
+   CREATE INDEX photos_message ON photos(message_id);
    CREATE TABLE file_trash (file TEXT PRIMARY KEY);
    CREATE TRIGGER photos_trash AFTER DELETE ON photos WHEN OLD.file IS NOT NULL BEGIN INSERT OR IGNORE INTO file_trash VALUES (OLD.file); END;`,
+  `ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+   CREATE TABLE meal_logs (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, diet_id INTEGER NOT NULL, done TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {
@@ -121,9 +131,14 @@ export function openDb(path) {
     },
     close: () => raw.close(),
   }
-  if (!db.get('SELECT 1 FROM exercises')) db.tx(() => {
-    for (const [name, muscle, equipment, tip] of EXERCISES) db.insert('exercises', { name, muscle, equipment, tip })
-    for (const [name, kcal, p, f, c] of PRODUCTS) db.insert('products', { name, kcal, p, f, c })
+  // Brakujące pozycje wspólnej biblioteki dochodzą też do istniejących baz, gdy biblioteka urośnie
+  const missing = (t, list) => { const have = new Set(db.all(`SELECT name FROM ${t} WHERE trainer_id IS NULL`).map((r) => r.name)); return list.filter((r) => !have.has(r[0])) }
+  const ex = missing('exercises', EXERCISES), pr = missing('products', PRODUCTS)
+  const old = db.get("SELECT 1 FROM products WHERE trainer_id IS NULL AND kind = ''")
+  if (ex.length + pr.length || old) db.tx(() => {
+    for (const [name, muscle, equipment, tip] of ex) db.insert('exercises', { name, muscle, equipment, tip })
+    for (const [name, kcal, p, f, c, kind] of pr) db.insert('products', { name, kcal, p, f, c, kind })
+    if (old) for (const [name, , , , , kind] of PRODUCTS) db.run('UPDATE products SET kind = ? WHERE trainer_id IS NULL AND name = ?', kind, name)
   })
   return db
 }

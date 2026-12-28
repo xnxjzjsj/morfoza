@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, useApi, weighings, weekMean, zl } from '../lib.js'
+import { addDays, ago, del, dLong, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
-import { Account, Chat, DietView, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Account, Chat, DietView, MealCheck, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -22,7 +22,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
-      <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta" /><DietView diet={d.diet} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
+      <Route path="dieta" element={wrap((d) => d.diet ? <><Head title="Dieta" /><DietView diet={d.diet} meals={d.meals} reload={q.reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>)} />
       <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><Progress {...d} />{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<div className="stack">{d.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>)}</div></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
@@ -80,7 +80,7 @@ function Today({ d, user, reload, draftKey }) {
         {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} /></Link>}</div>}
       {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
-      {d.diet && <Link className="panel linkpanel" to="/dieta"><div className="between"><h2>Posiłki</h2><span className="muted">{nf(macros(d.diet.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal</span></div><ul className="ingredients">{d.diet.data.meals.map((m, i) => <li key={i}><span>{m.name}</span><b>{nf(macros(m.items).kcal, 0)} kcal</b></li>)}</ul></Link>}
+      {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div><ul className="meals">{d.diet.data.meals.map((m, i) => <li key={i}><label><MealCheck diet={d.diet} meals={d.meals} k={i} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
       {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small></span><b className="num">{e.time}</b></li>)}</ul></section>}
     </div></>
 }
@@ -185,15 +185,6 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
   </div>{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b><button className="iconbtn" aria-label="Dźwięk na koniec przerwy" aria-pressed={!quiet} onClick={() => { store.set('morfoza-cisza', quiet ? null : 1); setQuiet(!quiet) }}><Icon n={quiet ? 'mute' : 'sound'} /></button><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>
 }
 
-async function toJpeg(file) {
-  const url = URL.createObjectURL(file)
-  try {
-    const img = new Image(); img.src = url; await img.decode()
-    const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    return c.toDataURL('image/jpeg', 0.82)
-  } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }
-}
 function ReportForm({ d, reload, draftKey }) {
   const [old] = useState(() => loadDraft(draftKey) || {}), keep = (e) => saveDraft(draftKey, Object.fromEntries([...new FormData(e.currentTarget)].filter(([, x]) => typeof x === 'string')))
   const [photos, setPhotos] = useState({}), [run, busy] = useAction(), nav = useNavigate(), last = d.reports[0]?.data, [uid] = useState(newId)

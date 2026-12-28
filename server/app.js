@@ -123,11 +123,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     next()
   })
   const byUser = (req) => req.user.id
-  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser)
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
   // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
   if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
   api.use('/my/reports', json('9mb'))
+  api.use('/messages', json('3mb'))
   api.use(json('1mb'), body)
   const confirmed = async (req) => { if (!await checkPassword(String(req.body.password || '').slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
   api.get('/me', (req, res) => res.json(me(req.user)))
@@ -187,10 +188,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     : Number(id) === req.user.id && req.user) || missing()
   const trainerId = (req) => req.user.role === 'trainer' ? req.user.id : req.user.trainer_id
 
+  const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
     'SELECT id, name, muscle, equipment, tip, video, trainer_id IS NOT NULL AS own FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', trainerId(req))))
   api.get('/photos/:id', async (req, res) => {
-    const p = db.get('SELECT p.jpeg, p.file, r.client_id FROM photos p JOIN reports r ON r.id = p.report_id WHERE p.id = ?', idOf(req.params.id)) || missing()
+    const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     clientOf(req, p.client_id)
     let jpeg = p.jpeg
     if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia. Spróbuj ponownie.') }
@@ -202,14 +204,25 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (push) watching.set(`${req.user.id}/${c.id}`, Date.now())
     const mine = req.user.role === 'trainer' ? 1 : 0
     db.run('UPDATE messages SET read = 1 WHERE client_id = ? AND from_trainer = ? AND read = 0', c.id, 1 - mine)
-    res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine FROM messages WHERE client_id = ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id))
+    res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine, (SELECT p.id FROM photos p WHERE p.message_id = messages.id) AS photo FROM messages WHERE client_id = ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id))
   })
-  api.post('/messages/:client', (req, res) => {
-    const c = clientOf(req, req.params.client)
-    const id = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000 }), sent: now() })
+  api.post('/messages/:client', (req, res, next) => req.body.photo ? chatPhotos(req, res, next) : next(), (req, res) => {
+    const c = clientOf(req, req.params.client), jpeg = req.body.photo ? v.photo(req.body.photo) : null
+    if (jpeg && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
+    const id = db.tx(() => {
+      const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!jpeg }), sent: now() })
+      if (jpeg) db.insert('photos', { message_id: mid, jpeg })
+      return mid
+    })
+    if (jpeg) files?.sync()
     const toClient = req.user.role === 'trainer', to = toClient ? c.id : c.trainer_id
-    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
+    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
     res.status(201).json({ id })
+  })
+  api.delete('/messages/:client/:id', (req, res) => {
+    const c = clientOf(req, req.params.client)
+    if (!db.run('DELETE FROM messages WHERE id = ? AND client_id = ? AND from_trainer = ?', idOf(req.params.id), c.id, req.user.role === 'trainer' ? 1 : 0).changes) missing()
+    res.json({})
   })
   api.get('/unread', (req, res) => res.json(req.user.role === 'trainer'
     ? db.get('SELECT COUNT(*) AS n FROM messages m JOIN users u ON u.id = m.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND m.from_trainer = 0 AND m.read = 0', req.user.id)
@@ -231,12 +244,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const lastReport = '(SELECT MAX(date) FROM reports r WHERE r.client_id = u.id)'
   const nextReport = (u, last) => addDays(last || u.start_date, last ? u.report_every : 0)
 
+  // Odhaczone posiłki z ostatnich dwóch tygodni
+  const mealsOf = (id) => db.all('SELECT date, diet_id, done, total FROM meal_logs WHERE client_id = ? AND date > ? ORDER BY date', id, day(-14)).map((r) => parse(r, 'done'))
   const exportOf = (u, extra) => ({
     wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'start_date'].map((k) => [k, u[k]])),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
-    wazenia: weightsOf(u.id), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
+    wazenia: weightsOf(u.id), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
     wiadomosci: db.all('SELECT sent, from_trainer, text FROM messages WHERE client_id = ? ORDER BY id', u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   const attach = (res, name, type, text) => { res.set({ 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Type': type }); res.send(text) }
@@ -264,7 +279,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const active = (t) => parse(db.get(`SELECT id, name, data, updated FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: active('plans'), diet: active('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id),
+      plan: active('plans'), diet: active('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
@@ -308,6 +323,18 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id })
   })
   // Pusta wartość usuwa pomiar z danego dnia
+  // Numer posiłku w aktywnej diecie; po zmianie diety dzień liczy się od nowa
+  my.put('/meals', (req, res) => {
+    const u = req.user, date = v.recent(req.body.date, day(), 7), diet = parse(db.get('SELECT id, data FROM diets WHERE client_id = ? AND active = 1', u.id)) || missing()
+    const n = v.num(req.body.meal, 'posiłek', { max: 11, int: true }), total = diet.data.meals.length
+    if (n >= total) missing()
+    const old = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', u.id, date, diet.id)
+    const done = new Set(old ? JSON.parse(old.done).filter((x) => x < total) : [])
+    done[req.body.on ? 'add' : 'delete'](n)
+    db.run('INSERT INTO meal_logs VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET diet_id = excluded.diet_id, done = excluded.done, total = excluded.total', u.id, date, diet.id, JSON.stringify([...done].sort((a, b) => a - b)), total)
+    res.json({})
+  })
+  my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))
   my.put('/weight', (req, res) => {
     const date = v.recent(req.body.date, day(), 60), value = v.num(req.body.value, 'waga', { min: 20, max: 400, optional: true })
     if (value === null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', req.user.id, date)
@@ -382,7 +409,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
     (SELECT COUNT(*) FROM messages m WHERE m.client_id = u.id AND m.from_trainer = 0 AND m.read = 0) AS unread,
-    (SELECT text FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
+    (SELECT CASE m.text WHEN '' THEN 'Zdjęcie' ELSE m.text END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, req.user.id)))
   api.post('/clients', (req, res) => {
@@ -395,7 +422,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, joined: !!pass, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
+      ...c, joined: !!pass, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), meals: mealsOf(c.id), workouts: workoutsOf(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -460,9 +487,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video) }))
   editable('products', (b) => {
     const g = (k, l, max = 100) => v.num(b[k], l, { max })
-    return { name: v.text(b.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }
+    return { name: v.text(b.name, 'nazwa', { max: 120 }), kind: v.text(b.kind, 'rodzaj', { max: 40, optional: true }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }
   })
-  api.get('/products', (req, res) => res.json(db.all('SELECT id, name, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', req.user.id)))
+  api.get('/products', (req, res) => res.json(productsFor(req.user.id)))
 
   // Plany i diety mają ten sam cykl życia: szablon → kopia u podopiecznego → aktywacja
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {

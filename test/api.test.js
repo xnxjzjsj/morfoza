@@ -344,6 +344,29 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
   } finally { console.error = err; s.close(); s3.close(); base = old }
 })
 
+test('posiłki: odhaczanie w aktywnej diecie, zmiana diety zaczyna dzień od nowa', async () => {
+  const { t, c, id } = await pair(), other = await pair(), item = { name: 'Ryż', grams: 100, kcal: 350, p: 7, f: 1, c: 78 }
+  const diet = async (n) => { const r = await t.post('/diets', { name: 'D', clientId: id, data: { target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, items: [item] })) } }); await t.post(`/diets/${r.id}/activate`, {}, 200); return r.id }
+  await c.put('/my/meals', { date: back(0), meal: 0, on: true }, 404)
+  const a = await diet(3)
+  await c.put('/my/meals', { date: back(0), meal: 2, on: true }); await c.put('/my/meals', { date: back(0), meal: 0, on: true }); await c.put('/my/meals', { date: back(0), meal: 0, on: true }); await c.put('/my/meals', { date: back(0), meal: 2, on: false })
+  assert.deepEqual((await t.get(`/clients/${id}`)).meals, [{ date: back(0), diet_id: a, done: [0], total: 3 }]); assert.deepEqual((await c.get('/my/home')).meals[0].done, [0])
+  await c.put('/my/meals', { date: back(0), meal: 3, on: true }, 404); await c.put('/my/meals', { date: back(30), meal: 0, on: true }, 400); await t.put('/my/meals', {}, 403)
+  await diet(2); await c.put('/my/meals', { date: back(0), meal: 1, on: true }); assert.deepEqual((await c.get('/my/home')).meals[0].done, [1])
+  await t.post('/products', { name: 'Mój produkt', kind: 'Owoce', kcal: 50, p: 1, f: 0, c: 12 }); const seen = (await c.get('/my/products')).map((x) => x.name)
+  assert.ok(seen.includes('Mój produkt') && seen.includes('Jajko')); assert.ok(!(await other.c.get('/my/products')).some((x) => x.name === 'Mój produkt'))
+})
+
+test('czat: zdjęcie widzą tylko dwie osoby, a wiadomość usuwa jej autor', async () => {
+  const { t, c, id } = await pair(), other = await pair(), photo = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 9]).toString('base64')
+  await c.post(`/messages/${id}`, { text: '' }, 400); await c.post(`/messages/${id}`, { text: '', photo: 'data:image/png;base64,AAAA' }, 400)
+  const m = await c.post(`/messages/${id}`, { photo }), [got] = await t.get(`/messages/${id}`); assert.ok(got.photo); assert.equal(got.text, '')
+  assert.equal((await t.get('/clients')).find((x) => x.id === id).last_message, 'Zdjęcie')
+  assert.equal((await t.get(`/photos/${got.photo}`)).byteLength, 3); await other.t.get(`/photos/${got.photo}`, 404); await other.c.get(`/photos/${got.photo}`, 404)
+  await t.del(`/messages/${id}/${m.id}`, 404); await other.t.del(`/messages/${id}/${m.id}`, 404)
+  await c.del(`/messages/${id}/${m.id}`); await t.get(`/photos/${got.photo}`, 404); assert.deepEqual(await t.get(`/messages/${id}`), [])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
