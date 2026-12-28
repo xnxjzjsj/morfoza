@@ -69,6 +69,10 @@ export function AskProvider({ children }) {
   const end = (yes) => { q.done(yes); set(null) }
   return <AskCtx.Provider value={ask}>{children}{q && <Modal title={q.title} onClose={() => end(false)}><div className="actions"><button type="button" className="btn" onClick={() => end(false)}>Anuluj</button><button type="button" className="btn danger" onClick={() => end(true)}>{q.action}</button></div></Modal>}</AskCtx.Provider>
 }
+export function Consent({ text, trainer }) {
+  return <div className="consent"><label><input type="checkbox" name="consent" required /><span>Zgadzam się, żeby {trainer} przetwarzał(a) moje dane o zdrowiu, pomiary i zdjęcia, które tu dodam, w celu prowadzenia współpracy. Zgodę mogę wycofać w każdej chwili.</span></label>
+    <details><summary>Informacja o danych osobowych</summary><p className="pre">{text}</p></details></div>
+}
 export const Empty = ({ title, children }) => <div className="empty"><strong>{title}</strong>{children && <div>{children}</div>}</div>
 export function Load({ q, children }) {
   if (q.error) return <Empty title="Nie udało się wczytać danych">{q.error.message} <button className="link" onClick={q.reload}>Spróbuj ponownie</button></Empty>

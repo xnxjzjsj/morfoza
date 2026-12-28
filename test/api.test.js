@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { openDb } from '../server/db.js'
 import { createApp } from '../server/app.js'
 import { createPush, pushEndpoint } from '../server/push.js'
+import { createFiles } from '../server/files.js'
+import { createServer } from 'node:http'
 import { createECDH, randomBytes } from 'node:crypto'
 
 let base, server
@@ -30,7 +32,7 @@ async function pair() {
   await t.post('/register', { name: 'Trener', email: `t${k}@x.pl`, password: 'haslo1234' })
   const { id } = await t.post('/clients', { name: 'Klient', start_date: '2026-01-01' })
   const { invite } = await t.get(`/clients/${id}`)
-  await c.post('/join', { code: invite, email: `c${k}@x.pl`, password: 'haslo1234' }, 200)
+  await c.post('/join', { code: invite, email: `c${k}@x.pl`, password: 'haslo1234', consent: 'on' }, 200)
   return { t, c, id, invite, k }
 }
 const plan = { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rir: '2', rest: 90, note: '' }] }] }
@@ -292,6 +294,54 @@ test('waga między raportami i zamiana ćwiczenia', async () => {
   await c.put('/my/weight', { date: back(0), value: 5 }, 400); await c.put('/my/weight', { date: back(90), value: 80 }, 400); await t.put('/my/weight', { date: back(0), value: 80 }, 403)
   await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 2, name: 'Hack', was: 'Przysiad', sets: [{ w: 50, r: 5 }] }] })
   assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].was, 'Przysiad')
+})
+
+test('zgoda: wymagana na wejściu, do wycofania i przywrócenia', async () => {
+  const t = agent(), c = agent(), other = await pair(), k = ++n
+  await t.post('/register', { name: 'Ewa Trener', email: `t${k}@x.pl`, password: 'haslo1234' })
+  const { id } = await t.post('/clients', { name: 'Jan' }), { invite } = await t.get(`/clients/${id}`), join = { code: invite, email: `c${k}@x.pl`, password: 'haslo1234' }
+  const i = await c.get(`/invite/${invite}`); assert.match(i.privacy, /Ewa Trener/); assert.equal(i.consent, false)
+  await c.post('/join', join, 400); await c.post('/join', { ...join, consent: 'on' }, 200)
+  assert.ok((await t.get(`/clients/${id}`)).consent); assert.equal('privacy' in await t.get(`/clients/${id}`), false)
+  await t.put('/privacy', { text: 'Moja treść' }); assert.equal((await c.get('/my/home')).privacy, 'Moja treść'); assert.notEqual((await other.c.get('/my/home')).privacy, 'Moja treść')
+  await t.put('/privacy', { text: '' }); assert.match((await c.get('/my/home')).privacy, /Administratorem/)
+  // nowe hasło nie wymaga ponownej zgody
+  const again = await t.post(`/clients/${id}/invite`, {}, 200); assert.equal((await c.get(`/invite/${again.invite}`)).consent, true); await c.post('/join', { ...join, code: again.invite }, 200)
+  await c.put('/my/consent', { given: false }); await c.put('/my/consent', { given: false })
+  assert.equal((await t.get(`/messages/${id}`)).length, 1); assert.equal((await t.get('/dashboard')).alerts[0].kind, 'consent')
+  await c.put('/my/weight', { date: back(0), value: 80 }, 403); await c.post('/my/reports', { date: back(0), data: { weight: 70, ...scores } }, 403); await c.get('/my/export')
+  await c.put('/my/consent', { given: true }); await c.put('/my/weight', { date: back(0), value: 80 }); assert.equal((await t.get('/dashboard')).alerts.some((a) => a.kind === 'consent'), false)
+})
+
+test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', async () => {
+  const store = new Map(); let down = false, v = 0
+  const s3 = createServer((q, r) => {
+    const u = new URL(q.url, 'http://x'), chunks = []
+    q.on('data', (d) => chunks.push(d)).on('end', () => {
+      assert.match(q.headers.authorization, /^AWS4-HMAC-SHA256 Credential=k\//)
+      if (down) { r.statusCode = 503; return r.end('<Error><Code>SlowDown</Code></Error>') }
+      if (q.method === 'PUT') { store.set(u.pathname, { body: Buffer.concat(chunks), v: `4_z${++v}` }); r.setHeader('x-amz-version-id', `4_z${v}`); return r.end() }
+      const o = store.get(u.pathname)
+      if (q.method === 'DELETE') { if (o && u.searchParams.get('versionId') === o.v) store.delete(u.pathname); r.statusCode = 204; return r.end() }
+      if (!o) r.statusCode = 404
+      r.end(o?.body)
+    })
+  }).listen(0)
+  await new Promise((r) => s3.once('listening', r))
+  const db = openDb(':memory:'), files = createFiles(db, { endpoint: `http://localhost:${s3.address().port}`, region: 'x', bucket: 'b', keyId: 'k', key: 's' })
+  const s = createApp(db, { authLimit: 100, files }).listen(0), old = base, err = console.error; console.error = () => {}
+  await new Promise((r) => s.once('listening', r)); base = `http://localhost:${s.address().port}/api`
+  try {
+    const { t, c, id } = await pair(), other = await pair(), jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 1, 2, 3]).toString('base64')
+    const send = (uid) => c.post('/my/reports', { uid, date: back(0), data: { weight: 70, ...scores }, photos: { front: jpg, side: jpg } }), inDb = () => db.get('SELECT COUNT(*) AS n FROM photos WHERE length(jpeg) > 0').n
+    down = true; await send('raport-01'); await files.sync(); assert.equal(inDb(), 2) // awaria magazynu: zdjęcia czekają w bazie i dalej je widać
+    const ids = (await t.get(`/clients/${id}`)).reports[0].photos.map((p) => p.id); assert.equal((await t.get(`/photos/${ids[0]}`)).byteLength, 5)
+    down = false; await files.sync(); assert.equal(inDb(), 0); assert.equal(store.size, 2)
+    assert.deepEqual([...new Uint8Array(await t.get(`/photos/${ids[0]}`))], [0xff, 0xd8, 1, 2, 3]); await c.get(`/photos/${ids[0]}`); await other.t.get(`/photos/${ids[0]}`, 404)
+    down = true; await t.get(`/photos/${ids[0]}`, 502)
+    await t.del(`/clients/${id}`); await files.sync(); assert.equal(store.size, 2) // nie udało się skasować: ponowimy
+    down = false; await files.sync(); assert.equal(store.size, 0); assert.equal(db.get('SELECT COUNT(*) AS n FROM file_trash').n, 0)
+  } finally { console.error = err; s.close(); s3.close(); base = old }
 })
 
 test('żądania inne niż JSON są odrzucane', async () => {

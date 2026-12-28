@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
+import { privacyText } from './privacy.js'
 import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
 
 const now = () => new Date().toISOString()
@@ -17,7 +18,7 @@ const addMonths = (d, n) => {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(dd, last))).toISOString().slice(0, 10)
 }
 
-export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', push = null, pushEndpoint } = {}) {
+export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', push = null, pushEndpoint, files = null } = {}) {
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
@@ -61,6 +62,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (db.get('SELECT 1 FROM users WHERE email = ? AND id <> ?', mail, exceptId)) throw new HttpError(409, 'Konto z tym adresem e-mail już istnieje.')
     return mail
   }
+  const trainerOf = (u) => db.get('SELECT * FROM users WHERE id = ?', u.trainer_id)
   const byInvite = (code) => db.get(
     "SELECT u.*, t.name AS trainer FROM users u JOIN users t ON t.id = u.trainer_id WHERE u.invite = ? AND u.invite_until > ? AND u.archived = 0",
     String(code || '').trim().toUpperCase(), Date.now()) || (() => { throw new HttpError(404, 'To zaproszenie wygasło albo zostało już użyte. Poproś trenera o nowy link.') })()
@@ -78,15 +80,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/invite/:code', slow, (req, res) => {
     const u = byInvite(req.params.code)
-    res.json({ name: u.name, email: u.email, trainer: u.trainer })
+    res.json({ name: u.name, email: u.email, trainer: u.trainer, consent: !!u.consent, privacy: privacyText(trainerOf(u)) })
   })
   api.post('/join', slow, async (req, res) => {
-    byInvite(req.body.code)
+    // Link do nowego hasła też tędy przechodzi, a zgoda wyrażona wcześniej dalej obowiązuje
+    if (!byInvite(req.body.code).consent && req.body.consent !== 'on') v.bad('Bez zgody na przetwarzanie danych o zdrowiu nie można założyć konta.')
     const mail = v.email(req.body.email)
     const pass = await hashPassword(v.password(req.body.password))
     const u = byInvite(req.body.code) // ponownie: kod mógł zostać użyty w trakcie liczenia skrótu
     db.tx(() => {
-      db.run('UPDATE users SET email = ?, pass = ?, invite = NULL WHERE id = ?', freeEmail(mail, u.id), pass, u.id)
+      db.run('UPDATE users SET email = ?, pass = ?, invite = NULL, consent = COALESCE(consent, ?), consent_off = NULL WHERE id = ?', freeEmail(mail, u.id), pass, now(), u.id)
       db.run('DELETE FROM sessions WHERE user_id = ?', u.id)
     })
     startSession(db, res, u.id)
@@ -122,6 +125,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const byUser = (req) => req.user.id
   const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
+  // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
+  if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
   api.use('/my/reports', json('9mb'))
   api.use(json('1mb'), body)
   const confirmed = async (req) => { if (!await checkPassword(String(req.body.password || '').slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
@@ -184,10 +189,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   api.get('/exercises', (req, res) => res.json(db.all(
     'SELECT id, name, muscle, equipment, tip, video, trainer_id IS NOT NULL AS own FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', trainerId(req))))
-  api.get('/photos/:id', (req, res) => {
-    const p = db.get('SELECT p.jpeg, r.client_id FROM photos p JOIN reports r ON r.id = p.report_id WHERE p.id = ?', idOf(req.params.id)) || missing()
+  api.get('/photos/:id', async (req, res) => {
+    const p = db.get('SELECT p.jpeg, p.file, r.client_id FROM photos p JOIN reports r ON r.id = p.report_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     clientOf(req, p.client_id)
-    res.type('jpeg').send(Buffer.from(p.jpeg))
+    let jpeg = p.jpeg
+    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia. Spróbuj ponownie.') }
+    res.type('jpeg').send(Buffer.from(jpeg))
   })
   const watching = new Map() // kto ma teraz otwarty czat, tego nie powiadamiamy o każdej wiadomości
   api.get('/messages/:client', (req, res) => {
@@ -237,14 +244,28 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- podopieczny ---
   const my = express.Router()
   api.use('/my', (req, res, next) => { if (req.user.role !== 'client') throw new HttpError(403, 'Brak dostępu.'); next() }, my)
+  // Po wycofaniu zgody nie przyjmujemy nowych danych o zdrowiu; podgląd i pobranie swoich danych działają dalej
+  my.use((req, res, next) => { if (req.user.consent_off && req.method !== 'GET' && req.path !== '/consent') throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.'); next() })
+  my.put('/consent', (req, res) => {
+    const u = req.user
+    if (req.body.given) db.run('UPDATE users SET consent = ?, consent_off = NULL WHERE id = ?', now(), u.id)
+    else if (!u.consent_off) {
+      db.tx(() => {
+        db.run('UPDATE users SET consent = NULL, consent_off = ? WHERE id = ?', now(), u.id)
+        db.insert('messages', { client_id: u.id, from_trainer: 0, text: 'Wycofuję zgodę na przetwarzanie moich danych o zdrowiu i proszę o ich usunięcie.', sent: now() })
+      })
+      notify(u.trainer_id, 'Wycofana zgoda', `Od: ${u.name}`, `/podopieczni/${u.id}`, `zgoda-${u.id}`)
+    }
+    res.json({})
+  })
 
   my.get('/home', (req, res) => {
     const u = req.user
     const active = (t) => parse(db.get(`SELECT id, name, data, updated FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: active('plans'), diet: active('diets'), questions: JSON.parse(db.get('SELECT questions FROM users WHERE id = ?', u.trainer_id).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: db.get('SELECT pay_info FROM users WHERE id = ?', u.trainer_id).pay_info,
+      plan: active('plans'), diet: active('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports, weights: weightsOf(u.id),
+      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
     })
@@ -282,6 +303,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       for (const [side, jpeg] of pics) db.insert('photos', { report_id: rid, side, jpeg })
       return rid
     })
+    if (pics.length) files?.sync()
     notify(req.user.trainer_id, 'Nowy raport', `Od: ${req.user.name}`, `/podopieczni/${req.user.id}/raporty`, `raport-${req.user.id}`)
     res.status(201).json({ id })
   })
@@ -315,11 +337,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const t = req.user.id, today = day()
     const alerts = []
     const add = (kind, c, detail, tab) => alerts.push({ kind, clientId: c.id, name: c.name, detail, tab })
-    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
+    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.consent_off, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
       (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS workout,
       (SELECT COUNT(*) FROM reports r WHERE r.client_id = u.id AND r.replied IS NULL) AS waiting,
       EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
+    for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const c of clients) if (c.waiting) add('report', c, c.last, 'raporty')
     for (const p of db.all('SELECT p.*, u.name FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? AND p.paid IS NULL AND p.due < ? ORDER BY p.due', t, today))
       add('payment', { id: p.client_id, name: p.name }, p.due, 'platnosci')
@@ -368,7 +391,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, privacy, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -506,6 +529,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   api.delete('/events/:id', (req, res) => { const e = eventOf(req); db.run('DELETE FROM events WHERE id = ?', e.id); eventNews('Spotkanie odwołane', e); res.json({}) })
+  api.get('/privacy', (req, res) => res.json({ text: privacyText(req.user), own: !!req.user.privacy }))
+  api.put('/privacy', (req, res) => { db.run('UPDATE users SET privacy = ? WHERE id = ?', v.text(req.body.text, 'informacja o danych', { max: 20000, optional: true }), req.user.id); res.json({}) })
   api.get('/pay-info', (req, res) => res.json({ text: req.user.pay_info }))
   api.put('/pay-info', (req, res) => { db.run('UPDATE users SET pay_info = ? WHERE id = ?', v.text(req.body.text, 'dane do wpłat', { max: 500, optional: true }), req.user.id); res.json({}) })
   api.get('/payments', (req, res) => res.json(db.all('SELECT p.*, u.name AS client FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due DESC, p.id DESC', req.user.id)))

@@ -49,7 +49,7 @@ db.tx(() => {
     ['Piotr Sadowski', 'piotr@demo.pl', 'Zdrowe plecy i lepsza kondycja', 42, 97.4, 94.6, 50, -3, -1, false],
   ]
   people.forEach(([name, email, goal, ago, from, to, squat, lastW, lastR, replied], k) => {
-    const id = db.insert('users', { role: 'client', name, email, pass, goal, trainer_id: t, start_date: day(-ago), phone: `500 100 20${k}`, health: k === 3 ? 'Przepuklina L5/S1. Bez martwego ciągu z ziemi, zgoda lekarza na trening siłowy.' : '' })
+    const id = db.insert('users', { role: 'client', name, email, pass, goal, trainer_id: t, consent: pass && new Date(Date.now() - ago * 864e5).toISOString(), start_date: day(-ago), phone: `500 100 20${k}`, health: k === 3 ? 'Przepuklina L5/S1. Bez martwego ciągu z ziemi, zgoda lekarza na trening siłowy.' : '' })
     const data = k === 2 ? beginner : fbw
     doc('plans', k === 2 ? 'Start na siłowni' : 'FBW 3× w tygodniu', data, id)
     if (k !== 1) doc('diets', 'Redukcja 1800 kcal', reduction, id)

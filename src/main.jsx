@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { get, post, useApi } from './lib.js'
-import { AskProvider, Empty, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
+import { AskProvider, Consent, Empty, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
 import { copy, outdated } from './offline.js'
 import Trainer from './trainer/Trainer.jsx'
@@ -36,7 +36,7 @@ function Join({ onDone }) {
   const { code } = useParams(), q = useApi(`/invite/${encodeURIComponent(code)}`)
   if (q.error) return <Auth title="Zaproszenie nie działa" foot={<Link to="/">Przejdź do logowania</Link>}><p>{q.error.message}</p></Auth>
   return <Load q={q}>{(i) => <Auth title={`Cześć, ${i.name.split(' ')[0]}!`} lead={`${i.trainer} zaprasza Cię do wspólnej pracy. Ustaw dane logowania.`}>
-    <AuthForm path="/join" extra={{ code }} onDone={onDone} submit="Zaczynamy"><Email defaultValue={i.email || ''} /><NewPass /></AuthForm></Auth>}</Load>
+    <AuthForm path="/join" extra={{ code }} onDone={onDone} submit="Zaczynamy"><Email defaultValue={i.email || ''} /><NewPass />{!i.consent && <Consent text={i.privacy} trainer={i.trainer} />}</AuthForm></Auth>}</Load>
 }
 
 function App() {

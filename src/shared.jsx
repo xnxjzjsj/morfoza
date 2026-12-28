@@ -113,7 +113,7 @@ function PushPanel({ user }) {
     ios: HOWTO, none: 'Ta przeglądarka nie obsługuje powiadomień.' }[p.state]}</p>
     {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}</section>
 }
-export function Account({ user, setUser, onLogout, children }) {
+export function Account({ user, setUser, onLogout, children, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
   const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
@@ -124,12 +124,19 @@ export function Account({ user, setUser, onLogout, children }) {
       <PushPanel user={user} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
+      {trainer && <PrivacyText />}
       <section className="panel"><h2>Urządzenia i dane</h2><p className="muted">{trainer ? 'Dane podopiecznego pobierzesz z jego profilu, w oknie „Edytuj dane”.' : 'Kopia zawiera plany, treningi, raporty i wiadomości, bez zdjęć. Żeby usunąć konto, napisz do trenera.'}</p>
         <div className="actions start gap"><button className="btn" disabled={busy} onClick={() => run(async () => { const { count } = await post('/me/logout-others'); toast(count ? 'Wylogowano inne urządzenia' : 'Nie ma innych zalogowanych urządzeń') })}>Wyloguj inne urządzenia</button>{!trainer && dl('/my/export', 'Pobierz moje dane')}{trainer && <button className="btn danger" onClick={() => setM('del')}>Usuń konto</button>}</div></section>
+      {foot}
     </div>
     {m === 'code' && <Modal title="Kod odzyskiwania" onClose={() => setM(null)}><form className="form" onSubmit={secure(async (b) => { const r = await post('/me/recovery', b); setUser({ ...user, recovery: true }); setM(r) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button className="btn primary" disabled={busy}>Pokaż kod</button></div></form></Modal>}
     {m?.code && <Modal title="Zapisz ten kod" onClose={() => setM(null)}><p className="code num">{m.code}</p><p>Zobaczysz go tylko teraz. Trzymaj go poza telefonem, na przykład w menedżerze haseł. Działa jeden raz.</p><div className="actions"><button className="btn" onClick={() => run(() => navigator.clipboard.writeText(m.code), 'Skopiowano kod')}>Kopiuj</button><button className="btn primary" onClick={() => setM(null)}>Kod zapisany</button></div></Modal>}
     {m === 'del' && <Modal title="Usunąć konto trenera?" onClose={() => setM(null)}><p>Znikną wszyscy podopieczni, ich treningi, raporty, zdjęcia i wiadomości. Tego nie da się cofnąć.</p><form className="form" onSubmit={secure(async (b) => { await api('DELETE', '/me', b); setUser(null) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button type="button" className="btn" onClick={() => setM(null)}>Anuluj</button><button className="btn danger" disabled={busy}>Usuń konto na stałe</button></div></form></Modal>}</>
+}
+function PrivacyText() {
+  const q = useApi('/privacy'), [run, busy] = useAction(), save = (text, ok) => run(() => put('/privacy', { text }).then(q.reload), ok)
+  return <form className="panel form" key={q.data?.text} onSubmit={(e) => save(formData(e).text, 'Zapisano')}><h2>Informacja o danych (RODO)</h2><p className="muted">Podopieczny czyta ją i wyraża zgodę, zanim założy konto. To wzór, nie porada prawna: uzupełnij go i pokaż prawnikowi.</p>
+    <Field textarea rows={8} label="Treść" name="text" defaultValue={q.data?.text} disabled={!q.data} maxLength={20000} required /><div className="actions start gap">{q.data?.own && <button type="button" className="btn" disabled={busy} onClick={() => save('', 'Przywrócono wzór')}>Przywróć wzór</button>}<button className="btn primary" disabled={busy || !q.data}>Zapisz treść</button></div></form>
 }
 function Questions() {
   const q = useApi('/questions'), [list, setList] = useState(null), [run, busy] = useAction(), l = list || q.data || []

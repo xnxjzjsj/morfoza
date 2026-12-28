@@ -88,6 +88,13 @@ const MIGRATIONS = [
    ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE payments ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;`,
   `CREATE TABLE weights (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (client_id, date));`,
+  `ALTER TABLE users ADD COLUMN privacy TEXT NOT NULL DEFAULT '';
+   ALTER TABLE users ADD COLUMN consent TEXT;
+   ALTER TABLE users ADD COLUMN consent_off TEXT;`,
+  // Zdjęcia w osobnych plikach (server/files.js). Wyzwalacz działa też przy kaskadzie, więc usunięcie osoby kasuje jej pliki.
+  `ALTER TABLE photos ADD COLUMN file TEXT;
+   CREATE TABLE file_trash (file TEXT PRIMARY KEY);
+   CREATE TRIGGER photos_trash AFTER DELETE ON photos WHEN OLD.file IS NOT NULL BEGIN INSERT OR IGNORE INTO file_trash VALUES (OLD.file); END;`,
 ]
 
 export function openDb(path) {
