@@ -7,7 +7,18 @@ import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChar
 import { pushState, pushOn, pushOff } from './push.js'
 
 const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
-export function Chat({ clientId, onRead }) {
+// Zwroty, których trener używa często. Wybrany trafia na koniec pisanego tekstu.
+export function Phrases({ text, onPick }) {
+  const [open, setOpen] = useState(false)
+  return <><button type="button" className="link phr" onClick={() => setOpen(true)}>Gotowe odpowiedzi</button>{open && <PhraseList text={text()} onPick={(x) => { onPick(x); setOpen(false) }} onClose={() => setOpen(false)} />}</>
+}
+function PhraseList({ text, onPick, onClose }) {
+  const q = useApi('/phrases'), [neu, setNeu] = useState(text.trim()), [run, busy] = useAction()
+  const save = (phrases, ok) => run(async () => { await put('/phrases', { phrases }); await q.reload() }, ok)
+  return <Modal title="Gotowe odpowiedzi" onClose={onClose}><Load q={q}>{(l) => <>{l.length ? <ul className="rows phrases">{l.map((x, i) => <li key={i}><button type="button" className="phrase" onClick={() => onPick(x)}>{x}</button><IconBtn n="trash" label={`Usuń: ${x.slice(0, 40)}`} disabled={busy} onClick={() => save(l.filter((_, k) => k !== i), 'Usunięto')} /></li>)}</ul> : <p className="muted">Zapisz tu zwroty, których często używasz. Potem wstawisz je jednym dotknięciem.</p>}
+    <div className="form"><Field textarea label="Nowy zwrot" value={neu} maxLength={1000} onChange={(e) => setNeu(e.target.value)} /><div className="actions"><button type="button" className="btn primary" disabled={busy || !neu.trim() || l.length >= 30 || l.includes(neu.trim())} onClick={async () => { if (await save([...l, neu], 'Zapisano')) setNeu('') }}>Zapisz zwrot</button></div></div></>}</Load></Modal>
+}
+export function Chat({ clientId, onRead, trainer }) {
   const q = useApi(`/messages/${clientId}`, 5000), about = useLocation().state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
   const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef()
@@ -25,6 +36,7 @@ export function Chat({ clientId, onRead }) {
         <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <a href={`/api/photos/${m.photo}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${m.photo}`} alt="Zdjęcie z rozmowy" onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} /></a>}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
       <div ref={end} /></>}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
+    {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
     <form className="compose" onSubmit={send}><label className="btn" title="Dodaj zdjęcie"><Icon n="image" /><input className="sr" type="file" accept="image/*" aria-label="Dodaj zdjęcie" disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
       <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij"><Icon n="send" /></button></form>

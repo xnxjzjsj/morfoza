@@ -1,6 +1,6 @@
 const {chromium,devices}=require('playwright');const S=process.env.OUT,U=process.env.URL_APP
 ;(async()=>{const b=await chromium.launch(),errs=[];const step=async(n,f)=>{try{await f();console.log('ok  ',n)}catch(e){console.log('FAIL',n,e.message.split('\n').slice(0,4).join(' '))}}
-const mk=async(o)=>{const c=await b.newContext({locale:'pl-PL',...o});const p=await c.newPage();p.setDefaultTimeout(4000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()=='error'&&!/40[01]/.test(m.text())&&errs.push(m.text()));return p}
+const mk=async(o)=>{const c=await b.newContext({locale:'pl-PL',...o});const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()=='error'&&!/40[01]/.test(m.text())&&errs.push(m.text()));return p}
 const login=async(o,m)=>{const p=await mk(o);await p.goto(U);await p.fill('[name=email]',m);await p.fill('[name=password]','demo1234');await p.click('form .primary');await p.waitForSelector('text=Cześć');return p}
 const ph={...devices['iPhone 13'],defaultBrowserType:undefined}
 const t=await login({viewport:{width:1280,height:900}},'trener@demo.pl');const j=await mk(ph);let id

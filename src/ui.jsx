@@ -62,10 +62,11 @@ export function Modal({ title, onClose, children, wide }) {
     <div className="dialog"><header><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
   </dialog>
 }
-export function Confirm({ title, text, action, onYes, onClose }) {
+// rest: drugi przycisk, na przykład „razem z kolejnymi z serii”
+export function Confirm({ title, text, action, onYes, onClose, rest }) {
   const [run, busy] = useAction()
   return <Modal title={title} onClose={onClose}><p>{text}</p><div className="actions"><button className="btn" onClick={onClose}>Anuluj</button>
-    <button className="btn danger" disabled={busy} onClick={async () => { if (await run(onYes)) onClose() }}>{action}</button></div></Modal>
+    <button className="btn danger" disabled={busy} onClick={async () => { if (await run(onYes)) onClose() }}>{action}</button>{rest && <button className="btn danger" disabled={busy} onClick={async () => { if (await run(rest.onYes)) onClose() }}>{rest.action}</button>}</div></Modal>
 }
 // Potwierdzenie w kodzie: if (await ask('Usunąć notatkę?', 'Usuń')) …
 const AskCtx = createContext()

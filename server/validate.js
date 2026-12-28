@@ -92,6 +92,7 @@ export const intake = (d, year) => ({
   ...Object.fromEntries(Object.entries({ goal: 'cel', gear: 'sprzęt', health: 'zdrowie i kontuzje', food: 'jedzenie', more: 'coś jeszcze' }).map(([k, l]) => [k, text(d[k], l, opt(2000))])),
 })
 export const questions = (v) => list(v, 'pytania', 10).map((q) => text(q, 'pytanie', { max: 200 }))
+export const phrases = (v) => list(v, 'gotowe odpowiedzi', 30).map((q) => text(q, 'gotowa odpowiedź', { max: 1000 }))
 export const reportData = (d) => ({
   answers: list(d?.answers ?? [], 'odpowiedzi', 10).map((x) => ({ q: text(x.q, 'pytanie', { max: 200 }), a: text(x.a, 'odpowiedź', opt(2000)) })).filter((x) => x.a),
   ...Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: k !== 'weight' })])),

@@ -110,6 +110,8 @@ const MIGRATIONS = [
      tip TEXT NOT NULL, video TEXT NOT NULL, PRIMARY KEY (trainer_id, exercise_id));`,
   // Ankieta startowa podopiecznego (JSON) i cel treningów na tydzień; 0 = tyle, ile dni ma plan
   `ALTER TABLE users ADD COLUMN intake TEXT; ALTER TABLE users ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;`,
+  // Pozycje dodane razem (co tydzień, co miesiąc) mają wspólną serię; phrases: gotowe odpowiedzi trenera
+  `ALTER TABLE events ADD COLUMN series TEXT; ALTER TABLE payments ADD COLUMN series TEXT; ALTER TABLE users ADD COLUMN phrases TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

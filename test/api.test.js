@@ -403,6 +403,18 @@ test('ankieta startowa i cel tygodnia', async () => {
   await c.put('/my/consent', { given: false }); await c.put('/my/intake', a, 403)
 })
 
+test('serie: usunięcie jednej pozycji albo wszystkich kolejnych; gotowe odpowiedzi', async () => {
+  const { t, id } = await pair(), other = await pair(), ev = () => t.get('/events?from=2027-01-01&to=2027-12-31'), add = (weeks) => t.post('/events', { title: 'T', date: '2027-03-01', time: '10:00', minutes: 60, clientId: id, weeks })
+  await add(4); await add(1); let e = (await ev()).filter((x) => x.series); assert.equal(e.length, 4)
+  await other.t.del(`/events/${e[1].id}?rest=1`, 404); await t.del(`/events/${e[0].id}`); assert.equal((await ev()).length, 4)
+  assert.equal((await t.del(`/events/${e[2].id}?rest=1`)).count, 2); assert.deepEqual((await ev()).map((x) => x.date), ['2027-03-01', '2027-03-08'])
+  await t.del(`/events/${(await ev())[0].id}?rest=1`); assert.equal((await ev()).length, 1)
+  await t.post('/payments', { clientId: id, title: 'M', amount: 1, due: '2027-01-10', months: 5 }); const p = (await t.get('/payments')).reverse()
+  await t.patch(`/payments/${p[3].id}`, { paid: '2027-04-01' }); await other.t.del(`/payments/${p[1].id}?rest=1`, 404); assert.equal((await t.del(`/payments/${p[1].id}?rest=1`)).count, 3)
+  assert.deepEqual((await t.get('/payments')).map((x) => x.id), [p[3].id, p[0].id])
+  await t.put('/phrases', { phrases: ['Super!', ' Brawo '] }); assert.deepEqual(await t.get('/phrases'), ['Super!', 'Brawo']); assert.deepEqual(await other.t.get('/phrases'), []); await t.put('/phrases', { phrases: [''] }, 400); assert.equal('phrases' in await t.get(`/clients/${id}`), false)
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

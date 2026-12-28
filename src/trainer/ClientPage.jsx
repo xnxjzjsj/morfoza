@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { ACTIVE, addDays, ago, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
+import { ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
-import { Progress, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
 import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
 import { blank } from './Editors.jsx'
@@ -26,7 +26,7 @@ export default function ClientPage() {
     {tab === '' && <Overview c={c} reload={q.reload} />}
     {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><h2 className="sec">Wykonane treningi</h2>{c.workouts.length ? <More list={c.workouts} first={10}>{(w) => <WorkoutCard key={w.id} w={w}><div className="actions start"><Link className="btn small" to={`/wiadomosci/${c.id}`} state={{ about: `${w.day}, ${dLong(w.date)}: ` }}><Icon n="chat" size={16} /> Napisz o tym treningu</Link></div></WorkoutCard>}</More> : <Empty title="Brak zapisanych treningów" />}</>}
     {tab === 'dieta' && <Docs kind="diety" list={c.diets} c={c} reload={q.reload} />}
-    {tab === 'raporty' && (c.reports.length ? <More list={c.reports} first={5} className="stack">{(r, i) => <Answer key={r.id} r={r} prev={c.reports[i + 1]} reload={q.reload} />}</More> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
+    {tab === 'raporty' && (c.reports.length ? <More list={c.reports} first={5} className="stack">{(r, i) => <Answer key={r.id} r={r} c={c} prev={c.reports[i + 1]} reload={q.reload} />}</More> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
     {tab === 'postepy' && <Progress {...c} />}
     {tab === 'platnosci' && <><div className="actions start"><button className="btn primary" onClick={() => setM('pay')}><Icon n="plus" /> Dodaj płatność</button></div>{c.payments.length ? <section className="panel"><PaymentRows list={c.payments} reload={q.reload} /></section> : <Empty title="Brak płatności" />}</>}
     {m === 'pay' && <PaymentForm clientId={c.id} onDone={q.reload} onClose={() => setM(null)} />}
@@ -34,13 +34,23 @@ export default function ClientPage() {
     {m === 'edit' && <Modal title="Dane podopiecznego" onClose={() => setM(null)}><ClientForm c={c} busy={busy} onSubmit={save} submit="Zapisz" /><hr />{c.joined && <p className="muted">Zgoda na dane o zdrowiu: {c.consent ? dLong(c.consent.slice(0, 10)) : 'jeszcze niepotwierdzona, aplikacja o nią prosi'}.</p>}<div className="actions start">{DownloadLink(`/clients/${c.id}/export`, 'Pobierz dane')}{c.joined && !c.archived && <button className="btn small" disabled={busy} onClick={() => invite(c)}>Link do nowego hasła</button>}{!c.archived && <button className="btn small" disabled={busy} onClick={() => save({ archived: true }, 'Przeniesiono do archiwum')}>Do archiwum</button>}<button className="btn small danger" onClick={() => setM('del')}>Usuń na stałe</button></div></Modal>}
     {m === 'del' && <Confirm title={`Usunąć: ${c.name}?`} text="Znikną treningi, raporty, zdjęcia, wiadomości i płatności. Tego nie da się cofnąć. Jeśli tylko kończycie współpracę, wybierz archiwum." action="Usuń na stałe" onClose={() => setM(null)} onYes={async () => { await del(`/clients/${c.id}`); nav('/podopieczni') }} />}</>}</Load>
 }
-function Answer({ r, prev, reload }) {
-  const [edit, setEdit] = useState(false)
-  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => setEdit(true)}>{(!r.reply || edit) && <Reply r={r} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
+// Co działo się od poprzedniego raportu. Nawyki i posiłki serwer oddaje z ostatnich 30 dni.
+export function period(c, r, prev) {
+  const from = prev?.date || addDays(r.date, -7), days = Math.max(1, daysFrom(from) - daysFrom(r.date)), inside = (d) => d > from && d <= r.date
+  const goal = Math.round((c.weekly || c.planDays) * days / 7), done = c.workouts.filter((w) => inside(w.date)).length, out = [['Treningi', goal ? `${done} z ${goal}` : String(done), goal > 0 && done >= goal]]
+  if (daysFrom(from) > 30) return { days, out }
+  const meals = c.meals.filter((m) => inside(m.date)), sum = (f) => meals.reduce((s, m) => s + f(m), 0)
+  if (meals.length) out.push(['Posiłki z diety', `${Math.round(sum((m) => m.done.length) / sum((m) => m.total) * 100)}%`, sum((m) => m.done.length) >= sum((m) => m.total) * 0.8])
+  for (const h of c.habits) { const v = Object.entries(h.logs).filter(([d]) => inside(d)).map(([, x]) => x), hit = v.filter((x) => x >= h.target).length; if (v.length) out.push([h.name, `śr. ${nf(v.reduce((s, x) => s + x, 0) / v.length, h.target >= 100 ? 0 : 1)} ${h.unit}`, hit * 2 >= v.length, `cel w ${hit} z ${days} dni`]) }
+  return { days, out }
+}
+function Answer({ r, c, prev, reload }) {
+  const [edit, setEdit] = useState(false), p = period(c, r, prev)
+  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => setEdit(true)}><div className="period"><small>{prev ? 'Od poprzedniego raportu' : 'Tydzień przed raportem'} ({plural(p.days, 'dzień', 'dni', 'dni')})</small><dl className="facts">{p.out.map(([l, x, ok, more]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{x}</b>{more && <small>{more}</small>}</dd></div>)}</dl></div>{(!r.reply || edit) && <Reply r={r} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
 }
 function Reply({ r, reload, onCancel }) {
-  const [run, busy] = useAction()
-  return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required maxLength={4000} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
+  const [run, busy] = useAction(), form = useRef(), box = () => form.current.elements.reply
+  return <form className="form" ref={form} onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required maxLength={4000} /><Phrases text={() => box().value} onPick={(x) => { const b = box(); b.value = (b.value.trim() ? b.value.trimEnd() + ' ' : '') + x; b.focus() }} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
 }
 function Overview({ c, reload }) {
   const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = weighings(c), goal = weekGoal(c.workouts, c.weekly || c.planDays), table = useRef()
