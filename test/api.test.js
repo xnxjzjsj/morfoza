@@ -369,6 +369,20 @@ test('czat: zdjęcie widzą tylko dwie osoby, a wiadomość usuwa jej autor', as
   await c.del(`/messages/${id}/${m.id}`); await t.get(`/photos/${got.photo}`, 404); assert.deepEqual(await t.get(`/messages/${id}`), [])
 })
 
+test('gotowe szablony i spotkanie do kalendarza', async () => {
+  const { t, c, id } = await pair(), other = await pair()
+  for (const kind of ['plans', 'diets']) {
+    const list = await t.get(`/ready/${kind}`); assert.ok(list.length > 3)
+    for (const x of list) { const r = await t.post(`/ready/${kind}`, { id: x.id }), doc = await t.get(`/${kind}/${r.id}`); assert.equal(doc.name, x.name); await t.put(`/${kind}/${r.id}`, { name: doc.name, data: doc.data }) } // zapis przechodzi walidację
+    assert.ok((await t.get(`/ready/${kind}`)).every((x) => x.added)); assert.ok(!(await other.t.get(`/ready/${kind}`)).some((x) => x.added)); await t.post(`/ready/${kind}`, { id: 99 }, 404); await c.get(`/ready/${kind}`, 403)
+  }
+  for (const [date, utc] of [['2027-01-10', '20270110T170000Z'], ['2027-07-10', '20270710T160000Z'], ['2027-03-28', '20270328T160000Z']]) { // zimą +1, latem +2, dzień zmiany czasu
+    await t.post('/events', { clientId: id, title: 'Trening; nogi, plecy', date, time: '18:00', minutes: 90 })
+    const e = (await t.get(`/events?from=${date}&to=${date}`))[0], file = Buffer.from(await c.get(`/events/${e.id}/ics`)).toString()
+    assert.match(file, new RegExp(`DTSTART:${utc}\r\n`)); assert.match(file, /SUMMARY:Trening\\; nogi\\, plecy \(Trener\)/); await other.t.get(`/events/${e.id}/ics`, 404); await other.c.get(`/events/${e.id}/ics`, 404)
+  }
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

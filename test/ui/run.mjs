@@ -2,7 +2,7 @@
 // Potrzebny jest Playwright (npm i -g playwright && npx playwright install chromium); aplikacja go nie używa, więc nie ma go w package.json.
 // Zmienne: OUT katalog na zrzuty ekranu, AXE ścieżka do axe.min.js (sprawdzanie dostępności).
 import { spawn, execSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -20,6 +20,8 @@ const globals = [process.env.NODE_PATH, execSync('npm root -g').toString().trim(
 async function one([name, extra], i) {
   const port = await freePort(), dir = join(out, `${name}-${i}`), env = { NODE_PATH: globals, DB_PATH: join(dir, 'test.db'), URL_APP: `http://localhost:${port}`, OUT: dir + '/', PORT: String(port), NODE_NO_WARNINGS: '1', ...extra }
   mkdirSync(dir, { recursive: true })
+  // Zawsze czysta baza, także gdy OUT wskazuje katalog z poprzedniego uruchomienia
+  for (const f of ['test.db', 'test.db-wal', 'test.db-shm', 'app']) rmSync(join(dir, f), { recursive: true, force: true })
   let server
   if (name !== 'podglad') await run(['server/seed.js'], env)
   if (name === 'offline') { // podmienia pliki aplikacji, więc pracuje na kopii

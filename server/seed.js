@@ -1,5 +1,6 @@
 // Dane demonstracyjne: npm run seed (osoby są fikcyjne)
 import { openDb } from './db.js'
+import { DIETS, PLANS } from './templates.js'
 import { hashPassword, inviteCode, INVITE_MS } from './auth.js'
 
 if ((process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1') && process.env.ALLOW_DEMO !== '1') {
@@ -16,25 +17,9 @@ const day = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 1
 const at = (n, h = 9) => `${day(n)}T${String(h).padStart(2, '0')}:15:00.000Z`
 const pass = await hashPassword('demo1234')
 const ex = Object.fromEntries(db.all('SELECT id, name FROM exercises').map((e) => [e.name, e.id]))
-const pr = Object.fromEntries(db.all('SELECT * FROM products').map((p) => [p.name, p]))
-const item = (name, sets, reps, rest = 90, rir = '2', note = '') => ({ exerciseId: ex[name], name, sets, reps, rir, rest, note })
-const food = (name, grams) => { const { kcal, p, f, c } = pr[name]; return { name, grams, kcal, p, f, c } }
-
-const fbw = { note: 'Zanim dołożysz ciężar, zrób górny zakres powtórzeń we wszystkich seriach.', days: [
-  { name: 'Trening A', items: [item('Przysiad ze sztangą', 4, '6-8', 150, '2', 'Pierwsze dwie serie traktuj technicznie.'), item('Wyciskanie sztangi leżąc', 4, '6-8', 150), item('Wiosłowanie hantlem', 3, '10-12'), item('Wznosy bokiem', 3, '12-15', 60, '1'), item('Plank', 3, '45', 60, '')] },
-  { name: 'Trening B', items: [item('Martwy ciąg rumuński', 4, '8-10', 120), item('Ściąganie drążka do klatki', 4, '8-10'), item('Wyciskanie hantli siedząc', 3, '8-10'), item('Uginanie nóg leżąc', 3, '10-12', 75), item('Face pull', 3, '15', 60)] },
-  { name: 'Trening C', items: [item('Hip thrust', 4, '8-10', 120), item('Przysiad bułgarski', 3, '10', 90), item('Wyciskanie hantli na skosie', 3, '8-10'), item('Wiosłowanie na wyciągu siedząc', 3, '10-12'), item('Dead bug', 3, '10', 45, '')] },
-] }
-const beginner = { note: '', days: [
-  { name: 'Całe ciało 1', items: [item('Przysiad goblet', 3, '10-12'), item('Pompki', 3, '8-12'), item('Wiosłowanie na wyciągu siedząc', 3, '12'), item('Dead bug', 3, '10', 45)] },
-  { name: 'Całe ciało 2', items: [item('Hip thrust', 3, '12'), item('Ściąganie drążka do klatki', 3, '12'), item('Wykrok chodzony', 3, '10'), item('Bieżnia, marsz pod górę', 1, '15', 0, '')] },
-] }
-const reduction = { note: 'Warzywa możesz zamieniać dowolnie. Woda: minimum 2 litry dziennie.', target: { kcal: 1800, p: 130, f: 60, c: 185 }, meals: [
-  { name: 'Śniadanie', recipe: 'Płatki ugotuj na wodzie, wymieszaj ze skyrem, dodaj borówki i masło orzechowe.', items: [food('Płatki owsiane', 60), food('Skyr naturalny', 200), food('Borówki', 100), food('Masło orzechowe', 15)] },
-  { name: 'Obiad', recipe: 'Kurczaka usmaż na oliwie, podaj z ryżem i warzywami.', items: [food('Pierś z kurczaka, surowa', 180), food('Ryż basmati, suchy', 70), food('Mieszanka warzyw mrożonych', 250), food('Oliwa z oliwek', 10)] },
-  { name: 'Podwieczorek', recipe: '', items: [food('Banan', 120), food('Migdały', 20)] },
-  { name: 'Kolacja', recipe: 'Kanapki z twarogiem i warzywami.', items: [food('Chleb żytni razowy', 100), food('Twaróg półtłusty', 125), food('Pomidor', 150), food('Awokado', 50)] },
-] }
+const ready = (list, name) => withIds(list.find((x) => x[0] === name)[2])
+const withIds = (d) => d.days ? { ...d, days: d.days.map((x) => ({ ...x, items: x.items.map((i) => ({ exerciseId: ex[i.name], ...i })) })) } : d
+const fbw = ready(PLANS, 'FBW 3× w tygodniu'), beginner = ready(PLANS, 'Start na siłowni'), reduction = ready(DIETS, 'Redukcja 1800 kcal')
 
 db.tx(() => {
   const t = db.insert('users', { role: 'trainer', name: 'Marta Zielińska', email: TRAINER, pass })

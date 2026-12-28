@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
 import { privacyText } from './privacy.js'
+import { DIETS, PLANS } from './templates.js'
 import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, endSession, currentUser, limiter } from './auth.js'
 
 const now = () => new Date().toISOString()
@@ -16,6 +17,18 @@ const idOf = (x) => /^\d{1,15}$/.test(String(x)) ? Number(x) : missing()
 const addMonths = (d, n) => {
   const [y, m, dd] = d.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate()
   return new Date(Date.UTC(y, m - 1 + n, Math.min(dd, last))).toISOString().slice(0, 10)
+}
+
+// Godzina w strefie trenera → chwila w czasie uniwersalnym, z uwzględnieniem czasu letniego
+const utc = (date, time) => {
+  const guess = Date.parse(`${date}T${time}:00Z`), shown = new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'medium' })
+  const off = (at) => Date.parse(shown.format(at).replace(' ', 'T') + 'Z') - at
+  return guess - off(guess - off(guess))
+}
+const ics = ({ uid, title, start, minutes }) => {
+  const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, ''), text = title.replace(/[\r\n]+/g, ' ').replace(/[\\;,]/g, '\\$&')
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Morfoza//PL', 'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(start + minutes * 6e4)}`, `SUMMARY:${text}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
 }
 
 export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', push = null, pushEndpoint, files = null } = {}) {
@@ -222,6 +235,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const toClient = req.user.role === 'trainer', to = toClient ? c.id : c.trainer_id
     if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
     res.status(201).json({ id })
+  })
+  // Spotkanie jako plik do kalendarza w telefonie
+  api.get('/events/:id/ics', (req, res) => {
+    const col = req.user.role === 'trainer' ? 'trainer_id' : 'client_id'
+    const e = db.get(`SELECT e.*, u.name AS client, t.name AS trainer FROM events e LEFT JOIN users u ON u.id = e.client_id JOIN users t ON t.id = e.trainer_id WHERE e.id = ? AND e.${col} = ?`, idOf(req.params.id), req.user.id) || missing()
+    const who = req.user.role === 'trainer' ? e.client : e.trainer
+    attach(res, 'spotkanie.ics', 'text/calendar; charset=utf-8', ics({ uid: `spotkanie-${e.id}@morfoza`, title: who ? `${e.title} (${who})` : e.title, start: utc(e.date, e.time), minutes: e.minutes }))
   })
   api.delete('/messages/:client/:id', (req, res) => {
     const c = clientOf(req, req.params.client)
@@ -507,6 +527,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       const id = db.insert(t, { trainer_id: req.user.id, client_id: clientId, name, data: JSON.stringify(data), updated: now() })
       if (clientId) activate(id, clientId)
       return id
+    })
+    // Gotowe szablony: trener bierze kopię i zmienia ją po swojemu
+    const ready = t === 'plans' ? PLANS : DIETS
+    api.get(`/ready/${t}`, (req, res) => { const mine = new Set(db.all(`SELECT name FROM ${t} WHERE trainer_id = ? AND client_id IS NULL`, req.user.id).map((x) => x.name)); res.json(ready.map(([name, about], id) => ({ id, name, about, added: mine.has(name) }))) })
+    api.post(`/ready/${t}`, (req, res) => {
+      const [name, , data] = ready[v.num(req.body.id, 'szablon', { max: 1000, int: true })] || missing()
+      const move = (i) => ({ exerciseId: db.get('SELECT id FROM exercises WHERE trainer_id IS NULL AND name = ?', i.name).id, ...i })
+      res.status(201).json({ id: create(req, name, t === 'plans' ? { ...data, days: data.days.map((d) => ({ ...d, items: d.items.map(move) })) } : data, null) })
     })
     api.get(`/${t}`, (req, res) => res.json(db.all(`SELECT * FROM ${t} WHERE trainer_id = ? AND client_id IS NULL ORDER BY name COLLATE NOCASE`, req.user.id).map((r) => parse(r))))
     api.get(`/${t}/:id`, (req, res) => res.json(own(req, req.params.id)))

@@ -101,7 +101,7 @@ export const DietView = ({ diet, meals, reload }) => { const [shop, setShop] = u
   {diet.data.meals.map((m, k) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} reload={reload} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
     <ul className="ingredients">{m.items.map((i, j) => <li key={j}><button type="button" className="ing" title="Pokaż zamienniki" onClick={() => setSwap(i)}><span>{i.name}</span><Icon n="swap" size={15} /></button><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div> }
 
-const dl = (path, label) => !import.meta.env.VITE_PREVIEW && <a className="btn" href={'/api' + path} download>{label}</a>
+const dl = (path, label, cls = 'btn') => !import.meta.env.VITE_PREVIEW && <a className={cls} href={'/api' + path} download>{label}</a>
 export { dl as DownloadLink }
 
 const HOWTO = 'W Safari dotknij Udostępnij, potem „Do ekranu początkowego”. Otwórz Morfozę z nowej ikony i włącz powiadomienia tutaj.'

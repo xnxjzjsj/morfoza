@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { fold, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
+import { fold, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
@@ -9,14 +9,35 @@ const KINDS = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięs
 const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Biceps', 'Triceps', 'Brzuch', 'Cardio', 'Inne']
 
 export function Templates({ kind }) {
-  const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), plan = kind === 'plany'
+  const q = useApi(PATH[kind]), nav = useNavigate(), [run, busy] = useAction(), [rm, setRm] = useState(null), [ready, setReady] = useState(false), plan = kind === 'plany'
   const create = async () => { const r = await run(() => post(PATH[kind], { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind) })); if (r) nav(`/${kind}/${r.id}`) }
-  return <><Head icon={plan ? 'lift' : 'food'} title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
-    <Load q={q}>{(list) => !list.length ? <Empty title="Nie masz jeszcze szablonów">Ułóż pierwszy, a potem przypisuj go jednym kliknięciem.</Empty> : <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{plan ? `${plural(d.data.days.length, 'dzień', 'dni', 'dni')}, ${plural(d.data.days.reduce((s, x) => s + x.items.length, 0), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : `${nf(macros(d.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal, ${plural(d.data.meals.length, 'posiłek', 'posiłki', 'posiłków')}`}, zmieniono {dLong(d.updated)}</small></span>
+  return <><Head icon={plan ? 'lift' : 'food'} title={plan ? 'Plany treningowe' : 'Diety'} sub="Szablony, które przypiszesz wielu osobom"><button className="btn" onClick={() => setReady(true)}><Icon n="book" /> {plan ? 'Gotowe plany' : 'Gotowe diety'}</button><button className="btn primary" disabled={busy} onClick={create}><Icon n="plus" /> {plan ? 'Nowy plan' : 'Nowa dieta'}</button></Head>
+    {ready && <Ready kind={kind} reload={q.reload} onClose={() => setReady(false)} />}
+    <Load q={q}>{(list) => !list.length ? <Empty title="Nie masz jeszcze szablonów">Ułóż pierwszy albo weź gotowy i zmień go po swojemu.</Empty> : <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{plan ? `${plural(d.data.days.length, 'dzień', 'dni', 'dni')}, ${plural(d.data.days.reduce((s, x) => s + x.items.length, 0), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : `${nf(macros(d.data.meals.flatMap((m) => m.items)).kcal, 0)} kcal, ${plural(d.data.meals.length, 'posiłek', 'posiłki', 'posiłków')}`}, zmieniono {dLong(d.updated)}</small></span>
       <IconBtn n="copy" label={`Powiel: ${d.name}`} disabled={busy} onClick={() => run(() => post(`${PATH[kind]}/${d.id}/copy`).then(q.reload), 'Powielono szablon')} /><IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section>}</Load>
     {rm && <Confirm title={`Usunąć: ${rm.name}?`} text="Kopie przypisane podopiecznym zostaną bez zmian." action="Usuń szablon" onClose={() => setRm(null)} onYes={() => del(`${PATH[kind]}/${rm.id}`).then(q.reload)} />}</>
 }
 
+function Ready({ kind, onClose, reload }) {
+  const path = '/ready' + PATH[kind], q = useApi(path), [run, busy] = useAction()
+  return <Modal title={kind === 'plany' ? 'Gotowe plany' : 'Gotowe diety'} onClose={onClose}><p className="muted">Dodaj do swoich szablonów i zmień po swojemu.</p><Load q={q}>{(list) => <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.about}</small></span>{x.added ? <span className="tag on"><Icon n="check" size={14} /> dodany</span> : <button className="btn small" disabled={busy} aria-label={`Dodaj: ${x.name}`} onClick={() => run(() => post(path, { id: x.id }).then(() => Promise.all([q.reload(), reload()])), 'Dodano do szablonów')}>Dodaj</button>}</li>)}</ul>}</Load></Modal>
+}
+// Wzór Mifflina i St Jeora. Wynik to punkt startu, trener może go zmienić.
+const ACTIVE = [[1.2, 'Praca siedząca, bez treningów'], [1.375, 'Lekka: 1–3 treningi w tygodniu'], [1.55, 'Średnia: 3–5 treningów w tygodniu'], [1.725, 'Duża: 6–7 treningów lub praca fizyczna']]
+export function targets({ sex, kg, cm, age, active, goal }) {
+  const rest = 10 * kg + 6.25 * cm - 5 * age + (sex === 'm' ? 5 : -161), kcal = Math.round(Math.max(rest, rest * active * goal) / 50) * 50
+  const p = Math.round(Math.min(kg * (goal < 1 ? 2 : 1.8), kcal * 0.35 / 4) / 5) * 5, f = Math.round(kcal * 0.27 / 9 / 5) * 5
+  return { kcal, p, f, c: Math.round((kcal - p * 4 - f * 9) / 4) }
+}
+function Calc({ clientId, onSet, onClose }) {
+  const q = useApi(clientId ? `/clients/${clientId}` : null), kg = q.data && weighings(q.data).at(-1)?.value
+  const [r, setR] = useState(null), read = (form) => { const b = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, k === 'sex' ? v : Number(v)])); setR(form.checkValidity() ? targets(b) : null) }
+  return <Modal title="Policz zapotrzebowanie" onClose={onClose}><form className="form" key={kg} onInput={(e) => read(e.currentTarget)} onSubmit={(e) => { e.preventDefault(); if (r) { onSet(r); onClose() } }}>
+    <div className="grid2"><Field label="Płeć" name="sex" options={[['k', 'Kobieta'], ['m', 'Mężczyzna']]} /><Field label="Wiek, lata" name="age" type="number" min="15" max="100" required /><Field label="Wzrost, cm" name="cm" type="number" min="120" max="230" required /><Field label="Waga, kg" name="kg" type="number" min="30" max="300" step="0.1" defaultValue={kg} required /></div>
+    <Field label="Aktywność" name="active" options={ACTIVE} defaultValue={1.375} /><Field label="Cel" name="goal" options={[[0.8, 'Redukcja (−20%)'], [1, 'Utrzymanie wagi'], [1.1, 'Masa (+10%)']]} />
+    <div role="status">{r ? <p><b className="num">{nf(r.kcal, 0)} kcal</b> <span className="muted">białko {r.p} g, tłuszcz {r.f} g, węglowodany {r.c} g</span></p> : <p className="muted">Uzupełnij pola, żeby zobaczyć wynik.</p>}</div><p className="muted">To szacunek dla zdrowych dorosłych, nie zalecenie lekarskie. Sprawdź go po dwóch tygodniach na podstawie wagi.</p>
+    <div className="actions"><button className="btn primary" disabled={!r}>Ustaw jako cel</button></div></form></Modal>
+}
 export function Editor({ kind }) {
   const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`)
   return <Load q={q}>{(d) => <EditorForm key={d.id} kind={kind} doc={d} />}</Load>
@@ -25,7 +46,7 @@ let uid = 0
 const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i) => ({ ...i, key: ++uid })) }))
 function EditorForm({ kind, doc }) {
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
-  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null)
+  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false)
   const ask = useAsk(), lib = useApi(plan ? '/exercises' : null)
   useTitle(name)
   const fit = macros(d.meals?.flatMap((m) => m.items) || []).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
@@ -40,11 +61,11 @@ function EditorForm({ kind, doc }) {
   const add = (x) => { setGroup(pick, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, sets: 3, reps: '8-12', rir: '2', rest: 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   const numIn = (g, i, it, key, label, p) => <label className="mini"><span>{label}</span><input value={it[key]} aria-label={`${it.name}: ${label}`} onChange={(e) => setItem(g, i, { [key]: e.target.value })} {...p} /></label>
-  return <form className="editor" onSubmit={save}>
+  return <>{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
     <Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link>
     <h1 className="sr">{plan ? 'Edycja planu' : 'Edycja diety'}</h1>
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
-    {!plan && <section className="panel"><h2>Bilans dnia</h2><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div>
+    {!plan && <section className="panel"><div className="between"><h2>Bilans dnia</h2><button type="button" className="btn small" onClick={() => setCalc(true)}>Policz zapotrzebowanie</button></div><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div>
       {Math.abs(scale - 1) > 0.02 && scale < 4 && scale > 0.25 && <div className="actions start gap"><button type="button" className="btn small" onClick={() => setGroups((l) => l.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i, grams: Number(i.grams) ? Math.min(5000, Math.max(1, i.grams * scale < 50 ? Math.round(i.grams * scale) : Math.round(i.grams * scale / 5) * 5)) : i.grams })) })))}>Dopasuj gramatury do {nf(goal, 0)} kcal</button><small>Zmieni wszystkie porcje proporcjonalnie.</small></div>}</section>}
     {plan && <Sets days={d.days} lib={lib.data} />}
     {d[group].map((x, g) => <section className="panel" key={x.key}><div className="between gh"><input className="gname" aria-label={plan ? 'Nazwa dnia' : 'Nazwa posiłku'} value={x.name} required maxLength={200} onChange={(e) => setGroup(g, { name: e.target.value })} />{!plan && <span className="muted">{nf(macros(x.items).kcal, 0)} kcal</span>}<span className="tools">{moves(x.name, d[group], g, setGroups)}
@@ -59,7 +80,7 @@ function EditorForm({ kind, doc }) {
     <div className="savebar"><span className="muted">{dirty ? 'Masz niezapisane zmiany' : 'Wszystko zapisane'}</span>{doc.client_id && <button type="button" className="btn" disabled={busy || dirty} onClick={() => run(() => post(`${PATH[kind]}/${doc.id}/copy`), 'Zapisano jako szablon')}>Zapisz jako szablon</button>}<button className="btn primary" disabled={busy || !dirty}>Zapisz</button></div>
     {pick !== null && <Picker kind={plan ? 'exercises' : 'products'} into={d[group][pick].name} onPick={add} onClose={() => setPick(null)} />}
     {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => blocker.proceed()}>Wyjdź bez zapisu</button></div></Modal>}
-  </form>
+  </form></>
 }
 
 // Tygodniowa objętość: ile serii przypada na partię, gdy każdy dzień planu robi się raz
