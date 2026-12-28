@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, EFFORT, UNITS, useApi } from '../lib.js'
+import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 
-import { copy } from '../offline.js'
+import { copy, store } from '../offline.js'
 import { linkify } from '../shared.jsx'
 
 const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
@@ -24,6 +24,15 @@ export function AddExercise({ lib, used, onPick, onClose }) {
     {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
 }
 // Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
+const Side = ({ kg, bar }) => { const p = plates(kg, bar); return !p ? 'Mniej niż sam gryf' : [p.list.map(([n, x]) => (n > 1 ? `${n} × ` : '') + nf(x, 2)).join(' + ') || 'Sam gryf', p.left > 0 && `brakuje ${nf(p.left, 2)} kg na stronę`].filter(Boolean).join(', ') }
+// Co założyć na sztangę i jak się rozgrzać przed serią roboczą; wybrany gryf zostaje na tym telefonie
+export function Plates({ name, at, onClose }) {
+  const [kg, setKg] = useState(at || ''), [bar, setBar] = useState(() => BARS.includes(store.get('morfoza-gryf')) ? store.get('morfoza-gryf') : BARS[0]), n = Number(kg) || 0, warm = warmup(n, bar)
+  return <Modal title="Talerze na sztangę" onClose={onClose}><p className="muted">{name}</p><div className="form"><Field label="Ciężar razem z gryfem" suffix="kg" type="number" min="0" max="1000" step="any" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} />
+    <div className="between"><span id="gryf">Gryf <span className="muted">(kg)</span></span><div className="seg" role="group" aria-labelledby="gryf">{BARS.map((b) => <button key={b} type="button" aria-pressed={bar === b} onClick={() => { setBar(b); store.set('morfoza-gryf', b) }}>{b}</button>)}</div></div>
+    {n > 0 && <div className="reply" role="status"><strong>Na każdą stronę</strong><p><Side kg={n} bar={bar} /></p></div>}</div>
+    {warm.length > 0 && <><h3 className="warm">Rozgrzewka</h3><ul className="rows">{warm.map(([w, r]) => <li key={w}><span><b>{nf(w, 2)} kg × {r}</b><small><Side kg={w} bar={bar} /></small></span></li>)}</ul></>}</Modal>
+}
 export const Effort = ({ at, ...p }) => <fieldset className="rate"><legend>Jak ciężko było? <span className="muted">1 lekko, 5 na maksa</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n} title={EFFORT[n]}><input type="radio" name="effort" value={n} aria-label={`${n}, ${EFFORT[n]}`} {...(p.onChange ? { checked: at === n } : { defaultChecked: at === n })} {...p} /><span>{n}</span></label>)}</div></fieldset>
 const filled = (x) => x.r !== ''
 export const SetRows = ({ i, hint, need, foot, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><small className="muted">{hint}</small>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>

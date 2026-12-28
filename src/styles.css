@@ -213,3 +213,4 @@ dialog .big-btn + .actions { margin-top: 14px } dialog .copy + .big-btn { margin
 .trade { margin: 6px 0 0; padding-inline: 0 } .eitem .after { display: block }
 .dow { display: flex; gap: 6px; margin: 4px 0 12px } .dow button { flex: 0 1 44px; min-width: 0; min-height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--mute); font-size: .867rem } .dow button:hover { color: var(--ink) } .dow [aria-pressed=true] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand); font-weight: 500 } .dows { display: block; font-size: .867rem; font-weight: 400; color: var(--mute) }
 .docops { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+.warm { margin: 20px 0 4px; font-size: 1rem }

@@ -82,6 +82,20 @@ export function plural(n, one, few, many) {
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
 export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
+// Talerze na jedną stronę gryfu, od największego; left: ile kg na stronę nie da się dobrać
+export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25], BARS = [20, 15, 10, 8]
+export function plates(kg, bar) {
+  let left = (kg - bar) / 2
+  if (!(left >= 0)) return null
+  const list = PLATES.flatMap((p) => { const n = Math.floor(left / p + 1e-9); left -= n * p; return n ? [[n, p]] : [] })
+  return { list, left: Math.round(left * 100) / 100 }
+}
+// Serie wstępne przed ciężarem roboczym: sam gryf, potem coraz ciężej, w krokach co 2,5 kg
+export function warmup(kg, bar) {
+  const out = kg > bar ? [[bar, 10]] : []
+  for (const [part, reps] of [[0.5, 8], [0.7, 4], [0.85, 2]]) { const w = Math.round(kg * part / 2.5) * 2.5; if (w > out.at(-1)?.[0] && w < kg) out.push([w, reps]) }
+  return out
+}
 export const EFFORT = ['', 'lekko', 'dość lekko', 'w sam raz', 'ciężko', 'na maksa']
 export const SCORES = { training: 'Trening', diet: 'Dieta', sleep: 'Sen', energy: 'Energia', stress: 'Stres' }
 // Waga z raportów i ważeń w jednej serii, rosnąco po dacie; w dniu raportu liczy się raport

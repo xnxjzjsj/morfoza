@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText } from '../src/lib.js'
+import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -34,4 +34,10 @@ test('dni tygodnia w planie', () => {
   assert.equal(perWeek(days), 3); assert.equal(perWeek([{ items }, { items }]), 2); assert.equal(perWeek(), 0); assert.equal(dowText(A), 'pon., czw.')
   const free = [{ name: 'A', items }, { name: 'B', items }]; assert.equal(upcoming(free, [], mon), null); assert.equal(nextDay(free, [did(mon, 'A')]), 1); assert.equal(nextDay(days, [], '2026-12-29'), 1)
   assert.equal(usualKind([], mon, days), 'train'); assert.equal(usualKind([], '2026-12-29', days), 'rest'); assert.equal(usualKind([w(addDays(mon, -6)), w(addDays(mon, -13))], '2026-12-29', days), 'rest')
+})
+test('talerze na stronę i rozgrzewka', () => {
+  assert.deepEqual(plates(100, 20), { list: [[1, 25], [1, 15]], left: 0 }); assert.deepEqual(plates(142.5, 20), { list: [[2, 25], [1, 10], [1, 1.25]], left: 0 }); assert.deepEqual(plates(20, 20), { list: [], left: 0 })
+  assert.deepEqual(plates(61, 20), { list: [[1, 20]], left: 0.5 }); assert.equal(plates(15, 20), null); assert.equal(plates(NaN, 20), null)
+  for (let kg = 20; kg <= 300; kg += 2.5) { const p = plates(kg, 20); assert.equal(20 + 2 * p.list.reduce((s, [n, x]) => s + n * x, 0), kg) }
+  assert.deepEqual(warmup(100, 20), [[20, 10], [50, 8], [70, 4], [85, 2]]); assert.deepEqual(warmup(30, 20), [[20, 10], [25, 2]]); assert.deepEqual(warmup(20, 20), []); assert.deepEqual(warmup(0, 20), [])
 })
