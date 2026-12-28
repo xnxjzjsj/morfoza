@@ -96,10 +96,19 @@ export function InviteBox({ client }) {
 }
 
 function Messages({ onRead }) {
-  const { id } = useParams(), q = useApi('/clients', 10000)
-  return <><Head icon="chat" title="Wiadomości" sub="Rozmowy z podopiecznymi" /><Load q={q}>{(all) => { const list = all.filter((c) => !c.archived && (c.joined || c.last_message)).sort((a, b) => (b.last_message_id || 0) - (a.last_message_id || 0)), cur = list.find((c) => c.id === Number(id))
+  const { id } = useParams(), q = useApi('/clients', 10000), [many, setMany] = useState(false)
+  return <><Head icon="chat" title="Wiadomości" sub="Rozmowy z podopiecznymi"><button className="btn" onClick={() => setMany(true)}><Icon n="people" /> Napisz do wielu</button></Head>{many && <Broadcast list={(q.data || []).filter((c) => !c.archived && c.joined)} onClose={() => setMany(false)} onDone={q.reload} />}<Load q={q}>{(all) => { const list = all.filter((c) => !c.archived && (c.joined || c.last_message)).sort((a, b) => (b.last_message_id || 0) - (a.last_message_id || 0)), cur = list.find((c) => c.id === Number(id))
     return !list.length ? <Empty title="Nie masz jeszcze z kim pisać">Rozmowy pojawią się, gdy podopieczni założą konta.</Empty> : <div className={'inbox panel flush' + (cur ? ' has' : '')}><ul className="people">{list.map((c) => <li key={c.id}><NavLink to={`/wiadomosci/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small className="clip">{c.last_message || 'Brak wiadomości'}</small></span>{c.unread > 0 && c.id !== cur?.id && <b className="badge">{c.unread}</b>}</NavLink></li>)}</ul>
       <div className="thread">{cur ? <><div className="between th"><Link className="iconbtn back" to="/wiadomosci" aria-label="Wróć do listy"><Icon n="left" /></Link><h2>{cur.name}</h2><Link to={`/podopieczni/${cur.id}`}>Profil</Link></div><Chat key={cur.id} clientId={cur.id} onRead={onRead} /></> : <Empty title="Wybierz rozmowę" />}</div></div> }}</Load></>
+}
+
+function Broadcast({ list, onClose, onDone }) {
+  const [off, setOff] = useState([]), [run, busy] = useAction(), ids = list.filter((c) => !off.includes(c.id)).map((c) => c.id)
+  if (!list.length) return <Modal title="Napisz do wielu" onClose={onClose}><p>Nikt nie ma jeszcze konta. Najpierw wyślij podopiecznym zaproszenia.</p></Modal>
+  return <Modal title="Napisz do wielu" onClose={onClose}><form className="form" onSubmit={async (e) => { const b = formData(e); if (await run(() => post('/broadcast', { ids, text: b.text }), 'Wysłano')) { onClose(); onDone() } }}>
+    <p className="muted">Każda osoba dostanie wiadomość w swojej rozmowie i nie zobaczy pozostałych.</p>
+    <fieldset className="whom"><legend>Do kogo</legend><button type="button" className="link" onClick={() => setOff(ids.length ? list.map((c) => c.id) : [])}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={!off.includes(c.id)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== c.id) : [...off, c.id])} />{c.name}</label>)}</fieldset>
+    <Field textarea rows={5} label="Wiadomość" name="text" required maxLength={4000} /><div className="actions"><button className="btn primary" disabled={busy || !ids.length}>Wyślij ({ids.length})</button></div></form></Modal>
 }
 
 function Calendar() {
@@ -131,10 +140,12 @@ export function PaymentRows({ list, reload, showClient }) {
     {rm && <Confirm title="Usunąć płatność?" text={`${rm.title}, ${zl(rm.amount)}. Zniknie też z podsumowań.`} action="Usuń płatność" onClose={() => setRm(null)} onYes={() => del(`/payments/${rm.id}`).then(reload)} />}</>
 }
 function Payments() {
+  const info = useApi('/pay-info'), [pi, setPi] = useState(false), [run, busy] = useAction()
   const q = useApi('/payments'), clients = useApi('/clients'), [add, setAdd] = useState(false), [open, setOpen] = useState(0), m = iso().slice(0, 7)
-  return <><Head icon="money" title="Płatności" sub="Ewidencja wpłat od podopiecznych">{DownloadLink('/payments/export', 'Pobierz CSV')}<button className="btn primary" onClick={() => setAdd(true)}><Icon n="plus" /> Dodaj płatność</button></Head><Load q={q}>{(all) => { const sum = (f) => zl(all.filter(f).reduce((s, p) => s + p.amount, 0)), list = all.filter((p) => open ? p.paid : !p.paid)
+  return <><Head icon="money" title="Płatności" sub="Ewidencja wpłat od podopiecznych">{DownloadLink('/payments/export', 'Pobierz CSV')}<button className="btn" disabled={!info.data} onClick={() => setPi(true)}>Dane do wpłat</button><button className="btn primary" onClick={() => setAdd(true)}><Icon n="plus" /> Dodaj płatność</button></Head><Load q={q}>{(all) => { const sum = (f) => zl(all.filter(f).reduce((s, p) => s + p.amount, 0)), list = all.filter((p) => open ? p.paid : !p.paid)
     if (!open) list.sort((a, b) => a.due.localeCompare(b.due)) // zaległości na górze
     return <><dl className="kpis"><div><dt>Wpływy, {dMonth(iso())}</dt><dd className="num">{sum((p) => p.paid?.startsWith(m))}</dd></div><div><dt>Do zapłaty</dt><dd className="num">{sum((p) => !p.paid)}</dd></div><div><dt>W tym po terminie</dt><dd className="num">{sum((p) => !p.paid && p.due < iso())}</dd></div></dl>
       <div className="filters"><div className="seg" role="group" aria-label="Status">{['Nieopłacone', 'Opłacone'].map((l, k) => <button key={l} aria-pressed={open === k} onClick={() => setOpen(k)}>{l}</button>)}</div></div>{list.length ? <section className="panel"><PaymentRows list={list} reload={q.reload} showClient /></section> : <Empty title={open ? 'Brak opłaconych płatności' : 'Nikt nie zalega z płatnością'} />}</> }}</Load>
+    {pi && <Modal title="Dane do wpłat" onClose={() => setPi(false)}><form className="form" onSubmit={async (e) => { const b = formData(e); if (await run(() => put('/pay-info', b).then(info.reload), 'Zapisano')) setPi(false) }}><Field textarea rows={4} label="Numer konta, odbiorca, BLIK na telefon" name="text" defaultValue={info.data.text} maxLength={500} hint="Podopieczni zobaczą to przy nieopłaconych płatnościach." /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>}
     {add && <PaymentForm clients={clients.data || []} onDone={q.reload} onClose={() => setAdd(false)} />}</>
 }

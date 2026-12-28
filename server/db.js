@@ -84,6 +84,9 @@ const MIGRATIONS = [
    CREATE UNIQUE INDEX workouts_uid ON workouts(client_id, uid);
    ALTER TABLE reports ADD COLUMN uid TEXT;
    CREATE UNIQUE INDEX reports_uid ON reports(client_id, uid);`,
+  `ALTER TABLE users ADD COLUMN pay_info TEXT NOT NULL DEFAULT '';
+   ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE payments ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 export function openDb(path) {

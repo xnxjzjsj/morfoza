@@ -52,4 +52,9 @@ export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal
 export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
 export const SCORES = { training: 'Trening', diet: 'Dieta', sleep: 'Sen', energy: 'Energia', stress: 'Stres' }
+// Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
+export function marks(items) {
+  let n = 0, k = 0
+  return items.map((it, i) => { const joined = items[i - 1]?.ss; if (joined) k++; else { n++; k = 0 } return joined || (it.ss && i < items.length - 1) ? n + String.fromCharCode(97 + k) : String(n) })
+}
 export const SIDES = { front: 'Przód', side: 'Bok', back: 'Tył' }

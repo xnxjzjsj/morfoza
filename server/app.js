@@ -242,7 +242,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: active('plans'), diet: active('diets'), questions: JSON.parse(db.get('SELECT questions FROM users WHERE id = ?', u.trainer_id).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), reports,
-      nextReport: nextReport(u, reports[0]?.date),
+      nextReport: nextReport(u, reports[0]?.date), payInfo: db.get('SELECT pay_info FROM users WHERE id = ?', u.trainer_id).pay_info,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       payments: db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? ORDER BY due DESC LIMIT 24', u.id),
     })
@@ -291,6 +291,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   // --- trener ---
   api.use((req, res, next) => { if (req.user.role !== 'trainer') throw new HttpError(403, 'Brak dostępu.'); next() })
+
+  // Ta sama wiadomość do wielu osób; każda widzi ją we własnej rozmowie
+  api.post('/broadcast', (req, res) => {
+    const msg = v.text(req.body.text, 'wiadomość', { max: 4000 }), ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids)] : []
+    if (!ids.length || ids.length > 500) v.bad('Wybierz co najmniej jedną osobę.')
+    const to = ids.map((id) => clientOf(req, id)).filter((c) => !c.archived)
+    db.tx(() => { for (const c of to) db.insert('messages', { client_id: c.id, from_trainer: 1, text: msg, sent: now() }) })
+    for (const c of to) notify(c.id, 'Nowa wiadomość', `Od: ${req.user.name}`, '/czat', `czat-${c.id}`)
+    res.status(201).json({ count: to.length })
+  })
 
   api.get('/dashboard', (req, res) => {
     const t = req.user.id, today = day()
@@ -347,7 +357,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, pay_info, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -403,7 +413,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!db.run(`DELETE FROM ${t} WHERE id = ? AND trainer_id = ?`, idOf(req.params.id), req.user.id).changes) missing()
     res.json({})
   })
-  ;['exercises', 'products', 'plans', 'diets', 'events', 'payments'].forEach(removable)
+  ;['exercises', 'products', 'plans', 'diets', 'payments'].forEach(removable)
 
   const change = (req, t, row) => {
     const k = Object.keys(row)
@@ -467,12 +477,26 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
     return { client_id: b.clientId ? clientOf(req, b.clientId).id : null, title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
   }
+  const eventText = (e) => `${e.title}: ${new Date(e.date + 'T12:00:00Z').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, ${e.time}`
+  const eventNews = (title, e) => { if (e.client_id && e.date >= day()) notify(e.client_id, title, eventText(e), '/', 'spotkanie') }
   api.post('/events', (req, res) => {
     const row = eventRow(req), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true })
     db.tx(() => { for (let i = 0; i < weeks; i++) db.insert('events', { trainer_id: req.user.id, ...row, date: addDays(row.date, i * 7) }) })
+    eventNews(weeks > 1 ? `Nowe spotkania (${weeks})` : 'Nowe spotkanie', row)
     res.status(201).json({})
   })
-  api.put('/events/:id', (req, res) => { change(req, 'events', eventRow(req)); res.json({}) })
+  const eventOf = (req) => db.get('SELECT * FROM events WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
+  api.put('/events/:id', (req, res) => {
+    const old = eventOf(req), row = eventRow(req), moved = old.date !== row.date || old.time !== row.time
+    change(req, 'events', moved ? { ...row, reminded: 0 } : row)
+    if (old.client_id && old.client_id !== row.client_id) eventNews('Spotkanie odwołane', old)
+    if (old.client_id !== row.client_id) eventNews('Nowe spotkanie', row)
+    else if (moved) eventNews('Zmiana terminu spotkania', row)
+    res.json({})
+  })
+  api.delete('/events/:id', (req, res) => { const e = eventOf(req); db.run('DELETE FROM events WHERE id = ?', e.id); eventNews('Spotkanie odwołane', e); res.json({}) })
+  api.get('/pay-info', (req, res) => res.json({ text: req.user.pay_info }))
+  api.put('/pay-info', (req, res) => { db.run('UPDATE users SET pay_info = ? WHERE id = ?', v.text(req.body.text, 'dane do wpłat', { max: 500, optional: true }), req.user.id); res.json({}) })
   api.get('/payments', (req, res) => res.json(db.all('SELECT p.*, u.name AS client FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due DESC, p.id DESC', req.user.id)))
   api.get('/payments/export', (req, res) => {
     // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły
@@ -484,6 +508,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.post('/payments', (req, res) => {
     const row = paymentRow(req), months = v.num(req.body.months ?? 1, 'liczba miesięcy', { min: 1, max: 24, int: true })
     const ids = db.tx(() => Array.from({ length: months }, (_, i) => db.insert('payments', { trainer_id: req.user.id, ...row, due: addMonths(row.due, i) })))
+    notify(row.client_id, 'Nowa płatność', 'Otwórz, żeby zobaczyć kwotę i termin.', '/konto', 'platnosc')
     res.status(201).json({ id: ids[0] })
   })
   api.put('/payments/:id', (req, res) => { change(req, 'payments', paymentRow(req)); res.json({}) })
@@ -508,7 +533,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const msg = err instanceof HttpError ? err.message : status === 413 ? 'Przesłane pliki są za duże.' : status < 500 ? 'Nieprawidłowe żądanie.' : 'Błąd serwera. Spróbuj ponownie.'
     res.status(status).json({ error: msg })
   })
-  // Przypomnienie o raporcie: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
+  // Przypomnienia o raporcie, spotkaniu i płatności: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
     if (!push || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
@@ -517,6 +542,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)
       notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.', '/raport', 'termin')
     }
+    const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
+    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
+    for (const e of due('events', 'x.date = ?')) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
+    for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/konto', 'platnosc')
   }
   return app
 }

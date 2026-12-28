@@ -25,7 +25,7 @@ export default function ClientPage() {
     {tab === '' && <Overview c={c} reload={q.reload} />}
     {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><h2 className="sec">Wykonane treningi</h2>{c.workouts.length ? <div className="stack tight">{c.workouts.map((w) => <WorkoutCard key={w.id} w={w} />)}</div> : <Empty title="Brak zapisanych treningów" />}</>}
     {tab === 'dieta' && <Docs kind="diety" list={c.diets} c={c} reload={q.reload} />}
-    {tab === 'raporty' && (c.reports.length ? <div className="stack">{c.reports.map((r, i) => <ReportCard key={r.id} r={r} prev={c.reports[i + 1]}>{!r.reply && <Reply r={r} reload={q.reload} />}</ReportCard>)}</div> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
+    {tab === 'raporty' && (c.reports.length ? <div className="stack">{c.reports.map((r, i) => <Answer key={r.id} r={r} prev={c.reports[i + 1]} reload={q.reload} />)}</div> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
     {tab === 'postepy' && <Progress {...c} />}
     {tab === 'platnosci' && <><div className="actions start"><button className="btn primary" onClick={() => setM('pay')}><Icon n="plus" /> Dodaj płatność</button></div>{c.payments.length ? <section className="panel"><PaymentRows list={c.payments} reload={q.reload} /></section> : <Empty title="Brak płatności" />}</>}
     {m === 'pay' && <PaymentForm clientId={c.id} onDone={q.reload} onClose={() => setM(null)} />}
@@ -33,9 +33,13 @@ export default function ClientPage() {
     {m === 'edit' && <Modal title="Dane podopiecznego" onClose={() => setM(null)}><ClientForm c={c} busy={busy} onSubmit={save} submit="Zapisz" /><hr /><div className="actions start">{DownloadLink(`/clients/${c.id}/export`, 'Pobierz dane')}{c.joined && !c.archived && <button className="btn small" disabled={busy} onClick={() => invite(c)}>Link do nowego hasła</button>}{!c.archived && <button className="btn small" disabled={busy} onClick={() => save({ archived: true }, 'Przeniesiono do archiwum')}>Do archiwum</button>}<button className="btn small danger" onClick={() => setM('del')}>Usuń na stałe</button></div></Modal>}
     {m === 'del' && <Confirm title={`Usunąć: ${c.name}?`} text="Znikną treningi, raporty, zdjęcia, wiadomości i płatności. Tego nie da się cofnąć. Jeśli tylko kończycie współpracę, wybierz archiwum." action="Usuń na stałe" onClose={() => setM(null)} onYes={async () => { await del(`/clients/${c.id}`); nav('/podopieczni') }} />}</>}</Load>
 }
-function Reply({ r, reload }) {
+function Answer({ r, prev, reload }) {
+  const [edit, setEdit] = useState(false)
+  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => setEdit(true)}>{(!r.reply || edit) && <Reply r={r} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
+}
+function Reply({ r, reload, onCancel }) {
   const [run, busy] = useAction()
-  return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" required maxLength={4000} /><div className="actions"><button className="btn primary" disabled={busy}>Wyślij odpowiedź</button></div></form>
+  return <form className="form" onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required maxLength={4000} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
 }
 function Overview({ c, reload }) {
   const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), w = c.reports.filter((r) => r.data.weight)

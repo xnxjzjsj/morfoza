@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { del, dLong, macros, nf, plural, post, put, useApi } from '../lib.js'
+import { del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
@@ -25,7 +25,7 @@ const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i)
 function EditorForm({ kind, doc }) {
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
   const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null)
-  const ask = useAsk()
+  const ask = useAsk(), lib = useApi(plan ? '/exercises' : null)
   useTitle(name)
   const fit = macros(d.meals?.flatMap((m) => m.items) || []).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
   const blocker = useBlocker(dirty)
@@ -45,9 +45,10 @@ function EditorForm({ kind, doc }) {
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
     {!plan && <section className="panel"><h2>Bilans dnia</h2><MacroBar sum={macros(d.meals.flatMap((m) => m.items))} target={Object.fromEntries(Object.entries(d.target).map(([k, v]) => [k, Number(v) || 0]))} /><div className="grid4">{[['kcal', 'Cel kcal'], ['p', 'Białko, g'], ['f', 'Tłuszcz, g'], ['c', 'Węgle, g']].map(([k, l]) => <Field key={k} label={l} type="number" min="0" max="20000" step="any" required value={d.target[k]} onChange={(e) => change({ ...d, target: { ...d.target, [k]: e.target.value } })} />)}</div>
       {Math.abs(scale - 1) > 0.02 && scale < 4 && scale > 0.25 && <div className="actions start gap"><button type="button" className="btn small" onClick={() => setGroups((l) => l.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i, grams: Number(i.grams) ? Math.min(5000, Math.max(1, i.grams * scale < 50 ? Math.round(i.grams * scale) : Math.round(i.grams * scale / 5) * 5)) : i.grams })) })))}>Dopasuj gramatury do {nf(goal, 0)} kcal</button><small>Zmieni wszystkie porcje proporcjonalnie.</small></div>}</section>}
+    {plan && <Sets days={d.days} lib={lib.data} />}
     {d[group].map((x, g) => <section className="panel" key={x.key}><div className="between gh"><input className="gname" aria-label={plan ? 'Nazwa dnia' : 'Nazwa posiłku'} value={x.name} required maxLength={200} onChange={(e) => setGroup(g, { name: e.target.value })} />{!plan && <span className="muted">{nf(macros(x.items).kcal, 0)} kcal</span>}<span className="tools">{moves(x.name, d[group], g, setGroups)}
       {plan && <IconBtn n="copy" label={`Powiel: ${x.name}`} disabled={d.days.length >= 14} onClick={() => setGroups((l) => [...l, ...withKeys([{ ...x, name: x.name + ' (kopia)' }])])} />}<IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={async () => (!x.items.length || await ask(`Usunąć „${x.name}”?`, 'Usuń')) && setGroups((l) => l.filter((y) => y.key !== x.key))} /></span></div>
-      {x.items.map((it, i) => <div className="eitem" key={it.key}><div className="between"><b>{it.name}</b><span className="tools">{moves(it.name, x.items, i, (fn) => setGroup(g, (y) => ({ items: fn(y.items) })))}<IconBtn n="x" label={`Usuń: ${it.name}`} onClick={() => setGroup(g, (y) => ({ items: y.items.filter((_, k) => k !== i) }))} /></span></div>
+      {x.items.map((it, i) => <div className="eitem" key={it.key}><div className="between"><b>{plan && <span className="exno num">{marks(x.items)[i]}</span>}{it.name}</b><span className="tools">{plan && i < x.items.length - 1 && <IconBtn n="link" label={`${it.name}: superseria z następnym`} aria-pressed={!!it.ss} onClick={() => setItem(g, i, { ss: !it.ss })} />}{moves(it.name, x.items, i, (fn) => setGroup(g, (y) => ({ items: fn(y.items) })))}<IconBtn n="x" label={`Usuń: ${it.name}`} onClick={() => setGroup(g, (y) => ({ items: y.items.filter((_, k) => k !== i) }))} /></span></div>
         <div className="minis">{plan ? <>{numIn(g, i, it, 'sets', 'Serie', { type: 'number', min: 1, max: 20, required: true })}{numIn(g, i, it, 'reps', 'Powtórzenia', { required: true, maxLength: 30 })}{numIn(g, i, it, 'rir', 'RIR', { maxLength: 10 })}{numIn(g, i, it, 'rest', 'Przerwa, s', { type: 'number', min: 0, max: 900, required: true })}{numIn(g, i, it, 'note', 'Uwaga', { maxLength: 500, className: 'long' })}</>
           : <>{numIn(g, i, it, 'grams', 'Gramy', { type: 'number', min: 0, max: 5000, step: 'any', required: true })}{(() => { const s = macros([it]); return <span className="muted">{nf(s.kcal, 0)} kcal · B {nf(s.p)} · T {nf(s.f)} · W {nf(s.c)}</span> })()}</>}</div></div>)}
       <button type="button" className="btn small" onClick={() => setPick(g)}><Icon n="plus" size={16} /> {plan ? 'Dodaj ćwiczenie' : 'Dodaj produkt'}</button>
@@ -58,6 +59,15 @@ function EditorForm({ kind, doc }) {
     {pick !== null && <Picker kind={plan ? 'exercises' : 'products'} into={d[group][pick].name} onPick={add} onClose={() => setPick(null)} />}
     {blocker.state === 'blocked' && <Modal title="Wyjść bez zapisywania?" onClose={() => blocker.reset()}><p>Zmiany w „{name}” przepadną.</p><div className="actions"><button type="button" className="btn" onClick={() => blocker.reset()}>Zostań</button><button type="button" className="btn danger" onClick={() => blocker.proceed()}>Wyjdź bez zapisu</button></div></Modal>}
   </form>
+}
+
+// Tygodniowa objętość: ile serii przypada na partię, gdy każdy dzień planu robi się raz
+function Sets({ days, lib }) {
+  const by = {}
+  if (lib) for (const i of days.flatMap((x) => x.items)) { const m = lib.find((x) => x.id === i.exerciseId)?.muscle || 'Inne'; by[m] = (by[m] || 0) + (Number(i.sets) || 0) }
+  const list = Object.entries(by).sort((a, b) => b[1] - a[1]), top = list[0]?.[1]
+  if (!list.length) return null
+  return <section className="panel"><h2>Serie na partię</h2><p className="muted">Suma z całego planu, licząc główną partię ćwiczenia.</p><dl className="vol">{list.map(([m, n]) => <div key={m}><dt>{m}</dt><dd><i style={{ width: n / top * 100 + '%' }} /><b className="num">{n}</b></dd></div>)}</dl></section>
 }
 
 function useSearch(list, food) {

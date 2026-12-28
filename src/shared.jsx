@@ -56,7 +56,7 @@ function Compare({ reports }) {
   </div></section>
 }
 
-export function ReportCard({ r, prev, children }) {
+export function ReportCard({ r, prev, children, onEdit }) {
   return <article className="panel report"><h2>{dLong(r.date)}</h2>
     <dl className="facts">{Object.entries(MEASURES).filter(([k]) => r.data[k] != null).map(([k, [l, u]]) => { const d = prev?.data[k] != null ? r.data[k] - prev.data[k] : 0
       return <div key={k}><dt>{l}</dt><dd><b className="num">{nf(r.data[k])}</b> {u}{Math.abs(d) >= 0.05 && <small> {d > 0 ? '+' : ''}{nf(d)}</small>}</dd></div> })}</dl>
@@ -64,7 +64,7 @@ export function ReportCard({ r, prev, children }) {
     {r.data.answers?.map((x, i) => <div className="answer" key={i}><small>{x.q}</small><p className="pre">{x.a}</p></div>)}
     {r.note && <p className="quote">{r.note}</p>}
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
-    {r.reply && <div className="reply"><strong>Odpowiedź trenera</strong><p>{r.reply}</p></div>}{children}</article>
+    {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> <span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span></li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>

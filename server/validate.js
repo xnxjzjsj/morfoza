@@ -55,6 +55,7 @@ export const planData = (d) => ({
       rir: text(i.rir, 'RIR', opt(10)),
       rest: num(i.rest, 'przerwa', { max: 900, int: true }),
       note: text(i.note, 'uwaga', opt(500)),
+      ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
     })),
   })),
 })

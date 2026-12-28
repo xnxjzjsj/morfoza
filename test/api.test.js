@@ -234,6 +234,15 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     const r = await c.post('/my/reports', { date: back(0), data: { weight: 70, ...scores } }); assert.deepEqual(sent(), ['trener: Nowy raport'])
     await t.put(`/reports/${r.id}/reply`, { reply: 'ok' }); await t.put(`/reports/${r.id}/reply`, { reply: 'ok!' }); assert.deepEqual(sent(), ['klient: Trener odpowiedział na raport'])
     app.remind(12); assert.deepEqual(sent(), [])
+    // spotkania i płatności: nowe, zmienione, odwołane, przypomnienie raz w dniu terminu
+    const ev = { title: 'Trening', date: back(-2), time: '23:59', minutes: 60, clientId: id }
+    await t.post('/events', ev); assert.match(out[0][1].body, /^Trening: .+, 23:59$/); assert.deepEqual(sent(), ['klient: Nowe spotkanie'])
+    const e = (await t.get(`/events?from=${back(0)}&to=${back(-7)}`))[0]
+    await t.put(`/events/${e.id}`, { ...ev, title: 'Konsultacja' }); assert.deepEqual(sent(), [])
+    await t.put(`/events/${e.id}`, { ...ev, date: back(0) }); assert.deepEqual(sent(), ['klient: Zmiana terminu spotkania'])
+    await t.post('/payments', { clientId: id, title: 'Miesiąc', amount: 349, due: back(0) }); assert.ok(!JSON.stringify(out).includes('349')); assert.deepEqual(sent(), ['klient: Nowa płatność'])
+    app.remind(12); assert.deepEqual(sent().sort(), ['klient: Dzisiaj masz spotkanie', 'klient: Dzisiaj mija termin płatności']); app.remind(12); assert.deepEqual(sent(), [])
+    await other.t.del(`/events/${e.id}`, 404); await t.del(`/events/${e.id}`); assert.deepEqual(sent(), ['klient: Spotkanie odwołane'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
     await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])
     await other.t.del('/push'); assert.equal(subs(), 3)
@@ -257,6 +266,20 @@ test('ponowiona wysyłka nie dubluje treningu ani raportu', async () => {
   assert.equal((await c.post('/my/reports', r)).id, (await c.post('/my/reports', r)).id)
   assert.equal((await t.get(`/clients/${id}`)).reports.length, 1)
   const other = await pair(); await other.c.post('/my/workouts', w); assert.equal((await other.c.get('/my/home')).workouts.length, 1) // cudzy identyfikator nie koliduje
+})
+
+test('wiadomość do wielu, dane do wpłat, superserie', async () => {
+  const { t, c, id } = await pair(), other = await pair()
+  const x = await t.post('/clients', { name: 'Drugi' })
+  assert.equal((await t.post('/broadcast', { ids: [id, x.id, id], text: 'Hej' })).count, 2)
+  assert.deepEqual((await c.get(`/messages/${id}`)).map((m) => [m.text, m.mine]), [['Hej', 0]])
+  await t.post('/broadcast', { ids: [id, other.id], text: 'Hej' }, 404); assert.equal((await c.get(`/messages/${id}`)).length, 1) // cudza osoba: nic nie wychodzi
+  await t.post('/broadcast', { ids: [], text: 'Hej' }, 400); await c.post('/broadcast', { ids: [id], text: 'Hej' }, 403)
+  await t.patch(`/clients/${x.id}`, { archived: true }); assert.equal((await t.post('/broadcast', { ids: [id, x.id], text: 'Hej' })).count, 1)
+  await t.put('/pay-info', { text: 'PL 12 3456' }); assert.equal((await c.get('/my/home')).payInfo, 'PL 12 3456'); assert.equal((await other.c.get('/my/home')).payInfo, '')
+  await c.put('/pay-info', { text: 'x' }, 403); assert.equal('pay_info' in await t.get(`/clients/${id}`), false)
+  const item = { exerciseId: 1, name: 'P', sets: 3, reps: '8', rir: '', rest: 60, note: '' }, p = await t.post('/plans', { name: 'P', data: { note: '', days: [{ name: 'A', items: [{ ...item, ss: 'tak' }, item] }] } })
+  assert.deepEqual((await t.get(`/plans/${p.id}`)).data.days[0].items.map((i) => i.ss), [true, undefined])
 })
 
 test('żądania inne niż JSON są odrzucane', async () => {
