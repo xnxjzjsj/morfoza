@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 
+import { Thumb } from '../Figure.jsx'
 import { copy, store } from '../offline.js'
 import { linkify } from '../shared.jsx'
 
@@ -21,7 +22,7 @@ export function Week({ d }) {
 export function AddExercise({ lib, used, onPick, onClose }) {
   const [text, setText] = useState(''), t = fold(text.trim()), list = (lib || []).filter((x) => !used.includes(x.id) && fold(`${x.name} ${x.muscle} ${x.equipment}`).includes(t))
   return <Modal title="Dodaj ćwiczenie" onClose={onClose}><input type="search" autoFocus aria-label="Szukaj ćwiczenia" placeholder="Nazwa, partia albo sprzęt" value={text} onChange={(e) => setText(e.target.value)} />
-    {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
+    {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><Thumb x={x} /><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
 }
 // Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
 const Side = ({ kg, bar }) => { const p = plates(kg, bar); return !p ? 'Mniej niż sam gryf' : [p.list.map(([n, x]) => (n > 1 ? `${n} × ` : '') + nf(x, 2)).join(' + ') || 'Sam gryf', p.left > 0 && `brakuje ${nf(p.left, 2)} kg na stronę`].filter(Boolean).join(', ') }

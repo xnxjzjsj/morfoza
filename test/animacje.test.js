@@ -1,0 +1,19 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { EXERCISES } from '../server/library.js'
+import { draw, joints, poseAt } from '../src/figures/draw.js'
+import { MOVES } from '../src/figures/moves.js'
+
+test('każde ćwiczenie wspólne ma animację i żadna nie jest zbędna', () => assert.deepEqual(Object.keys(MOVES).sort(), EXERCISES.map(([n]) => n).sort()))
+test('ruch jest płynny, zamknięty w pętlę i mieści się w kadrze', () => {
+  for (const [name, muscle] of EXERCISES) {
+    const move = MOVES[name], N = Math.round((move.s || 2.6) * 30), at = (u) => joints(poseAt(move, u), !!move.front), keys = ['hip', 'sho', 'head', 'e1', 'a', 'e2', 'b', 'k1', 'f', 'k2', 'g']
+    const shape = (html) => html.replace(/="[^"]*"/g, ''), first = shape(draw(move, 0, muscle)) // Figure.jsx podmienia same liczby
+    let was = at(0) // N klatek na cykl, tyle co na ekranie
+    for (let i = 1; i <= N; i++) {
+      const html = draw(move, i / N % 1, muscle), now = at(i / N % 1); assert.ok(!/NaN|undefined|Infinity/.test(html), name); assert.equal(shape(html), first, name)
+      for (const k of keys) { const [x, y] = now[k], jump = Math.hypot(x - was[k][0], y - was[k][1]); assert.ok(jump < 14, `${name}: ${k} skacze o ${jump.toFixed(1)} w ${i}/${N}`); assert.ok(x > -2 && x < 202 && y > -22 && y < 143, `${name}: ${k} poza kadrem ${x.toFixed()},${y.toFixed()}`) }
+      was = now
+    }
+  }
+})

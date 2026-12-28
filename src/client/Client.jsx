@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { perWeek, dowText, upcoming, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
+import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { AddExercise, EditWorkout, Effort, Plates, FoodNote, Guides, Week } from './Extra.jsx'
@@ -84,6 +85,7 @@ function Today({ d, user, reload, draftKey }) {
       {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div>{d.diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<ul className="meals">{mealsOn(d.diet.data, kind).map((m) => <li key={m.k}><label><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
       <Meetings list={d.events} reload={reload} />
       {d.materials > 0 && <Link className="notice plain" to="/materialy"><Icon n="book" /><span><b>Materiały od trenera</b><small>{plural(d.materials, 'poradnik albo link', 'poradniki i linki', 'poradników i linków')}</small></span><Icon n="right" /></Link>}
+      <p className="end">To wszystko na dziś</p>
     </div></>
 }
 function Meetings({ list, reload }) {
@@ -114,7 +116,7 @@ function beep() {
 }
 function Swap({ item, lib, used, onPick, onClose }) {
   const cur = lib.find((x) => x.id === item.exerciseId), same = (x) => x.equipment === cur?.equipment, list = lib.filter((x) => x.muscle === cur?.muscle && !used.includes(x.id)).sort((a, b) => same(b) - same(a))
-  return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{list.length ? <ul className="hits">{list.map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.equipment}</small></button></li>)}</ul> : <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
+  return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{list.length ? <ul className="hits">{list.map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><Thumb x={x} /><b>{x.name}</b><small>{x.equipment}</small></button></li>)}</ul> : <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
 }
 function Habit({ h, date, reload }) {
   const v = h.logs[date] ?? 0, [val, setVal] = useState(v), [run] = useAction()
@@ -132,11 +134,13 @@ function DietPage({ d, reload }) {
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
-  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
+  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB)
+  const about = (i) => ({ name: i.name, ...lib.data?.find((x) => x.id === i.exerciseId) })
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${weekOf(d.plan.since) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}{dowText(x) && <small className="dows">{dowText(x)}</small>}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
-      <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}
+      <ul className="ingredients">{x.items.map((i, j) => <li key={j}><button type="button" className="exrow" aria-label={`Pokaż ruch: ${i.name}`} onClick={() => setDemo(about(i))}><Thumb x={about(i)} /><span><span className="exno num">{marks(x.items)[j]}</span><span className="exname">{i.name}</span></span></button><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}
+    {demo && <Demo x={demo} onClose={() => setDemo(null)} />}
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
     {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}
@@ -207,7 +211,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     {s.own && <section className="panel"><Field label="Nazwa treningu" value={s.name} maxLength={200} onChange={(e) => setS({ ...s, name: e.target.value })} /></section>}
     {items.map((it, i) => { const p = lastSets(d, it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1, joined = it.ss && items[i + 1], up = !it.extra && !it.u && d.plan?.data.hint !== false && nextLoad(it, p), before = lastNote(d, it.exerciseId)
       return <section className="panel ex" key={i}><h2><span className="exno num">{marks(items)[i]}</span><span>{it.name}</span>{p.length > 0 && <button type="button" className="link hist" aria-label={`Historia: ${it.name}`} onClick={() => setPast(i)}>Historia</button>}</h2><p className="muted">{it.sets} × {repText(it.reps, it.u)}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}{it.was && ` · zamiast: ${it.was}`}</p>
-        {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}{info && (info.tip || info.video) && <p className="tiptext">{info.tip} {info.video && <a href={info.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}
+        {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}{(() => { const x = info || { name: it.name }, text = x.tip || x.video, fig = figureOf(x); return (text || fig) && <div className={fig ? text ? 'demo' : 'demo solo' : ''}>{fig && <Figure x={x} />}{text && <p className="tiptext">{x.tip} {x.video && <a href={x.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}</div> })()}
         {before && <p className="muted">Ostatnia notatka: {before}</p>}
         {up && s.rows[i].some((x) => !x.done && Number(x.w) === up.from) && <p className="upload"><Icon n="up" size={16} /><span>Ostatnio we wszystkich seriach {up.top} powt. Spróbuj {nf(up.to, 2)} kg.</span><button type="button" className="btn small" onClick={() => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === i ? r.map((x) => x.done ? x : { ...x, w: String(up.to) }) : r) }))}>Wpisz</button></p>}
         <div className="sets"><div className="srow shead" aria-hidden="true"><span>Seria</span><span>Ostatnio</span><span>kg</span><span>{UNIT_HEAD[it.u] || 'Powt.'}</span><span /></div>

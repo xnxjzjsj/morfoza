@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
+import { EXERCISES } from './library.js'
 import { privacyText } from './privacy.js'
 import { DIETS, PLANS } from './templates.js'
 import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
@@ -222,7 +223,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
-    `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
+    `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
       FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
   api.get('/photos/:id', async (req, res) => {
     const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
@@ -497,6 +498,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
       add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
+    // Dwa ostatnie treningi „na maksa”; znika po lżejszym treningu albo po zmianie planu. Wysoko, bo pulpit pokazuje najpierw pięć spraw
+    for (const c of clients) if (c.workout >= day(-14) && !(c.fresh >= c.workout)) {
+      const last = db.all('SELECT date, effort FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 2', c.id)
+      if (last.length === 2 && last.every((w) => w.effort === 5 && w.date >= day(-14))) add('hard', c, c.workout, 'trening')
+    }
     for (const c of clients) if (c.waiting) add('report', c, c.last, 'raporty')
     for (const p of db.all('SELECT p.*, u.name FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? AND p.paid IS NULL AND p.due < ? ORDER BY p.due', t, today))
       add('payment', { id: p.client_id, name: p.name }, p.due, 'platnosci')
@@ -506,11 +512,6 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       const due = nextReport(c, c.last)
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
       if (c.plan && (c.workout || c.start_date) < day(-7)) add('idle', c, c.workout, 'trening')
-    }
-    // Dwa ostatnie treningi „na maksa”; znika po lżejszym treningu albo po zmianie planu
-    for (const c of clients) if (c.workout >= day(-14) && !(c.fresh >= c.workout)) {
-      const last = db.all('SELECT date, effort FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 2', c.id)
-      if (last.length === 2 && last.every((w) => w.effort === 5 && w.date >= day(-14))) add('hard', c, c.workout, 'trening')
     }
     // Na końcu listy: plan bez zmian od 8 tygodni i nic nowego w kolejce
     for (const c of clients) if (c.joined && c.fresh && c.fresh <= day(-56) && !c.next) add('old', c, c.fresh, 'trening')
@@ -661,7 +662,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), updated: now() }
     return row.text || row.url ? row : v.bad('Dodaj treść albo link.')
   })
-  editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
+  editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), figure: EXERCISES.some(([n]) => n === b.figure) ? b.figure : '', unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
   // Dwa puste pola przywracają wskazówkę ze wspólnej bazy
   api.put('/exercises/:id/tip', (req, res) => {
     const e = db.get('SELECT id FROM exercises WHERE id = ? AND trainer_id IS NULL', idOf(req.params.id)) || missing()

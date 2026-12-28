@@ -141,6 +141,8 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN trained TEXT;`,
   // Jak ciężko było: 1–5, brak oznacza brak odpowiedzi
   `ALTER TABLE workouts ADD COLUMN effort INTEGER;`,
+  // Animacja własnego ćwiczenia: nazwa ćwiczenia wspólnego, którego ruch pokazać
+  `ALTER TABLE exercises ADD COLUMN figure TEXT NOT NULL DEFAULT '';`,
 ]
 
 export function openDb(path) {
