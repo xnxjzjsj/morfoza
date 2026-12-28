@@ -21,11 +21,11 @@ export function AddExercise({ lib, used, onPick, onClose }) {
     {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><b>{x.name}</b><small>{x.muscle}, {x.equipment}</small></button></li>)}</ul> : <Empty title={lib ? 'Nic nie znaleziono' : 'Baza ćwiczeń wczyta się po połączeniu z internetem'} />}</Modal>
 }
 // Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
-export const SetRows = ({ i, hint, need, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><small className="muted">{hint}</small>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
+export const SetRows = ({ i, hint, need, foot, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><small className="muted">{hint}</small>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
   <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onChange={(e) => onChange((l) => l.map((x, k) => k === n ? { ...x, w: e.target.value } : x))} /><span className="muted">kg ×</span>
   <input type="number" min="0" max="1000" step="any" inputMode="decimal" required={need} aria-label={`${i.name}, seria ${n + 1}, ${UNITS[i.u || ''].toLowerCase()}`} value={s.r} onChange={(e) => onChange((l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
   <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => onChange((l) => l.filter((_, k) => k !== n))} /></div>)}
-  <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => onChange((l) => [...l, need ? l.at(-1) || { w: '', r: '' } : { w: l.at(-1)?.w || '', r: '' }])}>Dodaj serię</button></fieldset>
+  <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => onChange((l) => [...l, need ? l.at(-1) || { w: '', r: '' } : { w: l.at(-1)?.w || '', r: '' }])}>Dodaj serię</button>{foot}</fieldset>
 // Poprawianie zapisanego treningu, na przykład literówki w ciężarze
 export function EditWorkout({ w, reload, onClose }) {
   const [items, setItems] = useState(() => w.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: String(s.w || ''), r: String(s.r) })) }))), [run, busy] = useAction()

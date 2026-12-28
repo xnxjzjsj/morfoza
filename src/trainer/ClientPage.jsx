@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { weekOf, ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
 import { Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
@@ -16,6 +16,9 @@ export const ClientForm = ({ c = {}, onSubmit, busy, submit, isNew }) => <form c
 const TABS = [['', 'Przegląd'], ['trening', 'Trening'], ['dieta', 'Dieta'], ['raporty', 'Raporty'], ['postepy', 'Postępy'], ['platnosci', 'Płatności']]
 export default function ClientPage() {
   const { id, tab = '' } = useParams(), q = useApi(`/clients/${id}`), nav = useNavigate(), ask = useAsk(), [m, setM] = useState(null), [run, busy] = useAction()
+  // Wejście prosto ze spotkania w kalendarzu; stan znika z historii, żeby okno nie wracało po odświeżeniu
+  const { state } = useLocation()
+  useEffect(() => { if (state?.live) { setM({ live: state.live }); nav('.', { replace: true, state: null }) } }, [state])
   useEffect(() => { document.querySelector('.tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab, !q.data])
   const save = async (b, ok = 'Zapisano') => { if (await run(() => patch(`/clients/${id}`, b), ok)) { setM(null); q.reload() } }
   const invite = async (c) => { if (await run(() => post(`/clients/${id}/invite`))) { await q.reload(); setM('invite') } }
@@ -25,7 +28,7 @@ export default function ClientPage() {
     {c.consent_off && <div className="notice flat"><Icon n="alert" /><span><b>Zgoda na dane wycofana {dLong(c.consent_off.slice(0, 10))}</b><small>Ta osoba prosi o usunięcie danych. Dane potrzebne do rozliczeń pobierz wcześniej w Płatnościach.</small></span><button className="btn small danger" onClick={() => setM('del')}>Usuń dane</button></div>}
     <nav className="tabs" aria-label="Profil">{TABS.map(([k, l]) => <NavLink key={k} end to={`/podopieczni/${c.id}${k && '/' + k}`}>{l}{k === 'raporty' && c.reports.some((r) => !r.reply) && <i className="dot" title="Czeka na odpowiedź" />}</NavLink>)}</nav>
     {tab === '' && <Overview c={c} reload={q.reload} />}
-    {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><div className="between sec"><h2>Wykonane treningi</h2>{!c.archived && !c.consent_off && <button className="btn small" onClick={() => setM({ live: true })}><Icon n="plus" size={16} /> {hasLive(c) ? 'Wróć do zapisu treningu' : 'Zapisz trening'}</button>}</div>{m?.live && <Live c={c} w={m.w} reload={q.reload} onClose={() => setM(null)} />}{c.workouts.length ? <More list={c.workouts} first={10}>{(w) => <WorkoutCard key={w.id} w={w}><div className="actions start"><Link className="btn small" to={`/wiadomosci/${c.id}`} state={{ about: `${w.day}, ${dLong(w.date)}: ` }}><Icon n="chat" size={16} /> Napisz o tym treningu</Link>{!!w.by_trainer && <><button className="btn small" onClick={() => setM({ live: true, w })}>Popraw</button><button className="btn small" onClick={async () => await ask('Usunąć ten trening? Zniknie też u podopiecznego.', 'Usuń trening') && await run(() => del(`/workouts/${w.id}`), 'Usunięto trening') && q.reload()}>Usuń trening</button></>}</div></WorkoutCard>}</More> : <Empty title="Brak zapisanych treningów" />}</>}
+    {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><div className="between sec"><h2>Wykonane treningi</h2>{!c.archived && !c.consent_off && <button className="btn small" onClick={() => setM({ live: true })}><Icon n="plus" size={16} /> {hasLive(c) ? 'Wróć do zapisu treningu' : 'Zapisz trening'}</button>}</div>{m?.live && <Live c={c} w={m.w} from={m.live} reload={q.reload} onClose={() => setM(null)} />}{c.workouts.length ? <More list={c.workouts} first={10}>{(w) => <WorkoutCard key={w.id} w={w}><div className="actions start"><Link className="btn small" to={`/wiadomosci/${c.id}`} state={{ about: `${w.day}, ${dLong(w.date)}: ` }}><Icon n="chat" size={16} /> Napisz o tym treningu</Link>{!!w.by_trainer && <><button className="btn small" onClick={() => setM({ live: true, w })}>Popraw</button><button className="btn small" onClick={async () => await ask('Usunąć ten trening? Zniknie też u podopiecznego.', 'Usuń trening') && await run(() => del(`/workouts/${w.id}`), 'Usunięto trening') && q.reload()}>Usuń trening</button></>}</div></WorkoutCard>}</More> : <Empty title="Brak zapisanych treningów" />}</>}
     {tab === 'dieta' && <Docs kind="diety" list={c.diets} c={c} reload={q.reload} />}
     {tab === 'raporty' && (c.reports.length ? <More list={c.reports} first={5} className="stack">{(r, i) => <Answer key={r.id} r={r} c={c} prev={c.reports[i + 1]} reload={q.reload} />}</More> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
     {tab === 'postepy' && <Progress {...c} />}

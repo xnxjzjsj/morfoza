@@ -7,15 +7,15 @@ import { AddExercise, SetRows } from '../client/Extra.jsx'
 // Trening prowadzony na miejscu: wyniki wpisuje trener. Szkic zostaje na tym urządzeniu, bo trening trwa godzinę, a telefon gaśnie
 const key = (c) => `trening-${c.id}`
 export const hasLive = (c) => !!copy.get(key(c))
-export function Live({ c, w, reload, onClose }) {
+export function Live({ c, w, from, reload, onClose }) {
   const active = !w && c.plans.find((p) => p.active)
   const q = useApi(active ? `/plans/${active.id}` : null)
-  return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, reload, onClose }} days={p.data.days.filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, reload, onClose }} days={[]} />}</Modal>
+  return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, from, reload, onClose }} days={p.data.days.filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, from, reload, onClose }} days={[]} />}</Modal>
 }
-function LiveForm({ c, w, days, reload, onClose }) {
+function LiveForm({ c, w, from, days, reload, onClose }) {
   const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i) return i.sets } return [] }
   const rows = (id, n) => { const p = last(id); return Array.from({ length: n }, (_, k) => ({ w: String((p[k] || p.at(-1))?.w || ''), r: '' })) }
-  const begin = (k) => ({ uid: newId(), k, date: iso(), minutes: '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets) })) })
+  const begin = (k) => ({ uid: newId(), k, date: from?.date || iso(), minutes: from?.minutes || '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets) })) })
   const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(0))
   const [more, setMore] = useState(false), lib = useApi('/exercises'), [run, busy] = useAction()
   const done = s.items.flatMap((i) => i.sets).filter((x) => x.r !== '').length, field = (f) => (e) => setS((o) => ({ ...o, [f]: e.target.value }))
@@ -28,7 +28,7 @@ function LiveForm({ c, w, days, reload, onClose }) {
   }
   return <><form className="form" onSubmit={save}>
     {!w && <Field label="Trening" name="k" options={[...days.map((d, k) => [k, d.name]), [days.length, 'Spoza planu']]} value={s.k} disabled={done > 0} onChange={(e) => setS(begin(Number(e.target.value)))} />}
-    {s.items.map((i, a) => <SetRows key={i.exerciseId} i={i} hint={i.goal && `Plan: ${i.plan} × ${i.goal}`} onChange={(fn) => sets(a, fn)}><IconBtn n="x" type="button" label={`Usuń ćwiczenie: ${i.name}`} onClick={() => setS((o) => ({ ...o, items: o.items.filter((_, k) => k !== a) }))} /></SetRows>)}
+    {s.items.map((i, a) => <SetRows key={i.exerciseId} i={i} hint={i.goal && `Plan: ${i.plan} × ${i.goal}`} onChange={(fn) => sets(a, fn)} foot={<input aria-label={`Uwaga: ${i.name}`} placeholder="Uwaga, na przykład technika" maxLength={500} value={i.note || ''} onChange={(e) => { const note = e.target.value; setS((o) => ({ ...o, items: o.items.map((x, k) => k === a ? { ...x, note } : x) })) }} />}><IconBtn n="x" type="button" label={`Usuń ćwiczenie: ${i.name}`} onClick={() => setS((o) => ({ ...o, items: o.items.filter((_, k) => k !== a) }))} /></SetRows>)}
     <button type="button" className="btn" onClick={() => setMore(true)}>Dodaj ćwiczenie</button>
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} value={s.date} onChange={field('date')} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" value={s.minutes} onChange={field('minutes')} /></div>
     <Field textarea label="Notatka" suffix="podopieczny ją zobaczy" name="note" value={s.note} onChange={field('note')} maxLength={2000} />
