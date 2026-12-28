@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong, newId, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
+import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -55,18 +55,12 @@ const loadDraft = store.get
 // Na telefonie wystarczy to, czego potrzeba bez internetu
 const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...d, workouts: d.workouts.slice(0, 60), reports: d.reports.slice(0, 12) }) }
-// Kolejny dzień planu po ostatnio wykonanym
-const nextDay = (d) => {
-  const days = d.plan.data.days, last = d.workouts.find((w) => days.some((x) => x.name === w.day)), i = days.findIndex((x) => x.name === last?.day)
-  for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
-  return 0
-}
 
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
 const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
-  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
+  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has && d.plan.data.days[k]
   const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
@@ -125,7 +119,7 @@ function Training({ d, draftKey, reload, drop }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
-    {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
+    {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>

@@ -137,3 +137,9 @@ export function swapsFor(item, products) {
   }).filter((x) => x.grams >= item.grams * 0.4 && x.grams <= item.grams * 2.2 && x.off < (kcal < 40 ? 0.8 : 0.45)).sort((a, b) => a.off - b.off).slice(0, 8)
 }
 export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join('')
+// Kolejny dzień planu po ostatnio wykonanym
+export const nextDay = (days, workouts) => {
+  const last = workouts.find((w) => days.some((x) => x.name === w.day)), i = days.findIndex((x) => x.name === last?.day)
+  for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
+  return 0
+}
