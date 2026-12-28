@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
@@ -32,9 +32,11 @@ const PAGE = 200 // tyle wiadomości naraz oddaje serwer
 export function Chat({ clientId, onRead, trainer }) {
   const q = useApi(`/messages/${clientId}`, 5000), about = useLocation().state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
-  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef(), box = useRef(), [old, setOld] = useState({ list: [], more: true }), [seek, setSeek] = useState(false)
+  const key = `czat-${clientId}`, [text, setText] = useState(() => about || copy.get(key) || ''), [pic, setPic] = useState(null), [run, busy] = useAction(), ask = useAsk(), end = useRef(), box = useRef(), tall = useRef(0), [old, setOld] = useState({ list: [], more: true }), [seek, setSeek] = useState(false)
   // W zapasie zostają też wiadomości widoczne teraz, bo nowe wypchną je z ostatniej strony
-  const more = (ms) => run(async () => { const l = await api('GET', `/messages/${clientId}?before=${ms[0].id}`), h = box.current.scrollHeight; setOld({ list: [...l, ...ms], more: l.length === PAGE }); requestAnimationFrame(() => { if (box.current) box.current.scrollTop += box.current.scrollHeight - h }) })
+  const more = (ms) => run(async () => { const l = await api('GET', `/messages/${clientId}?before=${ms[0].id}`); tall.current = box.current?.scrollHeight; setOld({ list: [...l, ...ms], more: l.length === PAGE }) })
+  // Dopiero gdy starsze wiadomości są już na stronie, ale przed pokazaniem jej na ekranie
+  useLayoutEffect(() => { if (tall.current && box.current) box.current.scrollTop += box.current.scrollHeight - tall.current; tall.current = 0 }, [old.list])
   useEffect(() => { copy.set(key, text || null) }, [key, text])
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])

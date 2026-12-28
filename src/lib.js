@@ -149,3 +149,5 @@ export const nextDay = (days, workouts) => {
   for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
   return 0
 }
+// Grupy podopiecznych, alfabetycznie
+export const groupsOf = (list) => [...new Set(list.map((c) => c.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'))

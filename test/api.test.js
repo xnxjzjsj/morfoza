@@ -564,6 +564,15 @@ test('odhaczone posiłki idą za nazwą po zmianie jadłospisu', async () => {
   await t.put(`/diets/${d.id}`, diet('Śniadanie', 'Obiad')); assert.deepEqual(await done(), [0])
 })
 
+test('grupy podopiecznych', async () => {
+  const { t, c, id } = await pair(), other = await pair(), tags = async (x = t) => (await x.get('/clients')).map((k) => k.tag)
+  await t.patch(`/clients/${id}`, { tag: 'Siłownia' }); const b = await t.post('/clients', { name: 'Drugi', tag: 'SIŁOWNIA' }); assert.deepEqual(await tags(), ['Siłownia', 'Siłownia'])
+  await t.patch(`/clients/${b.id}`, { tag: 'online' }); await t.patch(`/clients/${b.id}`, { tag: 'Online' }); assert.deepEqual(await tags(), ['Online', 'Siłownia']); await t.patch(`/clients/${b.id}`, { name: 'Drugi B' }); assert.deepEqual(await tags(), ['Online', 'Siłownia'])
+  await other.t.patch(`/clients/${other.id}`, { tag: 'siłownia' }); assert.deepEqual(await tags(other.t), ['siłownia']) // pisownia innego trenera nie przecieka
+  for (const x of ['/me', '/my/home', '/my/export']) assert.ok(!JSON.stringify(await c.get(x)).includes('Siłownia'), x)
+  await t.patch(`/clients/${id}`, { tag: 'x'.repeat(31) }, 400); await t.patch(`/clients/${id}`, { tag: '' }); assert.deepEqual(await tags(), ['Online', ''])
+})
+
 test('materiały od trenera', async () => {
   const { t, c } = await pair(), other = await pair(), x = { title: 'Zakupy', text: 'lista', url: '' }, { id } = await t.post('/materials', x)
   assert.equal((await c.get('/my/materials'))[0].text, 'lista'); assert.equal((await c.get('/my/home')).materials, 1); assert.deepEqual(await other.c.get('/my/materials'), []); assert.deepEqual(await other.t.get('/materials'), [])

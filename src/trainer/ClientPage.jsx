@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { weekOf, ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
+import { weekOf, ACTIVE, addDays, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { Avatar, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
 import { Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
@@ -9,9 +9,9 @@ import { blank, Start, TplPick } from './Editors.jsx'
 import { hasLive, Live } from './Live.jsx'
 
 export const inviteUrl = (code) => `${location.origin}/dolacz/${code}`
-export const ClientForm = ({ c = {}, onSubmit, busy, submit, isNew }) => <form className="form" onSubmit={(e) => onSubmit(formData(e))}><Field label="Imię i nazwisko" name="name" defaultValue={c.name} required maxLength={80} />
-  <div className="grid2">{isNew && <Field label="E-mail" suffix="opcjonalnie" name="email" type="email" />}<Field label="Telefon" suffix="opcjonalnie" name="phone" type="tel" defaultValue={c.phone} maxLength={40} /><Field label="Początek współpracy" name="start_date" type="date" defaultValue={c.start_date || iso()} required /><Field label="Raport co ile dni" name="report_every" type="number" min="1" max="90" defaultValue={c.report_every || 7} required /><Field label="Treningi w tygodniu" suffix="opcjonalnie" name="weekly" type="number" min="1" max="14" defaultValue={c.weekly || ''} hint="Puste: tyle, ile dni ma plan." /><Field label="Waga docelowa" suffix="kg, opcjonalnie" name="goal_kg" type="number" min="20" max="400" step="0.1" inputMode="decimal" defaultValue={c.goal_kg ?? ''} /></div>
-  <Field label="Cel" name="goal" defaultValue={c.goal} maxLength={500} /><Field textarea label="Zdrowie i ograniczenia" name="health" defaultValue={c.health} maxLength={2000} hint="Kontuzje, choroby, alergie. Widzisz to tylko Ty." /><div className="actions"><button className="btn primary" disabled={busy}>{submit}</button></div></form>
+export const ClientForm = ({ c = {}, onSubmit, busy, submit, isNew }) => { const all = useApi('/clients'); return <form className="form" onSubmit={(e) => onSubmit(formData(e))}><Field label="Imię i nazwisko" name="name" defaultValue={c.name} required maxLength={80} />
+  <div className="grid2">{isNew && <Field label="E-mail" suffix="opcjonalnie" name="email" type="email" />}<Field label="Telefon" suffix="opcjonalnie" name="phone" type="tel" defaultValue={c.phone} maxLength={40} /><Field label="Początek współpracy" name="start_date" type="date" defaultValue={c.start_date || iso()} required /><Field label="Raport co ile dni" name="report_every" type="number" min="1" max="90" defaultValue={c.report_every || 7} required /><Field label="Treningi w tygodniu" suffix="opcjonalnie" name="weekly" type="number" min="1" max="14" defaultValue={c.weekly || ''} hint="Puste: tyle, ile dni ma plan." /><Field label="Waga docelowa" suffix="kg, opcjonalnie" name="goal_kg" type="number" min="20" max="400" step="0.1" inputMode="decimal" defaultValue={c.goal_kg ?? ''} /><Field label="Grupa" suffix="opcjonalnie" name="tag" defaultValue={c.tag} maxLength={30} list="grupy" autoComplete="off" hint="Na przykład: Online. Widzisz ją tylko Ty." /><datalist id="grupy">{groupsOf(all.data || []).map((g) => <option key={g} value={g} />)}</datalist></div>
+  <Field label="Cel" name="goal" defaultValue={c.goal} maxLength={500} /><Field textarea label="Zdrowie i ograniczenia" name="health" defaultValue={c.health} maxLength={2000} hint="Kontuzje, choroby, alergie. Widzisz to tylko Ty." /><div className="actions"><button className="btn primary" disabled={busy}>{submit}</button></div></form> }
 
 const TABS = [['', 'Przegląd'], ['trening', 'Trening'], ['dieta', 'Dieta'], ['raporty', 'Raporty'], ['postepy', 'Postępy'], ['platnosci', 'Płatności']]
 export default function ClientPage() {

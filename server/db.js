@@ -135,6 +135,8 @@ const MIGRATIONS = [
   // Poradniki i linki trenera, wspólne dla jego podopiecznych
   `CREATE TABLE materials (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, text TEXT NOT NULL, url TEXT NOT NULL, updated TEXT NOT NULL);
    CREATE INDEX materials_trainer ON materials (trainer_id);`,
+  // Grupa podopiecznego nadana przez trenera, na przykład „Online”
+  "ALTER TABLE users ADD COLUMN tag TEXT NOT NULL DEFAULT ''",
 ]
 
 export function openDb(path) {

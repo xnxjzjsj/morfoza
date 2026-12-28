@@ -511,14 +511,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   const longDate = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   const monday = () => addDays(day(), -((new Date(day() + 'T00:00:00Z').getUTCDay() + 6) % 7))
-  const clientFields = (b) => ({
+  const clientFields = (b, trainerId, id = 0) => ({
     name: v.text(b.name, 'imię i nazwisko', { max: 80 }), phone: v.text(b.phone, 'telefon', { max: 40, optional: true }),
     goal: v.text(b.goal, 'cel', { max: 500, optional: true }), health: v.text(b.health, 'zdrowie i ograniczenia', { max: 2000, optional: true }),
     report_every: v.num(b.report_every ?? 7, 'co ile dni raport', { min: 1, max: 90, int: true }), start_date: v.date(b.start_date || day(), 'data startu'),
     weekly: v.num(b.weekly ?? 0, 'treningi w tygodniu', { max: 14, optional: true, int: true }) ?? 0,
-    goal_kg: v.num(b.goal_kg, 'waga docelowa', { min: 20, max: 400, optional: true }),
+    goal_kg: v.num(b.goal_kg, 'waga docelowa', { min: 20, max: 400, optional: true }), tag: groupName(b.tag, trainerId, id),
   })
-  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
+  // „online” i „Online” to ta sama grupa: zostaje pisownia, która już jest
+  const groupName = (x, trainerId, id) => { const t = v.text(x, 'grupa', { max: 30, optional: true }); return t && (db.all('SELECT DISTINCT tag FROM users WHERE trainer_id = ? AND id <> ?', trainerId, id).find((r) => r.tag.toLowerCase() === t.toLowerCase())?.tag || t) }
+  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
@@ -528,7 +530,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, monday(), req.user.id)))
   api.post('/clients', (req, res) => {
-    const f = clientFields(req.body)
+    const f = clientFields(req.body, req.user.id)
     const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
@@ -545,9 +547,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.patch('/clients/:id', (req, res) => {
     const c = clientOf(req, req.params.id)
-    const f = clientFields({ ...c, ...req.body })
+    const f = clientFields({ ...c, ...req.body }, req.user.id, c.id)
     const archived = 'archived' in req.body ? (req.body.archived ? 1 : 0) : c.archived
-    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
+    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, tag=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
     res.json({})
   })
   api.delete('/clients/:id', (req, res) => { db.run('DELETE FROM users WHERE id = ?', clientOf(req, req.params.id).id); res.json({}) })
@@ -559,7 +561,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/clients/:id/export', (req, res) => {
     const c = clientOf(req, req.params.id)
-    attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { zdrowie: c.health, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
+    attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { zdrowie: c.health, grupa: c.tag, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
   })
   api.get('/questions', (req, res) => res.json(JSON.parse(req.user.questions)))
   api.put('/questions', (req, res) => { db.run('UPDATE users SET questions = ? WHERE id = ?', JSON.stringify(v.questions(req.body.questions)), req.user.id); res.json({}) })

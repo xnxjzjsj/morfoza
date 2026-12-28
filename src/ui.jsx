@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
-import { nf, dShort, dLong } from './lib.js'
+import { groupsOf, nf, dShort, dLong } from './lib.js'
 
 const P = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 6.500M18 14.500c2.100.700 3.500 2.700 3.500 5.500',
@@ -50,7 +50,8 @@ export function Field({ label, hint, textarea, options, suffix, className = '', 
 }
 // Wybór osób z listy; ids to zaznaczone numery
 export function Whom({ list, ids, onChange }) {
-  return <fieldset className="whom"><legend>Do kogo</legend><button type="button" className="link" onClick={() => onChange(ids.length ? [] : list.map((c) => c.id))}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />{c.name}</label>)}</fieldset>
+  const pick = (all, g) => { const of = list.filter((c) => c.tag === g).map((c) => c.id); onChange(all ? ids.filter((x) => !of.includes(x)) : [...new Set([...ids, ...of])]) }
+  return <fieldset className="whom"><legend>Do kogo</legend>{groupsOf(list).length > 0 && <div className="seg" role="group" aria-label="Grupy">{groupsOf(list).map((g) => { const all = list.every((c) => c.tag !== g || ids.includes(c.id)); return <button type="button" key={g} aria-pressed={all} onClick={() => pick(all, g)}>{g}</button> })}</div>}<button type="button" className="link" onClick={() => onChange(ids.length ? [] : list.map((c) => c.id))}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />{c.name}</label>)}</fieldset>
 }
 // Długa lista pokazuje najpierw najnowsze pozycje
 export function More({ list, first = 8, className = 'stack tight', children }) {
