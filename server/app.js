@@ -376,10 +376,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Numer posiłku w aktywnej diecie; po zmianie diety dzień liczy się od nowa
   my.put('/meals', (req, res) => {
     const u = req.user, date = v.recent(req.body.date, day(), 7), diet = parse(db.get('SELECT id, data FROM diets WHERE client_id = ? AND active = 1', u.id)) || missing()
-    const n = v.num(req.body.meal, 'posiłek', { max: 11, int: true }), total = diet.data.meals.length
-    if (n >= total) missing()
+    const n = v.num(req.body.meal, 'posiłek', { max: 11, int: true }), today = v.mealOn(diet.data, req.body.kind === 'rest' ? 'rest' : 'train'), valid = diet.data.meals.flatMap((m, i) => today(m) ? [i] : []), total = valid.length
+    if (!valid.includes(n)) missing()
     const old = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', u.id, date, diet.id)
-    const done = new Set(old ? JSON.parse(old.done).filter((x) => x < total) : [])
+    const done = new Set(old ? JSON.parse(old.done).filter((x) => valid.includes(x)) : [])
     done[req.body.on ? 'add' : 'delete'](n)
     db.run('INSERT INTO meal_logs VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET diet_id = excluded.diet_id, done = excluded.done, total = excluded.total', u.id, date, diet.id, JSON.stringify([...done].sort((a, b) => a - b)), total)
     res.json({})

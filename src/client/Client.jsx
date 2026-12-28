@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weighings, weekMean, zl } from '../lib.js'
+import { addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { AddExercise, EditWorkout } from './Extra.jsx'
-import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, KindPick, useKind, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -67,7 +67,7 @@ const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.plan
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
-  const week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
+  const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || d.plan?.data.days.length || 0), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
     <div className="stack">
@@ -85,7 +85,7 @@ function Today({ d, user, reload, draftKey }) {
         {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} />{way && <small className={way.done ? 'row-ok' : ''}>{way.done ? 'Cel osiągnięty' : `Do celu: ${nf(way.left)} kg`}</small>}</Link>}</div>}
       {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
-      {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div><ul className="meals">{d.diet.data.meals.map((m, i) => <li key={i}><label><MealCheck diet={d.diet} meals={d.meals} k={i} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
+      {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div>{d.diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<ul className="meals">{mealsOn(d.diet.data, kind).map((m) => <li key={m.k}><label><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
       {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b></li>)}</ul></section>}
     </div></>
 }
@@ -115,7 +115,10 @@ function Habit({ h, date, reload }) {
     <div className="meter"><i style={{ width: Math.min(100, v / h.target * 100) + '%' }} /></div></div>
 }
 
-const DietPage = ({ d, reload }) => d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} reload={reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>
+function DietPage({ d, reload }) {
+  const [kind, setKind] = useKind(d)
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || d.plan?.data.days.length || 3} reload={reload} /></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty></>
+}
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)

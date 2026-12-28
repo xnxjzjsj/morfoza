@@ -454,6 +454,13 @@ test('waga docelowa', async () => {
   assert.equal((await c.get('/my/home')).goal_kg, 62.5); await t.patch(`/clients/${id}`, { archived: 0 }); assert.equal((await t.get(`/clients/${id}`)).goal_kg, 62.5); await t.patch(`/clients/${id}`, { goal_kg: '' }); assert.equal((await t.get(`/clients/${id}`)).goal_kg, null)
 })
 
+test('dieta na dzień treningowy i wolny', async () => {
+  const { t, c, id } = await pair(), item = { name: 'Ryż', grams: 100, kcal: 350, p: 7, f: 1, c: 78 }, target = { kcal: 2000, p: 1, f: 1, c: 1 }, meals = [{ name: 'A', items: [item] }, { name: 'B', on: 'train', items: [item] }, { name: 'C', on: 'rest', items: [item] }]
+  await t.post('/diets', { name: 'D', clientId: id, data: { target, rest: { ...target, kcal: 1700 }, meals } }); const put = (meal, kind, want) => c.put('/my/meals', { date: back(0), meal, on: true, kind }, want), log = async () => { const h = await c.get('/my/home'), m = h.meals.at(-1); return [m.done, m.total] }
+  assert.equal((await c.get('/my/home')).diet.data.rest.kcal, 1700); await put(0, 'train'); await put(1, 'train'); assert.deepEqual(await log(), [[0, 1], 2]); await put(1, 'rest', 404)
+  await put(2, 'rest'); assert.deepEqual(await log(), [[0, 2], 2]); await t.post('/diets', { name: 'E', clientId: id, data: { target, meals } }); assert.equal((await c.get('/my/home')).diet.data.meals[1].on, undefined); await put(2, 'train'); assert.deepEqual(await log(), [[2], 3])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

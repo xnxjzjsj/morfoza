@@ -194,3 +194,4 @@ th { position: relative }
 .notice.soon { margin: 14px 0 0 }
 .chart line.goal { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 8 5 } .chart text.goalt { font-size: 12px; fill: var(--ink) }
 .way { display: grid; gap: 6px; margin: 8px 0 4px } .way .bar { height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden } .way .bar i { display: block; height: 100%; border-radius: 4px; background: var(--brand) }
+.seg.kind { margin: 10px 0; width: fit-content } .aim { display: grid; gap: 12px } .aim + .aim { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) } .aim h3 { margin: 0 } .gh .when { width: auto; min-width: 0 }

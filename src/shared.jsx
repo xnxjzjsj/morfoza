@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
-import { copy } from './offline.js'
+import { DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 
@@ -103,11 +103,18 @@ export function ReportCard({ r, prev, children, onEdit }) {
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
-function Shopping({ diet, onClose }) {
+// Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów
+export function useKind(d) {
+  const key = 'morfoza-dzien', today = iso(), [pick, setPick] = useState(() => store.get(key))
+  return [pick?.date === today && pick.id === d.diet?.id ? pick.kind : usualKind(d.workouts, today), (kind) => { const x = { date: today, id: d.diet.id, kind }; store.set(key, x); setPick(x) }]
+}
+export const KindPick = ({ kind, onPick }) => <div className="seg kind" role="group" aria-label="Rodzaj dnia">{Object.entries(DAY_KINDS).map(([k, l]) => <button type="button" key={k} aria-pressed={kind === k} onClick={() => onPick(k)}>{l}</button>)}</div>
+function Shopping({ diet, kind, week, onClose }) {
   const [days, setDays] = useState(3), [run] = useAction(), sum = new Map()
-  for (const i of diet.data.meals.flatMap((m) => m.items)) sum.set(i.name, (sum.get(i.name) || 0) + i.grams * days)
+  const split = !!diet.data.rest, train = days === 1 ? Number(kind === 'train') : Math.min(days, Math.max(1, Math.round(days * week / 7)))
+  for (const [k, n] of split ? [['train', train], ['rest', days - train]] : [['train', days]]) for (const i of mealsOn(diet.data, k).flatMap((m) => m.items)) sum.set(i.name, (sum.get(i.name) || 0) + i.grams * n)
   const list = [...sum].filter(([, g]) => g > 0).sort((a, b) => a[0].localeCompare(b[0], 'pl')), amount = (g) => g >= 1000 ? `${nf(g / 1000, 2)} kg` : `${nf(g, 0)} g`
-  return <Modal title="Lista zakupów" onClose={onClose}><div className="between"><span id="days">Na ile dni?</span><div className="seg" role="group" aria-labelledby="days">{[1, 3, 5, 7].map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}</div></div>
+  return <Modal title="Lista zakupów" onClose={onClose}><div className="between"><span id="days">Na ile dni?</span><div className="seg" role="group" aria-labelledby="days">{[1, 3, 5, 7].map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}</div></div>{split && <p className="muted">Dni treningowe: {train}, wolne: {days - train}.</p>}
     <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
 }
 // Czysta, jasna kartka do druku albo zapisania jako PDF; na ekranie jej nie widać (.print w styles.css)
@@ -121,24 +128,24 @@ export function PrintBtn({ doc, plan, className = 'btn' }) {
   }, [n])
   if (import.meta.env.VITE_PREVIEW) return null
   const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
-  return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> Drukuj lub PDF</button>{n > 0 && createPortal(<div className="print"><h1>{doc.name}</h1>{!plan && <p>{m(d.meals.flatMap((x) => x.items))}</p>}{d.note && <p className="pre">{d.note}</p>}
+  return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> Drukuj lub PDF</button>{n > 0 && createPortal(<div className="print"><h1>{doc.name}</h1>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
     {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {i.reps}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
-      : d.meals.map((x, k) => <section key={k}><h2>{x.name}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}</div>, document.body)}</>
+      : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}</div>, document.body)}</>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
-export function MealCheck({ diet, meals, k, reload }) {
+export function MealCheck({ diet, meals, k, kind, reload }) {
   const today = iso(), done = DONE(meals, diet.id, today).includes(k), [on, setOn] = useState(done), [run] = useAction()
   useEffect(() => setOn(done), [done])
-  return <input type="checkbox" className="mealtick" checked={on} aria-label={`Zjedzone: ${diet.data.meals[k].name}`} onChange={async (e) => { const x = e.target.checked; setOn(x); if (await run(() => put('/my/meals', { date: today, meal: k, on: x }))) reload(); else setOn(!x) }} />
+  return <input type="checkbox" className="mealtick" checked={on} aria-label={`Zjedzone: ${diet.data.meals[k].name}`} onChange={async (e) => { const x = e.target.checked; setOn(x); if (await run(() => put('/my/meals', { date: today, meal: k, on: x, kind }))) reload(); else setOn(!x) }} />
 }
 const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
 function Swaps({ item, onClose }) {
   const q = useApi('/my/products', 0, PRODUCTS)
   return <Modal title={`Zamiast: ${item.name}, ${nf(item.grams)} g`} onClose={onClose}><p className="muted">Tyle samo kalorii i podobny skład. Omijaj produkty, na które masz alergię lub nietolerancję.</p><Load q={q}>{(all) => { const list = swapsFor(item, all); return list.length ? <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>B {nf(x.p * x.grams / 100, 0)} · T {nf(x.f * x.grams / 100, 0)} · W {nf(x.c * x.grams / 100, 0)} g</small></span><b className="num">{nf(x.grams, 0)} g</b></li>)}</ul> : <Empty title="Nie znamy dobrego zamiennika">Napisz do trenera, czym możesz to zastąpić.</Empty> }}</Load></Modal>
 }
-export const DietView = ({ diet, meals, reload }) => { const [shop, setShop] = useState(false), [swap, setSwap] = useState(null); return <div className="stack">
-  <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} onClose={() => setShop(false)} />}<MacroBar sum={macros(diet.data.meals.flatMap((m) => m.items))} target={diet.data.target} />{swap && <Swaps item={swap} onClose={() => setSwap(null)} />}{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
-  {diet.data.meals.map((m, k) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} reload={reload} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
+export const DietView = ({ diet, meals, kind, setKind, week, reload }) => { const [shop, setShop] = useState(false), [swap, setSwap] = useState(null); return <div className="stack">
+  <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} kind={kind} week={week} onClose={() => setShop(false)} />}{diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<MacroBar sum={macros(mealsOn(diet.data, kind).flatMap((m) => m.items))} target={targetOn(diet.data, kind)} />{swap && <Swaps item={swap} onClose={() => setSwap(null)} />}{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
+  {mealsOn(diet.data, kind).map(({ k, ...m }) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} kind={kind} reload={reload} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
     <ul className="ingredients">{m.items.map((i, j) => <li key={j}><button type="button" className="ing" title="Pokaż zamienniki" onClick={() => setSwap(i)}><span>{i.name}</span><Icon n="swap" size={15} /></button><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}</div> }
 
 const dl = (path, label, cls = 'btn') => !import.meta.env.VITE_PREVIEW && <a className={cls} href={'/api' + path} download>{label}</a>

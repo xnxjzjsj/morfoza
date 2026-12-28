@@ -102,6 +102,12 @@ export async function toJpeg(file) {
 export const fold = (t) => t.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 // Liczba nieprzeczytanych wiadomości na ikonie aplikacji (tam, gdzie telefon to potrafi)
 export const appBadge = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}) } catch { /* brak obsługi */ } }
+// Dieta z osobnym wariantem na dni bez treningu (data.rest); k to numer posiłku w całej diecie
+export const DAY_KINDS = { train: 'Dzień treningowy', rest: 'Dzień wolny' }
+export const mealsOn = (data, kind) => data.meals.map((m, k) => ({ ...m, k })).filter((m) => !data.rest || !m.on || m.on === kind)
+export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.target
+// Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest
+export const usualKind = (workouts, today) => workouts.some((w) => w.date === today) || [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1 ? 'train' : 'rest'
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
 // Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
 const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne']
