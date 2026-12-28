@@ -6,7 +6,7 @@ import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 
-const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
+export const linkify = (t) => t.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer noopener">{x}</a> : x)
 // Zwroty, których trener używa często. Wybrany trafia na koniec pisanego tekstu.
 export function Phrases({ text, onPick }) {
   const [open, setOpen] = useState(false)

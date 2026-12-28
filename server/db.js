@@ -132,6 +132,9 @@ const MIGRATIONS = [
   `ALTER TABLE events ADD COLUMN answer TEXT NOT NULL DEFAULT '';`,
   // Jedzenie spoza jadłospisu, własnymi słowami
   `CREATE TABLE food_notes (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (client_id, date));`,
+  // Poradniki i linki trenera, wspólne dla jego podopiecznych
+  `CREATE TABLE materials (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, text TEXT NOT NULL, url TEXT NOT NULL, updated TEXT NOT NULL);
+   CREATE INDEX materials_trainer ON materials (trainer_id);`,
 ]
 
 export function openDb(path) {

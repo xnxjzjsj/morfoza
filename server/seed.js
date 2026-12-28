@@ -63,6 +63,7 @@ db.tx(() => {
     db.insert('messages', { client_id: id, from_trainer: 1, text: 'Hej! Plan jest już w aplikacji. Daj znać, jeśli coś będzie niejasne.', sent: at(-6), read: 1 })
     db.insert('messages', { client_id: id, from_trainer: 0, text: ['Czy w piątek mogę zamienić wykroki na suwnicę?', 'Dzięki, wszystko jasne.', 'Przepraszam za ciszę, wracam w poniedziałek.', 'Super, dziękuję!'][k], sent: at(-1, 16 + k % 3), read: k === 0 || k === 2 ? 0 : 1 })
     db.insert('events', { trainer_id: t, client_id: id, title: ['Konsultacja wideo', 'Trening w klubie', 'Konsultacja wideo', 'Trening w klubie'][k], date: day(k), time: ['17:00', '18:30', '12:00', '08:00'][k], minutes: k % 2 ? 60 : 30 })
+    if (k === 0) for (const [title, text, url] of [['Jak zacząć', 'Raport wysyłaj w dniu terminu, najlepiej rano.\nWagę zapisuj po przebudzeniu, przed śniadaniem.\nGdy coś boli, przerwij ćwiczenie i napisz na czacie.', ''], ['Zakupy na redukcji', 'Połowa wózka to warzywa i owoce. Do tego chude mięso, ryby, nabiał i produkty zbożowe z pełnego ziarna. Gotową listę zakupów masz w zakładce Dieta.', '']]) db.insert('materials', { trainer_id: t, title, text, url, updated: at(-20) })
     if (k === 0) db.insert('notes', { client_id: id, text: 'Pracuje zmianowo, treningi najlepiej planować na rano.', created: at(-30) })
   })
   db.insert('users', { role: 'client', name: 'Ewa Lis', goal: 'Powrót do formy po przerwie', trainer_id: t, start_date: day(), invite: inviteCode(), invite_until: Date.now() + INVITE_MS })

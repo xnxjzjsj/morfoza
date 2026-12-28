@@ -206,3 +206,4 @@ th { position: relative }
 .wcard summary .tag { margin-left: 8px } .edsets > input { margin-top: 6px; text-align: left !important }
 .rows .answer, .answer { display: flex; align-items: center; gap: 4px } .answer.yes { color: var(--brand) } .answer.no { color: var(--bad) } .ev.no { background: var(--bad-soft); border-color: #5a2925 } .ev.no > b { color: var(--bad) } .rows > li:has(> .going) { flex-wrap: wrap } .rows > li > .going { flex: 1 0 100% } .going button { flex: 1 }
 .after { margin-top: 14px } .food > div { padding: 10px 0; border-top: 1px solid var(--line) } .food > div:first-child { border: 0; padding-top: 0 } .food p { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere }
+.guide > .pre { margin: 0; padding: 0 20px 18px; color: var(--ink) } .guide > .actions { margin: 0; padding: 0 20px 18px }

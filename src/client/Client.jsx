@@ -4,7 +4,7 @@ import { repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, del, dLong,
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
-import { AddExercise, EditWorkout, FoodNote, Week } from './Extra.jsx'
+import { AddExercise, EditWorkout, FoodNote, Guides, Week } from './Extra.jsx'
 import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, KindPick, useKind, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -30,6 +30,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
+      <Route path="materialy" element={<Guides />} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}>{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>
@@ -82,6 +83,7 @@ function Today({ d, user, reload, draftKey }) {
       {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
       {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div>{d.diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<ul className="meals">{mealsOn(d.diet.data, kind).map((m) => <li key={m.k}><label><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
       {d.events.length > 0 && <section className="panel"><h2>Spotkania</h2><ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b><Going e={e} reload={reload} /></li>)}</ul></section>}
+      {d.materials > 0 && <Link className="notice plain" to="/materialy"><Icon n="book" /><span><b>Materiały od trenera</b><small>{plural(d.materials, 'poradnik albo link', 'poradniki i linki', 'poradników i linków')}</small></span><Icon n="right" /></Link>}
     </div></>
 }
 // Druga próba tego samego przycisku cofa odpowiedź

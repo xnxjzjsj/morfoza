@@ -295,6 +295,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       .map((h) => ({ ...h, logs: Object.fromEntries(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l.value])) }))
   }
   // Ważenia między raportami; waga z raportu dokłada się dopiero w przeglądarce
+  const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
   const foodOf = (id, from = '') => db.all('SELECT date, text FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from)
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zapisuje stan z danego dnia: puste pola znikają, a pusty komplet usuwa pomiar
@@ -360,7 +361,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), food: foodOf(u.id, day(-90)), meals: mealsOf(u.id),
+      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -424,6 +425,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('INSERT INTO meal_logs VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET diet_id = excluded.diet_id, done = excluded.done, total = excluded.total', u.id, date, diet.id, JSON.stringify([...done].sort((a, b) => a - b)), total)
     res.json({})
   })
+  my.get('/materials', (req, res) => res.json(materialsOf(req.user.trainer_id)))
   my.put('/food', (req, res) => {
     const date = v.recent(req.body.date, day(), 7), t = v.text(req.body.text, 'opis', { max: 1000, optional: true })
     if (t) db.run('INSERT INTO food_notes VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET text = excluded.text', req.user.id, date, t); else db.run('DELETE FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)
@@ -608,7 +610,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!db.run(`DELETE FROM ${t} WHERE id = ? AND trainer_id = ?`, idOf(req.params.id), req.user.id).changes) missing()
     res.json({})
   })
-  ;['exercises', 'products', 'plans', 'diets'].forEach(removable)
+  ;['exercises', 'products', 'plans', 'diets', 'materials'].forEach(removable)
 
   const change = (req, t, row) => {
     const k = Object.keys(row)
@@ -618,6 +620,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     api.post(`/${t}`, (req, res) => res.status(201).json({ id: db.insert(t, { trainer_id: req.user.id, ...read(req.body) }) }))
     api.put(`/${t}/:id`, (req, res) => { change(req, t, read(req.body)); res.json({}) })
   }
+  api.get('/materials', (req, res) => res.json(materialsOf(req.user.id)))
+  editable('materials', (b) => {
+    const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), updated: now() }
+    return row.text || row.url ? row : v.bad('Dodaj treść albo link.')
+  })
   editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
   // Dwa puste pola przywracają wskazówkę ze wspólnej bazy
   api.put('/exercises/:id/tip', (req, res) => {

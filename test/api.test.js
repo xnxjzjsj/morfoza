@@ -535,6 +535,13 @@ test('jedzenie spoza jadłospisu', async () => {
   await c.put('/my/food', { date: back(20), text: 'x' }, 400); assert.equal((await c.get('/my/export')).poza_jadlospisem.length, 1); await c.put('/my/food', { date: back(1), text: ' ' }); assert.deepEqual(await food(), [])
 })
 
+test('materiały od trenera', async () => {
+  const { t, c } = await pair(), other = await pair(), x = { title: 'Zakupy', text: 'lista', url: '' }, { id } = await t.post('/materials', x)
+  assert.equal((await c.get('/my/materials'))[0].text, 'lista'); assert.equal((await c.get('/my/home')).materials, 1); assert.deepEqual(await other.c.get('/my/materials'), []); assert.deepEqual(await other.t.get('/materials'), [])
+  await t.post('/materials', { title: 'A' }, 400); await t.post('/materials', { title: 'A', url: 'javascript:alert(1)' }, 400); await other.t.put(`/materials/${id}`, x, 404); await other.t.del(`/materials/${id}`, 404)
+  await t.put(`/materials/${id}`, { ...x, title: 'Nowe' }); assert.equal((await c.get('/my/materials'))[0].title, 'Nowe'); await t.del(`/materials/${id}`); assert.deepEqual(await c.get('/my/materials'), [])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

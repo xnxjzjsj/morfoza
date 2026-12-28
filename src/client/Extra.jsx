@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, UNITS } from '../lib.js'
-import { Empty, Field, formData, IconBtn, Modal, useAction } from '../ui.jsx'
+import { addDays, dLong, dShort, fold, iso, lastWeek, nf, put, UNITS, useApi } from '../lib.js'
+import { Empty, Field, formData, Head, IconBtn, Load, Modal, useAction } from '../ui.jsx'
+
+import { copy } from '../offline.js'
+import { linkify } from '../shared.jsx'
 
 const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
 export function Week({ d }) {
@@ -42,4 +45,10 @@ export function FoodNote({ food = [], reload }) {
   return <section className="panel"><div className="between"><h2>Coś spoza jadłospisu?</h2><div className="seg" role="group" aria-label="Dzień">{['Dzisiaj', 'Wczoraj'].map((l, k) => <button key={l} type="button" aria-pressed={back === k} onClick={() => setBack(k)}>{l}</button>)}</div></div>
     <form className="form" key={date} onSubmit={(e) => { const { text } = formData(e); run(() => put('/my/food', { date, text }).then(reload), text.trim() ? 'Zapisano' : 'Usunięto wpis') }}><textarea name="text" rows={2} maxLength={1000} aria-label="Co to było" placeholder="Na przykład: kawałek ciasta i latte" defaultValue={was} />
       <div className="between"><small className="muted">Trener to zobaczy.</small><button className="btn" disabled={busy}>Zapisz</button></div></form></section>
+}
+// Poradniki i linki od trenera; ostatnia wersja zostaje w telefonie, więc działa też bez internetu
+const KEEP = { get: () => copy.get('materialy'), set: (d) => copy.set('materialy', d) }
+export function Guides() {
+  const q = useApi('/my/materials', 0, KEEP)
+  return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(list) => list.length ? <div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b></summary>{x.text && <p className="pre">{linkify(x.text)}</p>}{x.url && <div className="actions start"><a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a></div>}</details>)}</div> : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
 }

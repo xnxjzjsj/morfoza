@@ -37,8 +37,8 @@ export function email(v) {
 }
 export const password = (v) => (typeof v === 'string' && v.length >= 8 && v.length <= 200) ? v : bad('Hasło musi mieć co najmniej 8 znaków.')
 export function url(v) {
-  const s = text(v, 'link do filmu', { max: 500, optional: true })
-  return !s || /^https?:\/\/\S+$/i.test(s) ? s : bad('Link do filmu musi zaczynać się od https://')
+  const s = text(v, 'link', { max: 500, optional: true })
+  return !s || /^https?:\/\/\S+$/i.test(s) ? s : bad('Link musi zaczynać się od https://')
 }
 const list = (v, label, max) => Array.isArray(v) && v.length <= max ? v.map((x) => x ?? {}) : bad(`Nieprawidłowa lista: ${label}.`)
 const opt = (max) => ({ max, optional: true })

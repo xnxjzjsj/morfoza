@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi } from '../lib.js'
 import { PrintBtn } from '../shared.jsx'
+import { Materials } from './Materials.jsx'
 import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, MacroBar, Modal, useAction, Whom } from '../ui.jsx'
 
 const PATH = { plany: '/plans', diety: '/diets' }
@@ -139,7 +140,7 @@ function Picker({ kind, into, onPick, onClose }) {
 
 export function Library() {
   const [kind, setKind] = useState('exercises')
-  return <><Head icon="book" title="Baza" sub="Ćwiczenia i produkty, z których układasz plany" /><div className="filters"><div className="seg" role="group" aria-label="Rodzaj">{[['exercises', 'Ćwiczenia'], ['products', 'Produkty']].map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div></div><LibraryList key={kind} kind={kind} /></>
+  return <><Head icon="book" title="Baza" sub="Ćwiczenia, produkty i materiały dla podopiecznych" /><div className="filters"><div className="seg" role="group" aria-label="Rodzaj">{[['exercises', 'Ćwiczenia'], ['products', 'Produkty'], ['materials', 'Materiały']].map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div></div>{kind === 'materials' ? <Materials /> : <LibraryList key={kind} kind={kind} />}</>
 }
 function LibraryList({ kind }) {
   const food = kind === 'products', q = useApi('/' + kind), [found, filters] = useSearch(q.data, food), [add, setAdd] = useState(null), [rm, setRm] = useState(null), [tip, setTip] = useState(null), [run, busy] = useAction()
