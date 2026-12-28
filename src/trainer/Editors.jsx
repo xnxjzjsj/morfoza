@@ -65,7 +65,7 @@ let uid = 0
 const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i) => ({ ...i, key: ++uid })) }))
 function EditorForm({ kind, doc, reload }) {
   const plan = kind === 'plany', group = plan ? 'days' : 'meals'
-  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false)
+  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false), [borrow, setBorrow] = useState(false)
   const ask = useAsk(), lib = useApi(plan ? '/exercises' : null)
   useTitle(name)
   const fit = macros(d.meals?.flatMap((m) => m.items) || []).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
@@ -80,7 +80,7 @@ function EditorForm({ kind, doc, reload }) {
   const add = (x) => { setGroup(pick, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, ...(x.unit ? { sets: x.unit === 'min' ? 1 : 3, reps: x.unit === 'min' ? '20' : '30', rir: '' } : { sets: 3, reps: '8-12', rir: '2' }), rest: x.unit === 'min' ? 0 : 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   const numIn = (g, i, it, key, label, p) => <label className="mini"><span>{label}</span><input value={it[key]} aria-label={`${it.name}: ${label}`} onChange={(e) => setItem(g, i, { [key]: e.target.value })} {...p} /></label>
-  return <>{start && <Start kind={kind} doc={{ ...doc, name }} before={dirty ? store : null} reload={reload} onClose={() => setStart(false)} />}{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
+  return <>{borrow && <Borrow kind={kind} group={group} onPick={({ on, ...x }) => { setGroups((l) => [...l, ...withKeys([x])]); setBorrow(false) }} onClose={() => setBorrow(false)} />}{start && <Start kind={kind} doc={{ ...doc, name }} before={dirty ? store : null} reload={reload} onClose={() => setStart(false)} />}{calc && <Calc clientId={doc.client_id} onClose={() => setCalc(false)} onSet={(t) => change({ ...d, target: t })} />}<form className="editor" onSubmit={save}>
     <div className="between"><Link className="crumb" to={doc.client_id ? `/podopieczni/${doc.client_id}/${plan ? 'trening' : 'dieta'}` : `/${kind}`}><Icon n="left" size={16} /> {doc.client || 'Szablony'}</Link><PrintBtn doc={{ name, data: d }} plan={plan} className="btn small" /></div>
     <h1 className="sr">{plan ? 'Edycja planu' : 'Edycja diety'}</h1>
     <input className="title" aria-label="Nazwa" value={name} required maxLength={120} onChange={(e) => { setName(e.target.value); setDirty(true) }} />
@@ -98,6 +98,7 @@ function EditorForm({ kind, doc, reload }) {
       <button type="button" className="btn small" onClick={() => setPick(g)}><Icon n="plus" size={16} /> {plan ? 'Dodaj ćwiczenie' : 'Dodaj produkt'}</button>
       {!plan && <Field textarea label="Przygotowanie" suffix="opcjonalnie" value={x.recipe} maxLength={3000} onChange={(e) => setGroup(g, { recipe: e.target.value })} />}</section>)}
     <button type="button" className="btn addg" disabled={d[group].length >= (plan ? 14 : 12)} onClick={() => setGroups((l) => [...l, { key: ++uid, name: plan ? `Trening ${String.fromCharCode(65 + l.length)}` : 'Posiłek', items: [], ...(!plan && { recipe: '' }) }])}><Icon n="plus" /> {plan ? 'Dodaj dzień treningowy' : 'Dodaj posiłek'}</button>
+    <button type="button" className="btn addg" disabled={d[group].length >= (plan ? 14 : 12)} onClick={() => setBorrow(true)}><Icon n="copy" /> {plan ? 'Wstaw dzień z szablonu' : 'Wstaw posiłek z szablonu'}</button>
     <section className="panel"><Field textarea label="Uwagi do całości" suffix="opcjonalnie" value={d.note} maxLength={4000} onChange={(e) => change({ ...d, note: e.target.value })} />{plan && <label className="check"><input type="checkbox" checked={d.hint !== false} onChange={(e) => change({ ...d, hint: e.target.checked })} /><span>Podpowiadaj większy ciężar<small>Gdy ostatnio wszystkie serie doszły do górnej granicy powtórzeń, podopieczny zobaczy propozycję w trakcie treningu.</small></span></label>}</section>
     <div className="savebar"><span className="muted">{dirty ? 'Masz niezapisane zmiany' : 'Wszystko zapisane'}</span>{doc.client_id && <button type="button" className="btn" disabled={busy || dirty} onClick={() => run(() => post(`${PATH[kind]}/${doc.id}/copy`), 'Zapisano jako szablon')}>Zapisz jako szablon</button>}<button className="btn primary" disabled={busy || !dirty}>Zapisz</button></div>
     {pick !== null && <Picker kind={plan ? 'exercises' : 'products'} into={d[group][pick].name} onPick={add} onClose={() => setPick(null)} />}
@@ -106,6 +107,13 @@ function EditorForm({ kind, doc, reload }) {
 }
 
 // Tygodniowa objętość: ile serii przypada na partię, gdy każdy dzień planu robi się raz
+// Posiłki albo dni ze wszystkich szablonów; te same powtórzone w kilku szablonach pokazujemy raz
+function Borrow({ kind, group, onPick, onClose }) {
+  const q = useApi(PATH[kind]), [text, setText] = useState(''), t = fold(text.trim())
+  return <Modal title={kind === 'plany' ? 'Wstaw dzień z szablonu' : 'Wstaw posiłek z szablonu'} onClose={onClose}><input type="search" aria-label="Szukaj" placeholder={kind === 'plany' ? 'Nazwa dnia albo ćwiczenie' : 'Nazwa posiłku albo produkt'} value={text} onChange={(e) => setText(e.target.value)} />
+    <Load q={q}>{(docs) => { const seen = new Set(), list = docs.flatMap((x) => x.data[group].map((g) => ({ g, from: x.name, items: g.items.map((i) => i.name).join(', ') }))).filter(({ g, items }) => { const k = JSON.stringify([g.name, g.items]); return items && !seen.has(k) && seen.add(k) && fold(`${g.name} ${items}`).includes(t) })
+      return list.length ? <ul className="rows">{list.slice(0, 40).map((x, i) => <li key={i}><span><b>{x.g.name}</b><small>{x.items}</small><small>{x.from}{group === 'meals' && `, ${nf(macros(x.g.items).kcal, 0)} kcal`}</small></span><button type="button" className="btn small" aria-label={`Wstaw: ${x.g.name}, ${x.from}`} onClick={() => onPick(x.g)}>Wstaw</button></li>)}</ul> : <Empty title={t ? 'Nic nie znaleziono' : 'Szablony są jeszcze puste'} /> }}</Load></Modal>
+}
 function Sets({ days, lib }) {
   const by = {}
   if (lib) for (const i of days.flatMap((x) => x.items)) { const m = lib.find((x) => x.id === i.exerciseId)?.muscle || 'Inne'; by[m] = (by[m] || 0) + (Number(i.sets) || 0) }

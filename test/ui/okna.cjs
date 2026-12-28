@@ -8,7 +8,7 @@ const run=async(mail,list)=>{const c=await b.newContext({viewport:{width:320,hei
   await p.screenshot({path:S+name.replace(/\W/g,'')+'.png'});await p.keyboard.press('Escape');await p.waitForSelector('dialog[open]',{state:'detached'});console.log('ok  ',name)}catch(e){console.log('FAIL',name,e.message.split('\n').slice(0,3).join(' '))}}await c.close()}
 const go=(...sel)=>async(p)=>{for(const s of sel)await p.locator(s).first().click()}
 await Promise.all([run('trener@demo.pl',[
- ['szablon-wiele','/plany',go('[aria-label^="Przypisz:"]')],['szablon-jeden','/podopieczni/2/trening',go('text=Przypisz z szablonu')],['gotowe','/diety',go('text=Gotowe diety')],
+ ['szablon-wiele','/plany',go('[aria-label^="Przypisz:"]')],['szablon-jeden','/podopieczni/2/trening',go('text=Przypisz z szablonu')],['wstaw','/diety/1',go('text=Wstaw posiłek z szablonu')],['gotowe','/diety',go('text=Gotowe diety')],
  ['start','/podopieczni/2/trening',async(p)=>{await p.click('text=Ułóż nowy plan');await p.click('text=Ustaw start')}],['nawyk','/podopieczni/2',go('[aria-label^="Popraw nawyk"]')],['notatka','/podopieczni/2',go('[aria-label="Popraw notatkę"]')],['dane','/podopieczni/2',go('text=Edytuj dane')],['zapotrzebowanie','/diety/1',go('text=Policz zapotrzebowanie')],
  ['wybierak','/plany/1',go('text=Dodaj ćwiczenie')],['wielu','/wiadomosci',go('text=Napisz do wielu')],['spotkanie','/kalendarz',go('.btn.primary')],['platnosc','/podopieczni/2/platnosci',go('.btn.primary')]]),
 run('klient@demo.pl',[
