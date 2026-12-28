@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, weighings, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
 import { copy, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -74,7 +74,7 @@ export function Progress({ reports, workouts, weights, goal_kg, oldBest = [] }) 
   const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map(oldBest.map((x) => [x.id, x]))
   for (const w of [...workouts].reverse()) for (const i of w.items) {
     const top = LIFT[how][2](i.sets)
-    for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date })
+    for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date, u: i.u })
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
   const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
@@ -89,7 +89,7 @@ export function Progress({ reports, workouts, weights, goal_kg, oldBest = [] }) 
         <tbody>{reports.map((r) => <tr key={r.id}><td>{dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r.data[k] == null ? '–' : nf(r.data[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
-      {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{nf(x.w, 2)} kg × {nf(x.r)}</b></li>)}</ul></details>}</section>
+      {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
     <Compare reports={reports} />
   </div>
 }
@@ -116,7 +116,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')} · {nf(volume(w), 0)} kg{w.waiting && <span className="tag">czeka na wysłanie</span>}</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => s.w ? `${nf(s.w, 2)} kg × ${nf(s.r)}` : nf(s.r)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 // Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów
 export function useKind(d) {
@@ -144,7 +144,7 @@ export function PrintBtn({ doc, plan, className = 'btn' }) {
   if (import.meta.env.VITE_PREVIEW) return null
   const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
   return <><button type="button" className={className} onClick={() => setN(n + 1)}><Icon n="print" size={18} /> Drukuj lub PDF</button>{n > 0 && createPortal(<div className="print"><h1>{doc.name}</h1>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
-    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {i.reps}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
+    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
       : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}</div>, document.body)}</>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie

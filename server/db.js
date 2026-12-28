@@ -120,6 +120,8 @@ const MIGRATIONS = [
   // Od kiedy podopieczny używa tej wersji; dla dotychczasowych: dzień ostatniej zmiany
   `ALTER TABLE plans ADD COLUMN since TEXT; ALTER TABLE diets ADD COLUMN since TEXT;
    UPDATE plans SET since = substr(updated, 1, 10) WHERE active = 1; UPDATE diets SET since = substr(updated, 1, 10) WHERE active = 1;`,
+  // Ćwiczenie na czas albo dystans: '' powtórzenia, 's', 'min', 'm'
+  `ALTER TABLE exercises ADD COLUMN unit TEXT NOT NULL DEFAULT '';`,
 ]
 
 export function openDb(path) {
@@ -155,5 +157,7 @@ export function openDb(path) {
     for (const [name, kcal, p, f, c, kind] of pr) db.insert('products', { name, kcal, p, f, c, kind })
     if (old) for (const [name, , , , , kind] of PRODUCTS) db.run('UPDATE products SET kind = ? WHERE trainer_id IS NULL AND name = ?', kind, name)
   })
+  // Jednostkę ćwiczeń wspólnych podaje ich wskazówka
+  for (const [unit, word] of [['s', 'sekundy'], ['min', 'minuty'], ['m', 'metry']]) db.run("UPDATE exercises SET unit = ? WHERE trainer_id IS NULL AND unit = '' AND tip LIKE ?", unit, `%Powtórzenia to ${word}%`)
   return db
 }

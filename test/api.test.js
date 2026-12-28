@@ -480,6 +480,14 @@ test('rekordy i zaległe płatności starsze niż ostatnia strona', async () => 
   await t.post('/payments', { clientId: id, title: 'Zaległa', amount: 100, due: back(40) }); await t.post('/payments', { clientId: id, title: 'Seria', amount: 100, due: back(-1), months: 24 }); assert.ok((await c.get('/my/home')).payments.some((p) => p.title === 'Zaległa'))
 })
 
+test('ćwiczenia na czas mają jednostkę w planie i historii', async () => {
+  const { t, c, id } = await pair(), all = await t.get('/exercises'), plank = all.find((x) => x.name === 'Plank'), run = all.find((x) => x.name === 'Bieg'); assert.deepEqual([plank.unit, run.unit, all.find((x) => x.name === 'Hip thrust').unit], ['s', 'min', ''])
+  const mine = await t.post('/exercises', { name: 'Skakanka', muscle: 'Cardio', unit: 'min' }); await t.post('/exercises', { name: 'Zła', muscle: 'Cardio', unit: '<b>' }); assert.equal((await t.get('/exercises')).find((x) => x.name === 'Zła').unit, '')
+  await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', items: [{ exerciseId: plank.id, name: 'Plank', sets: 3, reps: '45', rest: 60 }, { exerciseId: 1, name: 'x', sets: 1, reps: '5', rest: 0 }] }] } })
+  await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: mine.id, name: 'Skakanka', sets: [{ w: 0, r: 10 }] }] }); const h = await c.get('/my/home')
+  assert.deepEqual(h.plan.data.days[0].items.map((i) => i.u), ['s', undefined]); assert.equal(h.workouts[0].items[0].u, 'min'); assert.equal((await t.get(`/clients/${id}`)).workouts[0].items[0].u, 'min')
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })

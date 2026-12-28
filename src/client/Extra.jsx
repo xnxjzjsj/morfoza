@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dLong, dShort, fold, iso, lastWeek, nf, put } from '../lib.js'
+import { dLong, dShort, fold, iso, lastWeek, nf, put, UNITS } from '../lib.js'
 import { Empty, Field, IconBtn, Modal, useAction } from '../ui.jsx'
 
 const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
@@ -28,7 +28,7 @@ export function EditWorkout({ w, reload, onClose }) {
   return <Modal title={`${w.day}, ${dLong(w.date)}`} onClose={onClose}><form className="form" onSubmit={save}>
     {items.map((i, a) => <fieldset className="edsets" key={a}><legend>{i.name}</legend>{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
       <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onChange={(e) => sets(a, (l) => l.map((x, k) => k === n ? { ...x, w: e.target.value } : x))} /><span className="muted">kg ×</span>
-      <input type="number" min="0" max="1000" step="any" inputMode="decimal" required aria-label={`${i.name}, seria ${n + 1}, powtórzenia`} value={s.r} onChange={(e) => sets(a, (l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
+      <input type="number" min="0" max="1000" step="any" inputMode="decimal" required aria-label={`${i.name}, seria ${n + 1}, ${UNITS[i.u || ''].toLowerCase()}`} value={s.r} onChange={(e) => sets(a, (l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
       <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => sets(a, (l) => l.filter((_, k) => k !== n))} /></div>)}
       <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => sets(a, (l) => [...l, l.at(-1) || { w: '', r: '' }])}>Dodaj serię</button></fieldset>)}
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} defaultValue={w.date} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" defaultValue={w.minutes ?? ''} /></div>

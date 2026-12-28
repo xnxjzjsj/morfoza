@@ -93,6 +93,9 @@ export function weekMean(pts, to = iso()) {
   return l.length ? { n: l.length, value: l.reduce((s, p) => s + p.value, 0) / l.length } : null
 }
 // Szacowany ciężar na jedno powtórzenie (wzór Epleya); powyżej 12 powtórzeń przestaje być wiarygodny
+export const UNITS = { '': 'Powtórzenia', s: 'Sekundy', min: 'Minuty', m: 'Metry' }, UNIT_HEAD = { s: 'Sek.', min: 'Min', m: 'Metry' }
+export const repText = (r, u) => u && !/[a-z]/i.test(r) ? `${r} ${u}` : `${r}`
+export const setText = (s, u) => s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)
 export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {

@@ -210,8 +210,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
-    `SELECT e.id, e.name, e.muscle, e.equipment, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
-      FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req))))
+    `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
+      FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
   api.get('/photos/:id', async (req, res) => {
     const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     clientOf(req, p.client_id)
@@ -271,15 +271,17 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     return db.all('SELECT * FROM reports WHERE client_id = ? ORDER BY date DESC, id DESC', id)
       .map((r) => ({ ...parse(r), photos: ph.filter((p) => p.report_id === r.id) }))
   }
+  // Jednostka zależy od ćwiczenia, więc dopisujemy ją przy odczycie: działa też dla dawnych treningów
+  const units = (id) => { const l = Object.fromEntries(db.all("SELECT id, unit FROM exercises WHERE unit != ''").map((x) => [x.id, x.unit])); return id === undefined ? (i) => l[i.exerciseId] ? { ...i, u: l[i.exerciseId] } : i : l[id] }
   // Najlepsze serie z treningów starszych niż te, które oddaje workoutsOf; bez nich rekordy zapominałyby o początkach
   const oldBest = (id) => {
     const best = new Map()
     for (const w of db.all('SELECT date, items FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200', id).reverse()) for (const i of JSON.parse(w.items)) for (const s of i.sets) {
       const b = best.get(i.exerciseId); if (s.w > 0 && (!b || s.w > b.w || (s.w === b.w && s.r > b.r))) best.set(i.exerciseId, { id: i.exerciseId, name: i.name, date: w.date, w: s.w, r: s.r })
     }
-    return [...best.values()]
+    return [...best.values()].map((x) => { const u = units(x.id); return u ? { ...x, u } : x })
   }
-  const workoutsOf = (id) => db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(w, 'items'))
+  const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(w, 'items')).map((w) => ({ ...w, items: w.items.map(unit) })) }
   const habitsOf = (id) => {
     const logs = db.all('SELECT l.* FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ? AND l.date >= ?', id, day(-30))
     return db.all('SELECT id, name, target, unit FROM habits WHERE client_id = ? ORDER BY id', id)
@@ -334,11 +336,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   my.get('/home', (req, res) => {
     const u = req.user
+    const timed = (p) => { if (p) { const unit = units(); p.data.days = p.data.days.map((x) => ({ ...x, items: x.items.map(unit) })) } return p }
     const soon = (t) => db.get(`SELECT name, starts FROM ${t} WHERE client_id = ? AND starts IS NOT NULL ORDER BY starts, id`, u.id) || null
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const reports = reportsOf(u.id)
     res.json({
-      plan: active('plans'), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
+      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
       events: db.all('SELECT id, title, date, time, minutes FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time LIMIT 5', u.id, day()),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -562,7 +565,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     api.post(`/${t}`, (req, res) => res.status(201).json({ id: db.insert(t, { trainer_id: req.user.id, ...read(req.body) }) }))
     api.put(`/${t}/:id`, (req, res) => { change(req, t, read(req.body)); res.json({}) })
   }
-  editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video) }))
+  editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
   // Dwa puste pola przywracają wskazówkę ze wspólnej bazy
   api.put('/exercises/:id/tip', (req, res) => {
     const e = db.get('SELECT id FROM exercises WHERE id = ? AND trainer_id IS NULL', idOf(req.params.id)) || missing()
