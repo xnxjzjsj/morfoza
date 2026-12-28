@@ -555,6 +555,15 @@ test('plan zmieniony w drugim oknie nie znika po cichu', async () => {
   await new Promise((r) => setTimeout(r, 3)); await t.put(`/plans/${id}`, { name: 'Dalej', data: plan, base: next.updated }); await t.put(`/plans/${id}`, { name: 'Mimo to', data: plan }); assert.equal((await t.get(`/plans/${id}`)).name, 'Mimo to')
 })
 
+test('odhaczone posiłki idą za nazwą po zmianie jadłospisu', async () => {
+  const { t, c, id } = await pair(), target = { kcal: 2000, p: 1, f: 1, c: 1 }, item = { name: 'Ryż', grams: 100, kcal: 100, p: 1, f: 1, c: 1 }, diet = (...names) => ({ name: 'D', data: { note: '', target, meals: names.map((name) => ({ name, recipe: '', items: [item] })) } })
+  const d = await t.post('/diets', { ...diet('Śniadanie', 'Obiad', 'Kolacja'), clientId: id }), done = async () => (await c.get('/my/home')).meals.at(-1).done
+  for (const meal of [0, 2]) await c.put('/my/meals', { date: back(0), meal, on: true })
+  await t.put(`/diets/${d.id}`, diet('Kolacja', 'Śniadanie', 'Przekąska', 'Obiad')); assert.deepEqual(await done(), [0, 1])
+  await t.put(`/diets/${d.id}`, diet('Kolacja późna', 'Śniadanie', 'Przekąska', 'Obiad')); assert.deepEqual(await done(), [0, 1])
+  await t.put(`/diets/${d.id}`, diet('Śniadanie', 'Obiad')); assert.deepEqual(await done(), [0])
+})
+
 test('materiały od trenera', async () => {
   const { t, c } = await pair(), other = await pair(), x = { title: 'Zakupy', text: 'lista', url: '' }, { id } = await t.post('/materials', x)
   assert.equal((await c.get('/my/materials'))[0].text, 'lista'); assert.equal((await c.get('/my/home')).materials, 1); assert.deepEqual(await other.c.get('/my/materials'), []); assert.deepEqual(await other.t.get('/materials'), [])

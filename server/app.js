@@ -647,6 +647,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/products', (req, res) => res.json(productsFor(req.user.id)))
 
+  // Odhaczone dziś posiłki są zapisane numerami: po zmianie kolejności idą za nazwą, a gdy zmieniła się tylko nazwa, zostają na miejscu
+  const keepTicks = (diet, data) => {
+    const log = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', diet.client_id, day(), diet.id)
+    if (!log) return
+    const was = diet.data.meals.map((m) => m.name), is = data.meals.map((m) => m.name), used = new Set(), to = was.map((n) => { const k = is.findIndex((x, i) => x === n && !used.has(i)); if (k >= 0) used.add(k); return k })
+    const done = JSON.parse(log.done).map((k) => to[k] >= 0 ? to[k] : was.length === is.length && !used.has(k) ? k : -1).filter((k) => k >= 0)
+    db.run('UPDATE meal_logs SET done = ? WHERE client_id = ? AND date = ?', JSON.stringify(done.sort((a, b) => a - b)), diet.client_id, day())
+  }
   // Plany i diety mają ten sam cykl życia: szablon → kopia u podopiecznego → aktywacja
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {
     const own = (req, id) => parse(db.get(`SELECT d.*, u.name AS client FROM ${t} d LEFT JOIN users u ON u.id = d.client_id WHERE d.id = ? AND d.trainer_id = ?`, idOf(id), req.user.id)) || missing()
@@ -685,6 +693,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       // base: wersja, od której zaczęto edycję; inna w bazie oznacza zapis z drugiego okna albo urządzenia
       if (req.body.base && req.body.base !== d.updated) throw new HttpError(409, 'Nie zapisano: w międzyczasie powstała nowsza wersja.')
       db.run(`UPDATE ${t} SET name = ?, data = ?, updated = ? WHERE id = ?`, v.text(req.body.name, 'nazwa', { max: 120 }), JSON.stringify(data), updated, d.id)
+      if (t === 'diets' && d.active) keepTicks(d, data)
       if (d.starts && !filled(data)) db.run(`UPDATE ${t} SET starts = NULL WHERE id = ?`, d.id) // opróżniony plan nie może sam się włączyć
       if (d.active && !filled(d.data)) announce(d.client_id, data)
       res.json({ updated })
