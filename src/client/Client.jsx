@@ -4,6 +4,7 @@ import { addDays, ago, appBadge, del, dLong, nextLoad, dWeek, iso, macros, marks
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
+import { AddExercise, EditWorkout } from './Extra.jsx'
 import { Account, DownloadLink, Chat, DietView, MealCheck, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -37,9 +38,9 @@ export default function Client({ user, setUser, onLogout }) {
   </div>
 }
 
-function Remove({ title, action, path, reload }) {
+function Remove({ title, action, path, reload, children }) {
   const ask = useAsk(), [run, busy] = useAction()
-  return <div className="actions"><button className="btn small" disabled={busy} onClick={async () => { if (await ask(title, action)) run(() => del(path).then(reload), 'Usunięto') }}>{action}</button></div>
+  return <div className="actions">{children}<button className="btn small" disabled={busy} onClick={async () => { if (await ask(title, action)) run(() => del(path).then(reload), 'Usunięto') }}>{action}</button></div>
 }
 // Osoby, które dołączyły przed wprowadzeniem zgód, potwierdzają ją tutaj
 function Privacy({ d, user, reload }) {
@@ -56,13 +57,13 @@ const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia'
 const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...d, workouts: d.workouts.slice(0, 60), reports: d.reports.slice(0, 12) }) }
 // Kolejny dzień planu po ostatnio wykonanym
 const nextDay = (d) => {
-  const days = d.plan.data.days, i = days.findIndex((x) => x.name === d.workouts[0]?.day)
+  const days = d.plan.data.days, last = d.workouts.find((w) => days.some((x) => x.name === w.day)), i = days.findIndex((x) => x.name === last?.day)
   for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
   return 0
 }
 
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
-const resumable = (dr, d) => !!dr && (!!dr.items?.length || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
+const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
   const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d) : 0, day = has && d.plan.data.days[k]
@@ -115,25 +116,27 @@ function Habit({ h, date, reload }) {
 }
 
 function Training({ d, draftKey, reload, drop }) {
-  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk()
+  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null)
   return <><Head title="Trening" sub={d.plan?.name}>{days.length > 0 && <PrintBtn doc={d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
       <ul className="ingredients">{x.items.map((i, j) => <li key={j}><span><span className="exno num">{marks(x.items)[j]}</span>{i.name}</span><b>{i.sets} × {i.reps}</b></li>)}</ul></section>)}</div>}
-    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><More list={d.workouts}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload} />}</WorkoutCard>}</More></>}</>
+    <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
+    {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><More list={d.workouts}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More></>}</>
 }
 
 function Session(p) { const { day } = useParams(); return <SessionStart key={day} at={day} {...p} /> }
 function SessionStart({ at, d, reload, draftKey, queue }) {
-  const k = Number(at)
+  const k = Number(at), fresh = () => at === 'wlasny' ? { uid: newId(), own: true, name: 'Trening własny', items: [], start: Date.now(), note: '', rows: [] } : begin(d, k)
   // Zestaw ćwiczeń ustala się raz, na wejściu: odświeżenie planu w tle nie może ruszyć trwającego treningu
   const [start, setStart] = useState(() => {
     const dr = loadDraft(draftKey), has = resumable(dr, d)
-    if (has && (at === 'w-toku' || (dr.planId === d.plan?.id && dr.day === k))) return { uid: newId(), items: d.plan?.data.days[dr.day]?.items, ...dr }
-    return has ? { other: dr.name } : begin(d, k)
+    if (has && (at === 'w-toku' || (dr.own && at === 'wlasny') || (dr.planId === d.plan?.id && dr.day === k))) return { uid: newId(), items: d.plan?.data.days[dr.day]?.items, ...dr }
+    return has ? { other: dr.name } : fresh()
   })
   if (!start) return <Empty title="Ten trening nie ma ćwiczeń"><Link to="/trening">Wróć do planu</Link></Empty>
-  if (start.other) return <section className="panel"><h1>Masz niedokończony trening</h1><p className="muted">{start.other} czeka z wpisanymi seriami. Dokończ go albo porzuć, zanim zaczniesz następny.</p><div className="actions gap"><button className="btn" onClick={() => { saveDraft(draftKey, null); setStart(begin(d, k)) }}>Porzuć i zacznij nowy</button><Link className="btn primary" to="/trening/w-toku">Wróć do niego</Link></div></section>
+  if (start.other) return <section className="panel"><h1>Masz niedokończony trening</h1><p className="muted">{start.other} czeka z wpisanymi seriami. Dokończ go albo porzuć, zanim zaczniesz następny.</p><div className="actions gap"><button className="btn" onClick={() => { saveDraft(draftKey, null); setStart(fresh()) }}>Porzuć i zacznij nowy</button><Link className="btn primary" to="/trening/w-toku">Wróć do niego</Link></div></section>
   return <SessionForm {...{ d, reload, draftKey, queue, start }} />
 }
 const lastSets = (d, id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.sets } return [] }
@@ -152,8 +155,11 @@ function begin(d, k) {
 function SessionForm({ d, reload, draftKey, queue, start }) {
   const ask = useAsk(), lib = useApi('/exercises', 0, LIB), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
   const [s, setS] = useState(start), items = s.items
-  const [rest, setRest] = useState(null), [, tick] = useState(0), [sum, setSum] = useState(null), [swap, setSwap] = useState(null), [past, setPast] = useState(null), [quiet, setQuiet] = useState(() => !!store.get('morfoza-cisza'))
+  const [rest, setRest] = useState(null), [, tick] = useState(0), [sum, setSum] = useState(null), [swap, setSwap] = useState(null), [past, setPast] = useState(null), [more, setMore] = useState(false), [quiet, setQuiet] = useState(() => !!store.get('morfoza-cisza'))
   const change = (x) => { const p = lastSets(d, x.id); setS((o) => ({ ...o, items: o.items.map((i, a) => a === swap ? { ...i, exerciseId: x.id, name: x.name, note: '', was: i.was || i.name } : i), rows: o.rows.map((r, a) => a === swap ? r.map((y, n) => y.done ? y : { ...y, w: String((p[n] || p.at(-1))?.w || '') }) : r) })); setSwap(null) }
+  const append = (x) => { const p = lastSets(d, x.id), cardio = x.muscle === 'Cardio', sets = p.length || (cardio ? 1 : 3); setMore(false)
+    setS((o) => ({ ...o, items: [...o.items, { exerciseId: x.id, name: x.name, sets, reps: p.length ? String(Math.min(...p.map((y) => y.r)) || 1) : cardio ? '20' : '10', rir: '', rest: cardio ? 0 : 90, note: '', extra: true }], rows: [...o.rows, Array.from({ length: sets }, (_, n) => ({ w: String(p[n]?.w || ''), r: '', done: false }))] })) }
+  const drop = (i) => setS((o) => ({ ...o, items: o.items.filter((_, a) => a !== i), rows: o.rows.filter((_, a) => a !== i), notes: Object.fromEntries(Object.entries(o.notes || {}).filter(([a]) => Number(a) !== i).map(([a, x]) => [a > i ? a - 1 : a, x])) }))
   // Ekran nie gaśnie między seriami (tam, gdzie przeglądarka to potrafi)
   useEffect(() => {
     let lock, gone = false
@@ -162,7 +168,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     return () => { gone = true; document.removeEventListener('visibilitychange', on); lock?.release().catch(() => {}) }
   }, [])
   const notes = s.notes || {}, setNote = (i, x) => setS((o) => ({ ...o, notes: { ...o.notes, [i]: x } }))
-  const touched = s.note || Object.values(notes).some(Boolean) || s.items.some((i) => i.was) || s.rows.some((r) => r.some((x) => x.done || x.r))
+  const touched = s.note || Object.values(notes).some(Boolean) || s.items.some((i) => i.was || i.extra) || s.rows.some((r) => r.some((x) => x.done || x.r))
   useEffect(() => { if (touched && !sum) saveDraft(draftKey, s) }, [s])
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
@@ -171,13 +177,14 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
   const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
   const leave = async () => { await reload(); nav('/') }
   const finish = async () => {
-    const body = { date: iso(new Date(s.start)), uid: s.uid, day: s.name, note: s.note, minutes: Math.min(mins, 1440), items: items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: notes[a], sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
+    const body = { date: iso(new Date(s.start)), uid: s.uid, day: s.name.trim() || 'Trening własny', note: s.note, minutes: Math.min(mins, 1440), items: items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: notes[a], sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
     // Bez zasięgu trening zostaje w telefonie i wysyła się sam; dopiero gdy i to zawiedzie, zostawiamy szkic
     const r = await run(() => post('/my/workouts', body, { timeout: 20e3 }).catch((e) => { if (e.status !== 401 && later(e) && queue.add(body)) return { records: [], waiting: true }; throw e }))
     if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, waiting: r.waiting, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
   return <><Head title={s.name} sub={`${count} z ${total} serii · ${mins} min`} /><div className="stack">
-    {items.map((it, i) => { const p = lastSets(d, it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1, joined = it.ss && items[i + 1], up = d.plan?.data.hint !== false && nextLoad(it, p), before = lastNote(d, it.exerciseId)
+    {s.own && <section className="panel"><Field label="Nazwa treningu" value={s.name} maxLength={200} onChange={(e) => setS({ ...s, name: e.target.value })} /></section>}
+    {items.map((it, i) => { const p = lastSets(d, it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1, joined = it.ss && items[i + 1], up = !it.extra && d.plan?.data.hint !== false && nextLoad(it, p), before = lastNote(d, it.exerciseId)
       return <section className="panel ex" key={i}><h2><span className="exno num">{marks(items)[i]}</span><span>{it.name}</span>{p.length > 0 && <button type="button" className="link hist" aria-label={`Historia: ${it.name}`} onClick={() => setPast(i)}>Historia</button>}</h2><p className="muted">{it.sets} × {it.reps}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}{it.was && ` · zamiast: ${it.was}`}</p>
         {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}{info && (info.tip || info.video) && <p className="tiptext">{info.tip} {info.video && <a href={info.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}
         {before && <p className="muted">Ostatnia notatka: {before}</p>}
@@ -187,10 +194,12 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onChange={(e) => set(i, n, { w: e.target.value })} />
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, powtórzenia`} placeholder={String(low)} value={x.r} onChange={(e) => set(i, n, { r: e.target.value })} />
             <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { wakeAudio(); set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest && !joined) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div>
-        <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}{!s.rows[i].some((x) => x.done) && lib.data && <button type="button" className="btn small" onClick={() => setSwap(i)}><Icon n="swap" size={16} /> Zamień</button>}{notes[i] === undefined && <button type="button" className="btn small" onClick={() => setNote(i, '')}><Icon n="edit" size={16} /> Notatka</button>}</div>
+        <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}{!s.rows[i].some((x) => x.done) && lib.data && <button type="button" className="btn small" onClick={() => setSwap(i)}><Icon n="swap" size={16} /> Zamień</button>}{notes[i] === undefined && <button type="button" className="btn small" onClick={() => setNote(i, '')}><Icon n="edit" size={16} /> Notatka</button>}{it.extra && !s.rows[i].some((x) => x.done) && <button type="button" className="btn small" onClick={() => drop(i)}>Usuń ćwiczenie</button>}</div>
         {notes[i] !== undefined && <input className="exnote" aria-label={`Notatka: ${it.name}`} placeholder="Na przykład: lekki ból barku" maxLength={500} autoFocus={!notes[i]} value={notes[i]} onChange={(e) => setNote(i, e.target.value)} />}</section> })}
     {past !== null && <Past d={d} item={items[past]} onClose={() => setPast(null)} />}
     {swap !== null && <Swap item={items[swap]} lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={change} onClose={() => setSwap(null)} />}
+    <button type="button" className={'btn' + (items.length ? '' : ' primary')} disabled={items.length >= 40} onClick={() => setMore(true)}><Icon n="plus" /> Dodaj ćwiczenie</button>
+    {more && <AddExercise lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={append} onClose={() => setMore(false)} />}
     <section className="panel"><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
     <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}

@@ -335,6 +335,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       client_id: req.user.id, uid, date: v.recent(req.body.date, day(), 120), day: v.text(req.body.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(req.body.note, 'notatka', { max: 2000, optional: true }) }) })
   })
+  my.put('/workouts/:id', (req, res) => {
+    const old = db.get('SELECT * FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing(), items = v.workoutItems(req.body.items), date = v.date(req.body.date)
+    if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
+    db.run('UPDATE workouts SET date = ?, items = ?, minutes = ?, note = ? WHERE id = ?', date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
+      v.num(req.body.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(req.body.note, 'notatka', { max: 2000, optional: true }), old.id)
+    res.json({})
+  })
   my.delete('/workouts/:id', (req, res) => {
     if (!db.run('DELETE FROM workouts WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id).changes) missing()
     res.json({})

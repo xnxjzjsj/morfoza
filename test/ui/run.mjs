@@ -4,7 +4,7 @@
 import { spawn, execSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const here = import.meta.dirname, root = resolve(here, '../..'), wanted = process.argv.slice(2)
@@ -39,6 +39,10 @@ async function one([name, extra], i) {
   console.log(`${good ? 'ok  ' : 'BŁĄD'} ${name}${extra.STRICT ? ' (ramka)' : ''}: ${text.match(/^ok /gm)?.length || 0} kroków${good ? '' : `, kod ${code}\n${bad.join('\n').slice(0, 1500)}`}`)
   return good
 }
-const started = Date.now(), results = await Promise.all(jobs.map(one))
+const LONG = ['widoki', 'przeplyw', 'podopieczny', 'konto', 'offline', 'podglad'] // najdłuższe idą pierwsze
+const started = Date.now(), results = []
+// Dwa testy na rdzeń: więcej naraz zwalnia przeglądarki tak, że nie mieszczą się w limitach czasu
+const queue = jobs.map((j, i) => [j, i]).sort(([a], [b]) => LONG.includes(b[0]) - LONG.includes(a[0]))
+await Promise.all(Array.from({ length: availableParallelism() * 2 }, async () => { for (let x; (x = queue.shift());) results.push(await one(...x)) }))
 console.log(`${results.filter(Boolean).length} z ${results.length} testów, ${Math.round((Date.now() - started) / 1000)} s. Zrzuty: ${out}`)
 process.exit(results.every(Boolean) ? 0 : 1)

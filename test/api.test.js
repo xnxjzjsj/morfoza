@@ -423,6 +423,13 @@ test('podpowiedź ciężaru i notatka do ćwiczenia', async () => {
   const data = { note: '', days: [{ name: 'A', items: [] }] }, p = await t.post('/plans', { name: 'P', data: { ...data, hint: false } }); assert.equal((await t.get(`/plans/${p.id}`)).data.hint, false); await t.put(`/plans/${p.id}`, { name: 'P', data }); assert.equal('hint' in (await t.get(`/plans/${p.id}`)).data, false)
 })
 
+test('poprawianie zapisanego treningu', async () => {
+  const { t, c, id } = await pair(), other = await pair(), items = [{ exerciseId: 1, name: 'x', sets: [{ w: 500, r: 5 }] }], w = await c.post('/my/workouts', { date: back(3), day: 'A', minutes: 40, items })
+  const fix = { date: back(4), minutes: '', note: 'ok', items: [{ ...items[0], sets: [{ w: 50, r: 5 }] }] }
+  await other.c.put(`/my/workouts/${w.id}`, fix, 404); await c.put(`/my/workouts/${w.id}`, { ...fix, items: [{ ...items[0], sets: [] }] }, 400); await c.put(`/my/workouts/${w.id}`, { ...fix, date: '2020-01-01' }, 400)
+  await c.put(`/my/workouts/${w.id}`, fix); const x = (await t.get(`/clients/${id}`)).workouts[0]; assert.deepEqual([x.date, x.day, x.minutes, x.note, x.items[0].sets[0].w], [back(4), 'A', null, 'ok', 50])
+})
+
 test('żądania inne niż JSON są odrzucane', async () => {
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'a=b' })).status, 415)
 })
