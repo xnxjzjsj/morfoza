@@ -211,7 +211,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
   useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); if (!quiet) beep(); toast('Koniec przerwy, następna seria') } }, [left, rest])
   // Po kolei: jedno ćwiczenie (albo cała superseria) na ekranie, na końcu podsumowanie. Miejsce zapamiętuje szkic.
-  const [step, setStep] = useState(() => !store.get('morfoza-lista')), top = useRef(), moved = useRef(false)
+  const [step, setStep] = useState(() => !store.get('morfoza-widok')), top = useRef(), moved = useRef(false)
   const groups = []; items.forEach((it, i) => { if (i && items[i - 1].ss) groups.at(-1).push(i); else groups.push([i]) })
   const at = Math.min(s.at || 0, groups.length), last = at === groups.length, go = (n) => { moved.current = true; setS((o) => ({ ...o, at: n })) }
   const full = (g) => g.every((i) => s.rows[i].every(ticked)), named = (g) => g.map((i) => items[i].name).join(' + ')
@@ -225,7 +225,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     const r = await run(() => post('/my/workouts', body, { timeout: 20e3 }).catch((e) => { if (e.status !== 401 && later(e) && queue.add(body)) return { records: [], waiting: true }; throw e }))
     if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, waiting: r.waiting, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
-  return <><Head title={s.name} sub={`${count} z ${total} serii · ${mins} min`}>{items.length > 1 && <button type="button" className="btn small" onClick={() => { store.set('morfoza-lista', step ? 1 : null); setStep(!step) }}>{step ? 'Cała lista' : 'Po kolei'}</button>}</Head><div className={step ? 'stack one' : 'stack'}>
+  return <><Head title={s.name} sub={`${count} z ${total} serii · ${mins} min`}>{items.length > 1 && <button type="button" className="btn small" onClick={() => { store.set('morfoza-widok', step ? 1 : null); setStep(!step) }}>{step ? 'Cała lista' : 'Po kolei'}</button>}</Head><div className={step ? 'stack one' : 'stack'}>
     {step && groups.length > 0 && <nav className="parts" aria-label="Ćwiczenia">{groups.map((g, k) => <button key={k} type="button" aria-current={k === at ? 'step' : undefined} className={full(g) ? 'filled' : ''} aria-label={`${named(g)}${full(g) ? ', gotowe' : ''}`} onClick={() => go(k)} />)}<button type="button" aria-current={last ? 'step' : undefined} aria-label="Podsumowanie" onClick={() => go(groups.length)} /></nav>}
     {step && <p className="sr" tabIndex={-1} ref={top}>{last ? 'Podsumowanie' : `Ćwiczenie ${at + 1} z ${groups.length}: ${named(groups[at])}`}</p>}
     {s.own && <section className="panel"><Field label="Nazwa treningu" value={s.name} maxLength={200} onChange={(e) => setS({ ...s, name: e.target.value })} /></section>}

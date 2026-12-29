@@ -1,6 +1,6 @@
 const {chromium,devices}=require('playwright');const S=process.env.OUT,U=process.env.URL_APP
 ;(async()=>{const b=await chromium.launch();const errs=[]
-const mk=async(o,mail)=>{const c=await b.newContext({locale:'pl-PL',...o});await c.addInitScript(()=>localStorage.setItem('morfoza-lista','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(mail+' '+e.message));p.on('console',m=>m.type()=='error'&&!/401/.test(m.text())&&errs.push(mail+' '+m.text()+' '+p.url()));p.on('dialog',d=>d.accept())
+const mk=async(o,mail)=>{const c=await b.newContext({locale:'pl-PL',...o});await c.addInitScript(()=>localStorage.setItem('morfoza-widok','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(mail+' '+e.message));p.on('console',m=>m.type()=='error'&&!/401/.test(m.text())&&errs.push(mail+' '+m.text()+' '+p.url()));p.on('dialog',d=>d.accept())
  await p.goto(U);if(mail){await p.fill('[name=email]',mail);await p.fill('[name=password]','demo1234');await p.click('text=Zaloguj się >> nth=-1');await p.waitForSelector('text=Cześć')}return p}
 const shot=async(p,n,full)=>{await p.waitForTimeout(350);const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(o>0)errs.push('OVERFLOW '+n+' '+o);await p.screenshot({path:S+n+'.png',fullPage:!!full})}
 await Promise.all([(async()=>{const t=await mk({viewport:{width:1280,height:850}},'trener@demo.pl')

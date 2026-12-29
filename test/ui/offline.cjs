@@ -1,7 +1,7 @@
 const {chromium,devices}=require('playwright');const {spawn}=require('child_process');const fs=require('fs');const S=process.env.OUT,U=process.env.URL_APP,D=S+'app'
 let srv;const up=()=>new Promise(r=>{srv=spawn('node',['server/index.js'],{cwd:D,env:{...process.env,PORT:new URL(U).port}});srv.stdout.on('data',d=>/działa/.test(d)&&r())});const down=()=>new Promise(r=>{srv.on('exit',r);srv.kill()})
 ;(async()=>{await up();const b=await chromium.launch({channel:'chromium'}),errs=[];const step=async(n,f)=>{try{await f();console.log('ok  ',n)}catch(e){console.log('FAIL',n,e.message.split('\n').slice(0,4).join(' '))}}
-const c=await b.newContext({...devices['Pixel 7'],defaultBrowserType:undefined,locale:'pl-PL'});await c.addInitScript(()=>localStorage.setItem('morfoza-lista','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(e.message))
+const c=await b.newContext({...devices['Pixel 7'],defaultBrowserType:undefined,locale:'pl-PL'});await c.addInitScript(()=>localStorage.setItem('morfoza-widok','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(e.message))
 await p.goto(U);await p.fill('[name=email]','klient@demo.pl');await p.fill('[name=password]','demo1234');await p.click('form .primary');await p.waitForSelector('text=Cześć, Anna')
 await step('pliki trafiają do pamięci telefonu',async()=>{await p.waitForFunction(async()=>{const k=await caches.open('morfoza-1').then(c=>c.keys());return k.some(x=>x.url.endsWith('/index.html'))});const k=await p.evaluate(async()=>(await (await caches.open('morfoza-1')).keys()).map(x=>new URL(x.url).pathname));if(k.some(x=>x.startsWith('/api')))throw Error(k)})
 await p.reload();await p.waitForSelector('text=Cześć, Anna')

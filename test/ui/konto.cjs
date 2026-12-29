@@ -1,5 +1,5 @@
 const {chromium,devices}=require('playwright');const S=process.env.OUT,U=process.env.URL_APP
-;(async()=>{const b=await chromium.launch(),errs=[];const mk=async(o)=>{const c=await b.newContext({locale:'pl-PL',acceptDownloads:true,...o});await c.addInitScript(()=>localStorage.setItem('morfoza-lista','1'));const p=await c.newPage();p.setDefaultTimeout(5000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()=='error'&&!/40[01]/.test(m.text())&&errs.push(m.text()));return p}
+;(async()=>{const b=await chromium.launch(),errs=[];const mk=async(o)=>{const c=await b.newContext({locale:'pl-PL',acceptDownloads:true,...o});await c.addInitScript(()=>localStorage.setItem('morfoza-widok','1'));const p=await c.newPage();p.setDefaultTimeout(5000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()=='error'&&!/40[01]/.test(m.text())&&errs.push(m.text()));return p}
 const login=async(p,m,w='demo1234')=>{await p.goto(U);await p.fill('[name=email]',m);await p.fill('[name=password]',w);await p.click('form .primary');await p.waitForSelector('text=Cześć')}
 const step=async(n,f)=>{try{await f();console.log('ok  ',n)}catch(e){console.log('FAIL',n,e.message.split('\n').slice(0,3).join(' '))}}
 await Promise.all([(async()=>{const t=await mk({viewport:{width:1280,height:850}});await login(t,'trener@demo.pl')
