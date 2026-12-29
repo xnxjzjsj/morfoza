@@ -71,3 +71,8 @@ test('przerwa nie zrywa serii tygodni', () => {
   const now = mondayOf(iso()), l = [7, 21, 28].map((n) => ({ date: addDays(now, -n) }))
   assert.equal(weekGoal(l, 1).row, 1); assert.equal(weekGoal(l, 1, { from: addDays(now, -10), to: addDays(now, -9) }).row, 3); assert.equal(weekGoal(l, 1, { from: addDays(now, -40), to: addDays(now, -36) }).row, 1)
 })
+
+test('dni przerwy nie psują wyniku nawyku, a wykonane się liczą', () => {
+  const h = { target: 1, logs: { '2026-12-01': 1, '2026-12-05': 1 } }
+  assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-10'), { hit: 2, of: 10 }); assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-10', { from: '2026-12-03', to: '2026-12-09' }), { hit: 2, of: 4 })
+})

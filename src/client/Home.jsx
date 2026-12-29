@@ -85,11 +85,11 @@ export function Habits({ d }) {
   const today = iso(), week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)), [at, setAt] = useState(today), due = (x) => d.habits.filter((h) => habitOn(h, x) || h.logs[x] > 0), list = due(at)
   return <><Head title="Nawyki" />{!d.habits.length ? <Empty title="Nie masz jeszcze nawyków">Trener może dodać na przykład kroki, wodę albo sen.</Empty> : <>
     <div className="days" role="group" aria-label="Dzień">{week.map((x) => <button type="button" key={x} aria-pressed={x === at} aria-label={x === today ? 'Dzisiaj' : dWeek(x)} onClick={() => setAt(x)}><small>{toDate(x).toLocaleDateString('pl-PL', { weekday: 'short' }).replace('.', '')}</small><b className="num">{Number(x.slice(8))}</b><i className={due(x).length && due(x).every((h) => (h.logs[x] ?? 0) >= h.target) ? 'on' : ''} /></button>)}</div>
-    <div className="stack tight">{list.map((h) => <Habit key={h.id + at} h={h} date={at} from={week[0]} tone={TONES[d.habits.indexOf(h) % TONES.length]} />)}{!list.length && <Empty title="Na ten dzień nie ma nawyków" />}</div>
-    <h2 className="sec">Ostatnie 30 dni</h2><section className="panel"><ul className="rows">{d.habits.map((h, i) => { const x = habitScore(h, addDays(today, -29)); return <li key={h.id} style={{ '--tone': TONES[i % TONES.length] }}><span><b>{h.name}</b><small>{h.dow?.length ? dowText(h) : 'codziennie'}</small></span><span className="num">{x.hit} z {x.of}</span><Ring value={x.of ? x.hit / x.of : 0} size={50}><small className="num">{x.of ? Math.round(x.hit / x.of * 100) : 0}%</small></Ring></li> })}</ul></section></>}</>
+    <div className="stack tight">{list.map((h) => <Habit away={d.away} key={h.id + at} h={h} date={at} from={week[0]} tone={TONES[d.habits.indexOf(h) % TONES.length]} />)}{!list.length && <Empty title="Na ten dzień nie ma nawyków" />}</div>
+    <h2 className="sec">Ostatnie 30 dni</h2><section className="panel"><ul className="rows">{d.habits.map((h, i) => { const x = habitScore(h, addDays(today, -29), today, d.away); return <li key={h.id} style={{ '--tone': TONES[i % TONES.length] }}><span><b>{h.name}</b><small>{h.dow?.length ? dowText(h) : 'codziennie'}</small></span><span className="num">{x.hit} z {x.of}</span><Ring value={x.of ? x.hit / x.of : 0} size={50}><small className="num">{x.of ? Math.round(x.hit / x.of * 100) : 0}%</small></Ring></li> })}</ul></section></>}</>
 }
-function Habit({ h, date, from, tone }) {
-  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), send = useContext(SaveCtx), x = habitScore(h, from)
+function Habit({ h, date, from, tone, away }) {
+  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), send = useContext(SaveCtx), x = habitScore(h, from, iso(), away)
   useEffect(() => setVal(v), [v])
   const step = h.target >= 1000 ? 1000 : h.target >= 100 ? 50 : h.target >= 10 ? 5 : h.target > 1 ? 0.5 : 1
   const save = (n) => { const x = Math.max(0, Math.round(n * 100) / 100); setVal(x); if (x !== v) send(`/my/habits/${h.id}`, { date, value: x }) }

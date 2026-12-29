@@ -590,13 +590,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     }
     const paid = Object.fromEntries(db.all('SELECT substr(paid, 1, 7) AS m, SUM(amount) AS n FROM payments WHERE trainer_id = ? AND paid IS NOT NULL GROUP BY m', t).map((r) => [r.m, r.n]))
     const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(today.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i - 11); return d.toISOString().slice(0, 10) })
-    const weights = db.all(`SELECT x.client_id, x.date, x.value FROM (SELECT client_id, date, json_extract(data, '$.weight') AS value FROM reports
-      UNION ALL SELECT client_id, date, value FROM weights w WHERE NOT EXISTS (SELECT 1 FROM reports r WHERE r.client_id = w.client_id AND r.date = w.date)) x
-      JOIN users u ON u.id = x.client_id WHERE u.trainer_id = ? AND x.date > ? ORDER BY x.date`, t, addDays(today, -180))
+    // Ostatnie 12 ważeń osoby, z raportów i spoza nich; tego samego dnia ważniejszy jest raport
+    const weighed = (id) => {
+      const last = (sql) => db.all(sql + ' AND date > ? ORDER BY date DESC LIMIT 12', id, addDays(today, -180)).map((x) => [x.date, x.value])
+      const l = new Map([...last('SELECT date, value FROM weights WHERE client_id = ?'), ...last("SELECT date, json_extract(data, '$.weight') AS value FROM reports WHERE client_id = ?")])
+      return [...l].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([date, value]) => ({ date, value }))
+    }
     res.json({
       today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
-      people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
+      people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weighed(c.id) })),
       recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
     })

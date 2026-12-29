@@ -71,7 +71,8 @@ export function weekGoal(workouts, goal, away) {
   if (goal) { if (n[now] >= goal) row++; for (let k = addDays(now, -7); n[k] >= goal || off(k); k = addDays(k, -7)) if (n[k] >= goal) row++ }
   return { done: n[now] || 0, goal, row }
 }
-export const isAway = (a) => !!a && a.from <= iso() && a.to >= iso()
+export const inBreak = (a, d) => !!a && a.from <= d && a.to >= d
+export const isAway = (a) => inBreak(a, iso())
 export const LEVELS = [['new', 'Dopiero zaczynam'], ['mid', 'Trenuję od czasu do czasu'], ['pro', 'Trenuję regularnie od ponad roku']]
 export const PLACES = [['gym', 'Siłownia'], ['home', 'Dom, mam trochę sprzętu'], ['none', 'Dom lub dwór, bez sprzętu']]
 export const ACTIVE = [[1.2, 'Praca siedząca, bez treningów'], [1.375, 'Lekka: 1–3 treningi w tygodniu'], [1.55, 'Średnia: 3–5 treningów w tygodniu'], [1.725, 'Duża: 6–7 treningów lub praca fizyczna']]
@@ -188,10 +189,10 @@ export const DOW = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 
 const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, on = (x, date) => fixed(x) && x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
 // Nawyk bez wybranych dni obowiązuje codziennie
 export const habitOn = (h, date) => !h.dow?.length || h.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
-// W ilu z zaplanowanych dni cel był wykonany. Liczy najwcześniej od pierwszego wpisu, a dzisiaj dopiero po wykonaniu.
-export function habitScore(h, from, to = iso()) {
+// W ilu z zaplanowanych dni cel był wykonany. Liczy najwcześniej od pierwszego wpisu, a dzisiaj i dni przerwy tylko po wykonaniu.
+export function habitScore(h, from, to = iso(), away) {
   const start = [Object.keys(h.logs).sort()[0] || to, from].sort()[1], today = iso(), days = []
-  for (let d = start; d <= to; d = addDays(d, 1)) if (habitOn(h, d) && (d !== today || h.logs[d] >= h.target)) days.push(d)
+  for (let d = start; d <= to; d = addDays(d, 1)) if (habitOn(h, d) && ((d !== today && !inBreak(away, d)) || h.logs[d] >= h.target)) days.push(d)
   return { hit: days.filter((d) => h.logs[d] >= h.target).length, of: days.length }
 }
 export const dowText = (x) => x.dow?.length ? x.dow.map((n) => DOW2[n - 1]).join(', ') : ''

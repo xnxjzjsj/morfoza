@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { weekOf, ACTIVE, addDays, dowText, habitOn, habitScore, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, macros, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
+import { inBreak, weekOf, ACTIVE, addDays, dowText, habitOn, habitScore, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, macros, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
 import { Away, DowPick, Month, Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
@@ -48,7 +48,7 @@ export default function ClientPage() {
 // Co działo się od poprzedniego raportu. Nawyki i posiłki serwer oddaje z ostatnich 30 dni.
 export function period(c, r, prev) {
   const from = prev?.date || addDays(r.date, -7), days = Math.max(1, daysFrom(from) - daysFrom(r.date)), inside = (d) => d > from && d <= r.date
-  const goal = Math.round((c.weekly || c.planDays) * days / 7), done = c.workouts.filter((w) => inside(w.date)).length, out = [['Treningi', goal ? `${done} z ${goal}` : String(done), goal > 0 && done >= goal]]
+  const off = Array.from({ length: Math.min(days, 366) }, (_, i) => addDays(from, i + 1)).filter((x) => inBreak(c.away, x)).length, goal = Math.round((c.weekly || c.planDays) * (days - off) / 7), done = c.workouts.filter((w) => inside(w.date)).length, out = [['Treningi', goal ? `${done} z ${goal}` : String(done), goal > 0 && done >= goal]]
   const hard = c.workouts.filter((w) => w.effort && inside(w.date)).map((w) => w.effort)
   if (hard.length) out.push(['Wysiłek', `śr. ${nf(hard.reduce((s, x) => s + x, 0) / hard.length)} z 5`])
   if (daysFrom(from) > 30) return { days, out }
@@ -58,7 +58,7 @@ export function period(c, r, prev) {
   if (pills.length) out.push(['Suplementy', `${Math.round(pills.reduce((s, x) => s + x.done.length, 0) / pills.reduce((s, x) => s + x.total, 0) * 100)}%`])
   const extra = macros(c.food.filter((x) => inside(x.date)).flatMap((x) => x.items || [])).kcal
   if (extra > 0) out.push(['Poza planem', `śr. ${nf(extra / days, 0)} kcal dziennie`])
-  for (const h of c.habits) { const v = Object.entries(h.logs).filter(([d]) => inside(d)).map(([, x]) => x), { hit, of } = habitScore({ ...h, logs: { [addDays(from, 1)]: 0, ...h.logs } }, addDays(from, 1), r.date); if (v.length) out.push([h.name, `śr. ${nf(v.reduce((s, x) => s + x, 0) / v.length, h.target >= 100 ? 0 : 1)} ${h.unit}`, hit * 2 >= of, `cel w ${hit} z ${of} dni`]) }
+  for (const h of c.habits) { const v = Object.entries(h.logs).filter(([d]) => inside(d)).map(([, x]) => x), { hit, of } = habitScore({ ...h, logs: { [addDays(from, 1)]: 0, ...h.logs } }, addDays(from, 1), r.date, c.away); if (v.length) out.push([h.name, `śr. ${nf(v.reduce((s, x) => s + x, 0) / v.length, h.target >= 100 ? 0 : 1)} ${h.unit}`, hit * 2 >= of, `cel w ${hit} z ${of} dni`]) }
   return { days, out }
 }
 function Answer({ r, c, prev, reload }) {
@@ -84,7 +84,7 @@ function HabitsTab({ c, reload }) {
   const ask = useAsk(), [run, busy] = useAction(), [add, setAdd] = useState(false), [edit, setEdit] = useState(null), week = Array.from({ length: 7 }, (_, i) => addDays(iso(), i - 6)), table = useRef()
   // Na telefonie tabela się nie mieści: najpierw widać dzisiejszy dzień
   useEffect(() => { if (table.current) table.current.scrollLeft = 1e4 }, [c.habits.length])
-  const act = (fn, ok) => run(() => fn().then(reload), ok), score = (h) => { const x = habitScore(h, addDays(iso(), -29)); return x.of ? `30 dni: ${x.hit} z ${x.of}` : '' }
+  const act = (fn, ok) => run(() => fn().then(reload), ok), score = (h) => { const x = habitScore(h, addDays(iso(), -29), iso(), c.away); return x.of ? `30 dni: ${x.hit} z ${x.of}` : '' }
   return <><section className="panel"><div className="between"><h2>Ostatnie 7 dni</h2><button className="btn small" onClick={() => setAdd(!add)}>{add ? 'Anuluj' : 'Dodaj nawyk'}</button></div>
         {add && <form className="form inline" onSubmit={async (e) => { const b = habitForm(e); if (await act(() => post(`/clients/${c.id}/habits`, b), 'Dodano nawyk')) setAdd(false) }}><HabitFields /><button className="btn primary" disabled={busy}>Dodaj</button></form>}
         {c.habits.length || c.meals.length || c.supps?.length ? <div className="scroll" ref={table}><table className="habits"><thead><tr><th>Nawyk</th>{week.map((d) => <th key={d} className="r">{dShort(d)}</th>)}</tr></thead><tbody>{[['Posiłki z diety', 'zjedzone', c.meals], ['Suplementy', 'wzięte', c.supps || []]].map(([l, sub, logs]) => logs.length > 0 && <tr key={l}><td><b>{l}</b><small>{sub}</small></td>{week.map((d) => { const r = logs.find((x) => x.date === d); return <td key={d} className={'r' + (r?.done.length === r?.total && r ? ' hit' : '')}>{r ? <>{r.done.length === r.total && <Icon n="check" size={13} />}{r.done.length}/{r.total}</> : '–'}</td> })}</tr>)}{c.habits.map((h) => <tr key={h.id}><td><button type="button" className="hname" aria-label={`Popraw nawyk: ${h.name}`} onClick={() => setEdit(h)}>{h.name}<Icon n="edit" size={14} /></button><small>cel {nf(h.target, 2)} {h.unit}{h.dow?.length > 0 && `, ${dowText(h)}`}</small><small>{score(h)}</small></td>{week.map((d) => { const v = h.logs[d]; return <td key={d} className={'r' + (v >= h.target ? ' hit' : '')}>{v === undefined ? habitOn(h, d) ? '–' : <small>wolne</small> : <>{v >= h.target && <Icon n="check" size={13} />}{nf(v, 2)}</>}</td> })}</tr>)}</tbody></table></div> : !add && <Empty title="Brak nawyków">Dodaj na przykład kroki, wodę lub sen.</Empty>}</section>
