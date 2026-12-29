@@ -5,10 +5,10 @@ import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head,
 import { Art, Ring } from '../look.jsx'
 import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
-import { copy, later, store, useQueue } from '../offline.js'
+import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { AddExercise, EditWorkout, Effort, Plates, FoodNote, Guides, Week } from './Extra.jsx'
-import { Account, DownloadLink, Chat, DietView, MealCheck, goalWay, KindPick, useKind, PrintBtn, Progress, PushNotice, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Account, Chat, DietView, useKind, PrintBtn, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -16,7 +16,8 @@ export default function Client({ user, setUser, onLogout }) {
   // Po powrocie do aplikacji dane odświeżają się same: trener mógł w tym czasie zmienić plan
   useEffect(() => { const f = () => document.hidden || reload(); document.addEventListener('visibilitychange', f); window.addEventListener('online', f); return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('online', f) } }, [reload])
   // Niewysłane treningi widać w historii razem z resztą
-  const data = useMemo(() => q.data && { ...q.data, plan: q.data.plan && { ...q.data.plan, varies: q.data.plan.data.days.some((x) => x.items.some((i) => i.weeks)), data: { ...q.data.plan.data, days: daysIn(q.data.plan.data.days, weekOf(q.data.plan.since)) } }, workouts: [...queue.list.map(({ body, error }) => ({ ...body, id: body.uid, waiting: true, error, items: body.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: Number(s.w) || 0, r: Number(s.r) || 0 })) })) })).reverse(), ...q.data.workouts] }, [q.data, queue.list])
+  const edits = useEdits(user.id, reload, useCallback((m) => toast(m, true), [toast]))
+  const data = useMemo(() => q.data && { ...withEdits(q.data, edits.list), plan: q.data.plan && { ...q.data.plan, varies: q.data.plan.data.days.some((x) => x.items.some((i) => i.weeks)), data: { ...q.data.plan.data, days: daysIn(q.data.plan.data.days, weekOf(q.data.plan.since)) } }, workouts: [...queue.list.map(({ body, error }) => ({ ...body, id: body.uid, waiting: true, error, items: body.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: Number(s.w) || 0, r: Number(s.r) || 0 })) })) })).reverse(), ...q.data.workouts] }, [q.data, queue.list, edits.list])
   const { pathname } = useLocation()
   useEffect(() => { if (unread.data) appBadge(unread.data.n) }, [unread.data?.n])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
@@ -24,13 +25,13 @@ export default function Client({ user, setUser, onLogout }) {
   const draftKey = `morfoza-trening-${user.id}`
   const [menu, setMenu] = useState(false), live = pathname.startsWith('/trening/'), n = unread.data?.n || 0
   useEffect(() => setMenu(false), [pathname])
-  return <MenuCtx.Provider value={() => setMenu(true)}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
-    <main className="cmain">{(q.offline || queue.list.length > 0) && <p className="offline" role="status">{q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !live && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
-      <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} unread={n} />)} />
+  return <SaveCtx.Provider value={edits.save}><MenuCtx.Provider value={() => setMenu(true)}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
+    <main className="cmain">{(q.offline || queue.list.length > 0 || edits.stuck) && <p className="offline" role="status">{edits.stuck ? 'Brak połączenia. Wpisy są w telefonie i wyślą się same.' : q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !live && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
+      <Route index element={wrap((d) => <Today d={d} user={user} draftKey={draftKey} unread={n} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
       <Route path="dieta" element={wrap((d) => <><DietPage d={d} reload={q.reload} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
-      <Route path="nawyki" element={wrap((d) => <Habits d={d} reload={q.reload} />)} />
+      <Route path="nawyki" element={wrap((d) => <Habits d={d} />)} />
       <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
       <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
       <Route path="platnosci" element={wrap((d) => <Payments list={d.payments} info={d.payInfo} />)} />
@@ -47,7 +48,7 @@ export default function Client({ user, setUser, onLogout }) {
     {!live && <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/czat', 'chat', 'Czat'], ['/trener', 'user', 'Trener']].map(([to, i, l]) =>
       <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={i} size={24} />{to === '/czat' && n > 0 && <b className="badge">{n}</b>}</span><span className="nl">{l}</span></NavLink>)}</nav>}
     {menu && <Modal title="Menu" onClose={() => setMenu(false)}><nav className="menu" aria-label="Menu">{MENU.map(([to, i, l]) => <Link key={to} to={to} onClick={() => setMenu(false)}><Art n={i} size={30} /><b>{l}</b><Icon n="right" size={16} /></Link>)}</nav></Modal>}
-  </div></MenuCtx.Provider>
+  </div></MenuCtx.Provider></SaveCtx.Provider>
 }
 const MENU = [['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suplementy'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy'], ['/spotkania', 'cal', 'Spotkania'], ['/platnosci', 'money', 'Płatności'], ['/materialy', 'book', 'Materiały'], ['/konto', 'user', 'Konto i ustawienia']]
 
@@ -93,7 +94,7 @@ function Swap({ item, lib, used, onPick, onClose }) {
 
 function DietPage({ d, reload }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} reload={reload} /><div className="stack after"><FoodNote food={d.food} reload={reload} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodNote food={d.food} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {

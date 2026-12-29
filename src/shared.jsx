@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
-import { copy, store } from './offline.js'
+import { copy, SaveCtx, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 import { install, installWay, watchInstall } from './install.js'
@@ -184,19 +184,18 @@ export function PrintBtn({ doc, plan, className }) {
       : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}{d.supps?.length > 0 && <section><h2>Suplementy</h2><table><tbody>{d.supps.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.dose}</td><td>{x.when}</td></tr>)}</tbody></table></section>}</Paper>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
-export function MealCheck({ diet, meals, k, kind, reload }) {
-  const today = iso(), done = DONE(meals, diet.id, today).includes(k), [on, setOn] = useState(done), [run] = useAction()
-  useEffect(() => setOn(done), [done])
-  return <input type="checkbox" className="mealtick" checked={on} aria-label={`Zjedzone: ${diet.data.meals[k].name}`} onChange={async (e) => { const x = e.target.checked; setOn(x); if (await run(() => put('/my/meals', { date: today, meal: k, on: x, kind }))) reload(); else setOn(!x) }} />
+export function MealCheck({ diet, meals, k, kind }) {
+  const today = iso(), save = useContext(SaveCtx)
+  return <input type="checkbox" className="mealtick" checked={DONE(meals, diet.id, today).includes(k)} aria-label={`Zjedzone: ${diet.data.meals[k].name}`} onChange={(e) => save('/my/meals', { date: today, meal: k, on: e.target.checked, kind, diet: diet.id })} />
 }
 const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
 function Swaps({ item, onClose }) {
   const q = useApi('/my/products', 0, PRODUCTS)
   return <Modal title={`Zamiast: ${item.name}, ${nf(item.grams)} g`} onClose={onClose}><p className="muted">Tyle samo kalorii i podobny skład. Omijaj produkty, na które masz alergię lub nietolerancję.</p><Load q={q}>{(all) => { const list = swapsFor(item, all); return list.length ? <ul className="rows">{list.map((x) => <li key={x.id}><span><b>{x.name}</b><small>B {nf(x.p * x.grams / 100, 0)} · T {nf(x.f * x.grams / 100, 0)} · W {nf(x.c * x.grams / 100, 0)} g</small></span><b className="num">{nf(x.grams, 0)} g</b></li>)}</ul> : <Empty title="Nie znamy dobrego zamiennika">Napisz do trenera, czym możesz to zastąpić.</Empty> }}</Load></Modal>
 }
-export const DietView = ({ diet, meals, kind, setKind, week, reload }) => { const [shop, setShop] = useState(false), [swap, setSwap] = useState(null); return <div className="stack">
+export const DietView = ({ diet, meals, kind, setKind, week }) => { const [shop, setShop] = useState(false), [swap, setSwap] = useState(null); return <div className="stack">
   <section className="panel"><div className="between"><h2>{diet.name}</h2><button className="btn small" onClick={() => setShop(true)}><Icon n="cart" size={18} /> Lista zakupów</button></div>{shop && <Shopping diet={diet} kind={kind} week={week} onClose={() => setShop(false)} />}{diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<MacroBar sum={macros(mealsOn(diet.data, kind).flatMap((m) => m.items))} target={targetOn(diet.data, kind)} />{swap && <Swaps item={swap} onClose={() => setSwap(null)} />}{diet.data.note && <p className="quote">{diet.data.note}</p>}</section>
-  {mealsOn(diet.data, kind).map(({ k, ...m }) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} kind={kind} reload={reload} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
+  {mealsOn(diet.data, kind).map(({ k, ...m }) => <section className="panel" key={k}><div className="between"><label className="mealhead"><MealCheck diet={diet} meals={meals} k={k} kind={kind} /><h3>{m.name}</h3></label><span className="muted">{nf(macros(m.items).kcal, 0)} kcal</span></div>
     <ul className="ingredients">{m.items.map((i, j) => <li key={j}><button type="button" className="ing" title="Pokaż zamienniki" onClick={() => setSwap(i)}><span>{i.name}</span><Icon n="swap" size={15} /></button><b>{nf(i.grams)} g</b></li>)}</ul>{m.recipe && <p className="muted pre">{m.recipe}</p>}</section>)}
   {diet.data.supps?.length > 0 && <section className="panel"><h2>Suplementy</h2><ul className="rows">{diet.data.supps.map((x, i) => <li key={i}><span><b>{x.name}</b>{x.when && <small>{x.when}</small>}</span><span className="num">{x.dose}</span></li>)}</ul></section>}</div> }
 

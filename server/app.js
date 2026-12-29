@@ -440,6 +440,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.put('/meals', (req, res) => {
     const u = req.user, date = v.recent(req.body.date, day(), 7), diet = parse(db.get('SELECT id, data FROM diets WHERE client_id = ? AND active = 1', u.id)) || missing()
     const n = v.num(req.body.meal, 'posiłek', { max: 11, int: true }), today = v.mealOn(diet.data, req.body.kind === 'rest' ? 'rest' : 'train'), valid = diet.data.meals.flatMap((m, i) => today(m) ? [i] : []), total = valid.length
+    // Wpis zrobiony bez zasięgu mógł dotyczyć poprzedniej diety
+    if (req.body.diet !== undefined && req.body.diet !== diet.id) throw new HttpError(409, 'Dieta zmieniła się, zanim posiłek został wysłany.')
     if (!valid.includes(n)) missing()
     const old = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', u.id, date, diet.id)
     const done = new Set(old ? JSON.parse(old.done).filter((x) => valid.includes(x)) : [])

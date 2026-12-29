@@ -113,7 +113,7 @@ export const MenuBtn = () => { const open = useContext(MenuCtx); return open && 
 // Strzałka w nagłówku: poprzedni ekran, a po wejściu prosto z powiadomienia ekran wyżej
 export function BackBtn() {
   const { pathname } = useLocation(), nav = useNavigate()
-  return <button type="button" className="backbtn" aria-label="Wróć" onClick={() => window.history.state?.idx > 0 ? nav(-1) : nav(pathname.split('/').length > 2 ? pathname.slice(0, pathname.lastIndexOf('/')) : '/')}><span><Icon n="back" size={16} /></span></button>
+  return <button type="button" className="backbtn" aria-label="Wróć" onClick={() => window.history.state?.idx > 0 ? nav(-1) : nav(pathname.split('/').length > 2 ? pathname.slice(0, pathname.lastIndexOf('/')) : '/', { replace: true })}><span><Icon n="back" size={16} /></span></button>
 }
 // about: stały opis strony, w telefonie szkoda na niego miejsca
 export const Head = ({ title, sub, about, lead, children }) => { useTitle(title); return <header className="head"><BackBtn />{lead}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}<MenuBtn /></header> }

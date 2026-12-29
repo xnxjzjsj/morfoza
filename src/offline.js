@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { post } from './lib.js'
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, mealsOn, post } from './lib.js'
 
 // Pamięć telefonu to udogodnienie: gdy jest zablokowana lub pełna, aplikacja działa jak dotąd, tylko z internetem
 export const store = {
@@ -49,3 +49,48 @@ export function useQueue(userId, onSent) {
   }, [flush])
   return { list, add: (body) => change((l) => [...l, { body }]), drop: (uid) => change((l) => l.filter((x) => x.body.uid !== uid)) }
 }
+
+// Drobne wpisy (nawyk, posiłek, waga, jedzenie spoza planu): widać je od razu, a wysyłają się w tle, także po powrocie zasięgu.
+// Każdy wpis podaje pełny stan, więc nowszy zastępuje starszy, a powtórka niczego nie psuje.
+export const SaveCtx = createContext(() => {})
+export function useEdits(userId, reload, onReject) {
+  const key = `morfoza-wpisy-${userId}`, mem = useRef(null), busy = useRef(false), [list, setList] = useState(() => (store.get(key) || []).filter((x) => !x.sent)), [stuck, setStuck] = useState(false)
+  mem.current ??= list
+  const change = useCallback((fn) => { const l = mem.current = fn(mem.current); store.set(key, l.length ? l : null); setList(l) }, [key])
+  const flush = useCallback(async () => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      for (let x; (x = mem.current.find((y) => !y.sent));) {
+        try { await api('PUT', x.path, x.body, { timeout: 30e3 }); change((l) => l.map((y) => y.t === x.t ? { ...y, sent: true } : y)) } catch (e) {
+          if (later(e)) { setStuck(true); return }
+          change((l) => l.filter((y) => y.t !== x.t)); onReject(e.message)
+        }
+      }
+      setStuck(false)
+    } finally { busy.current = false }
+    // Wysłane znikają z listy dopiero po odświeżeniu danych, żeby stara wartość nie mignęła
+    const done = mem.current.filter((y) => y.sent).map((y) => y.t)
+    if (done.length) { await reload(); change((l) => l.filter((y) => !done.includes(y.t))) }
+  }, [change, reload, onReject])
+  useEffect(() => {
+    flush()
+    const back = () => document.hidden || flush(), t = setInterval(back, 30e3)
+    window.addEventListener('online', back); document.addEventListener('visibilitychange', back)
+    return () => { clearInterval(t); window.removeEventListener('online', back); document.removeEventListener('visibilitychange', back) }
+  }, [flush])
+  const save = useCallback((path, body) => { const id = [path, body.date, body.meal].join(' '); change((l) => [...l.filter((x) => x.id !== id), { id, t: crypto.randomUUID?.() || String(Math.random()), path, body }]); flush() }, [change, flush])
+  return useMemo(() => ({ list, save, stuck: stuck && list.length > 0 }), [list, save, stuck])
+}
+// Dane z serwera z dołożonymi wpisami, które jeszcze czekają
+export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
+  const { date } = body, put = (l, row) => [...(l || []).filter((x) => x.date !== date), ...(row ? [row] : [])].sort((a, b) => a.date.localeCompare(b.date))
+  if (path === '/my/weight') return { ...d, weights: put(d.weights, body.value === '' ? null : { date, value: Number(body.value) }) }
+  if (path === '/my/food') return { ...d, food: put(d.food, body.text.trim() ? { date, text: body.text.trim() } : null).reverse() }
+  if (path === '/my/meals') {
+    if (d.diet?.id !== body.diet) return d
+    const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), valid = mealsOn(d.diet.data, body.kind).map((m) => m.k), done = (row?.done || []).filter((k) => k !== body.meal && valid.includes(k))
+    return { ...d, meals: put(d.meals, { date, diet_id: body.diet, total: valid.length, done: body.on ? [...done, body.meal].sort((a, b) => a - b) : done }) }
+  }
+  return { ...d, habits: d.habits.map((h) => path === `/my/habits/${h.id}` ? { ...h, logs: { ...h.logs, [date]: body.value } } : h) }
+}, d)

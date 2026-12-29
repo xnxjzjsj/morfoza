@@ -385,7 +385,8 @@ test('posiłki: odhaczanie w aktywnej diecie, zmiana diety zaczyna dzień od now
   await c.put('/my/meals', { date: back(0), meal: 2, on: true }); await c.put('/my/meals', { date: back(0), meal: 0, on: true }); await c.put('/my/meals', { date: back(0), meal: 0, on: true }); await c.put('/my/meals', { date: back(0), meal: 2, on: false })
   assert.deepEqual((await t.get(`/clients/${id}`)).meals, [{ date: back(0), diet_id: a, done: [0], total: 3 }]); assert.deepEqual((await c.get('/my/home')).meals[0].done, [0])
   await c.put('/my/meals', { date: back(0), meal: 3, on: true }, 404); await c.put('/my/meals', { date: back(30), meal: 0, on: true }, 400); await t.put('/my/meals', {}, 403)
-  await diet(2); await c.put('/my/meals', { date: back(0), meal: 1, on: true }); assert.deepEqual((await c.get('/my/home')).meals[0].done, [1])
+  // Wpis z telefonu bez zasięgu dotyczył poprzedniej diety
+  const b = await diet(2); await c.put('/my/meals', { date: back(0), meal: 1, on: true, diet: a }, 409); await c.put('/my/meals', { date: back(0), meal: 1, on: true, diet: b }); assert.deepEqual((await c.get('/my/home')).meals[0].done, [1])
   await t.post('/products', { name: 'Mój produkt', kind: 'Owoce', kcal: 50, p: 1, f: 0, c: 12 }); const seen = (await c.get('/my/products')).map((x) => x.name)
   assert.ok(seen.includes('Mój produkt') && seen.includes('Jajko')); assert.ok(!(await other.c.get('/my/products')).some((x) => x.name === 'Mój produkt'))
 })
