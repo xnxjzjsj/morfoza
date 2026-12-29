@@ -231,3 +231,8 @@ html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 .splash { display: grid; place-items: center; align-content: center; min-height: 100dvh; padding: 24px } .splash img { animation: puls 1.6s ease-in-out infinite } .splash p { margin-top: 22px; max-width: 300px }
 @keyframes puls { 50% { opacity: .55; transform: scale(.96) } } @media (prefers-reduced-motion: reduce) { .splash img { animation: none } }
 .ctop { padding-top: calc(14px + env(safe-area-inset-top)) }
+/* Trening po jednym ćwiczeniu */
+.parts { display: flex; margin: -14px 0 } .parts button { flex: 1; min-width: 0; height: 44px; padding: 0 2px; border: 0; background: none } .parts button::before { content: ''; display: block; height: 5px; border-radius: 3px; background: #383838 } .parts .filled::before { background: #1f8f5a } .parts [aria-current]::before { background: var(--ink) } .parts .filled[aria-current]::before { background: var(--brand) }
+.one .demo { grid-template-columns: minmax(130px, 54%) 1fr } .one .demo.solo { grid-template-columns: minmax(130px, 70%) }
+.capp:has(.one) .ctop { display: none } .cmain:has(.one) { padding-top: calc(16px + env(safe-area-inset-top)) } .cmain:has(.one) .head { margin-bottom: 12px; flex-wrap: nowrap } .cmain:has(.one) h1 { font-size: 1.35rem }
+.walk { display: flex; gap: 10px } .walk .btn { min-height: 50px } .walk .btn:last-child { flex: 1; min-width: 0 } .walk .btn span { overflow: hidden; text-overflow: ellipsis }
