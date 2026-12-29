@@ -21,7 +21,7 @@ export default function Trainer({ user, setUser, onLogout }) {
   useEffect(() => { if (!open || !window.CloseWatcher) return; const w = new CloseWatcher(); w.onclose = () => setOpen(false); return () => w.destroy() }, [open])
   const item = ([to, n, l]) => <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} />{to === '/wiadomosci' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>
   return <div className="tapp">
-    <aside className={open ? 'open' : ''}><Link to="/" className="brand"><img src="/icon.svg" alt="" width="32" height="32" /><span>Morfoza<small>Panel trenera</small></span></Link>
+    <aside className={open ? 'open' : ''}><Link to="/" className="brand"><img src="/logo.svg" alt="" width="32" height="32" /><span>Morfoza<small>Panel trenera</small></span></Link>
       <button className="find" onClick={() => setFind(true)}><Icon n="search" size={18} /><span>Szukaj</span><kbd>Ctrl K</kbd></button>
       <nav aria-label="Główna">{GROUPS.map(([g, l]) => <div key={g}><h2>{g}</h2>{l.map(item)}</div>)}</nav>
       <NavLink to="/konto" className="me"><Avatar name={user.name} /><span><b>{user.name}</b><small>{user.email}</small></span></NavLink></aside>

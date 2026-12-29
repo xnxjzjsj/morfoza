@@ -71,7 +71,7 @@ W panelu Rendera ustaw `REPLICA_ENDPOINT` (np. `s3.eu-central-003.backblazeb2.co
 
 Zdjęcia nie zostają w bazie: `server/files.js` przenosi je do tego samego magazynu (`zdjecia/`), dzięki czemu serwer budzi się szybko, a kopie są małe. Usunięcie raportu lub osoby kasuje też pliki. Bez zmiennych `REPLICA_*` zdjęcia są w bazie.
 
-Ograniczenia: pierwsze wejście po uśpieniu trwa około minuty; zmiany zapisane w ostatniej sekundzie przed awarią albo w trakcie wdrożenia nowej wersji mogą przepaść. Do stałej pracy z podopiecznymi lepszy jest płatny plan z dyskiem: ustaw `plan: starter`, dodaj `disk` z `mountPath: /var/data` i zmień `DB_PATH` na `/var/data/morfoza.db`. Magazyn zostaje wtedy kopią poza serwerem.
+Ograniczenia: pierwsze wejście po uśpieniu trwa około minuty; zmiany zapisane w ostatniej sekundzie przed awarią mogą przepaść. Przy wdrożeniu nowy serwer prosi stary o wstrzymanie zapisów, więc przez około minutę aplikacja pokazuje „Trwa aktualizacja”, a zakończone treningi czekają w telefonie i wysyłają się same. Do stałej pracy z podopiecznymi lepszy jest płatny plan z dyskiem: ustaw `plan: starter`, dodaj `disk` z `mountPath: /var/data` i zmień `DB_PATH` na `/var/data/morfoza.db`. Magazyn zostaje wtedy kopią poza serwerem.
 
 ## Podgląd bez serwera
 

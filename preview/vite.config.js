@@ -5,10 +5,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const here = (f) => resolve(import.meta.dirname, f)
-const icon = 'data:image/svg+xml;base64,' + readFileSync(here('../public/icon.svg')).toString('base64')
+const icon = 'data:image/svg+xml;base64,' + readFileSync(here('../public/logo.svg')).toString('base64')
 const single = {
   name: 'single', enforce: 'post',
-  transform: { order: 'pre', handler: (code, id) => /\/src\/.*\.jsx$/.test(id) ? code.replaceAll('"/icon.svg"', `"${icon}"`) : null },
+  transform: { order: 'pre', handler: (code, id) => /\/src\/.*\.jsx$/.test(id) ? code.replaceAll('"/logo.svg"', `"${icon}"`) : null },
   generateBundle(_, b) {
     const html = b['index.html']
     for (const [name, f] of Object.entries(b)) {

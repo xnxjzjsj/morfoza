@@ -4,13 +4,18 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { appBadge, get, post, useApi } from './lib.js'
-import { AskProvider, Consent, Empty, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
+import { AskProvider, Consent, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
 import { copy, outdated } from './offline.js'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
 
-const Brand = () => <div className="brand"><img src="/icon.svg" alt="" width="36" height="36" />Morfoza</div>
+// Wróci internet: aplikacja próbuje sama, bez dotykania przycisku
+function Offline({ text, retry }) {
+  useEffect(() => { window.addEventListener('online', retry); return () => window.removeEventListener('online', retry) }, [retry])
+  return <div className="splash still"><img src="/logo.svg" alt="" width="84" height="84" /><h1>Nie udało się połączyć</h1><p>{text}</p><button className="btn primary" onClick={retry}>Spróbuj ponownie</button></div>
+}
+const Brand = () => <div className="brand"><img src="/logo.svg" alt="" width="36" height="36" />Morfoza</div>
 function Auth({ title, lead, children, foot }) {
   useTitle(title)
   return <main className="auth"><div className="auth-box"><Brand /><h1>{title}</h1>{lead && <p className="muted">{lead}</p>}{children}{foot && <p className="foot">{foot}</p>}</div></main>
@@ -63,7 +68,7 @@ function App() {
     sw?.addEventListener('message', go)
     return () => sw?.removeEventListener('message', go)
   }, [nav, user?.push])
-  if (err) return <Empty title="Nie udało się połączyć">{err.message} <button className="link" onClick={check}>Spróbuj ponownie</button></Empty>
+  if (err) return <Offline text={err.message} retry={check} />
   if (user === undefined) return <Waiting first />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
   const Area = user?.role === 'trainer' ? Trainer : Client

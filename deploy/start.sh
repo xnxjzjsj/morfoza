@@ -12,5 +12,6 @@ case "$REPLICA_ENDPOINT" in http://*|https://*) ;; *) export REPLICA_ENDPOINT="h
 REPLICA_REGION=$(echo "$REPLICA_ENDPOINT" | sed -n 's#^https://s3\.\([a-z0-9-]*\)\.backblazeb2\.com/*$#\1#p')
 export REPLICA_REGION="${REPLICA_REGION:-us-east-1}"
 mkdir -p "$(dirname "$DB_PATH")"
+node server/handoff.js || true
 bin/litestream restore -config deploy/litestream.yml -if-db-not-exists -if-replica-exists "$DB_PATH"
 exec bin/litestream replicate -config deploy/litestream.yml -exec "node server/index.js"

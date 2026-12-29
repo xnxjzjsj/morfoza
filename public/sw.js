@@ -1,20 +1,20 @@
 // Dwie role: odbiera powiadomienia i trzyma na telefonie pliki aplikacji, żeby otwierała się bez internetu
 // i od razu, gdy darmowy serwer dopiero się budzi. Odpowiedzi /api nigdy tu nie trafiają.
-const CACHE = 'morfoza-1', SHELL = '/index.html', EXTRA = ['/icon.svg', '/icon-192.png', '/manifest.webmanifest']
+const CACHE = 'morfoza-1', SHELL = '/index.html', EXTRA = ['/logo.svg', '/logo-192.png', '/manifest.webmanifest']
 const refs = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
 
 async function refresh() {
   const c = await caches.open(CACHE), r = await fetch('/', { cache: 'no-store' }), copy = r.clone(), html = await r.text()
   // W czasie budzenia hosting zwraca własną stronę: zapisujemy tylko naszą
   if (!r.ok || !html.includes('id="root"') || !refs(html).length) return
+  for (const u of EXTRA) if (!await c.match(u)) await c.add(u)
   const old = await (await c.match(SHELL))?.text() || ''
   if (old === html) return
-  const want = [...refs(html), ...(old ? [] : EXTRA)]
-  for (const u of want) if (!await c.match(u)) await c.add(u)
+  for (const u of refs(html)) if (!await c.match(u)) await c.add(u)
   await c.put(SHELL, copy) // na końcu: strona trafia do pamięci dopiero z kompletem plików
   // Pliki poprzedniej wersji zostają do następnej zmiany, bo otwarta strona może ich jeszcze potrzebować
   const keep = new Set([...refs(html), ...refs(old)])
-  for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (/^\/assets\/.*\.(js|css)$/.test(p) && !keep.has(p)) await c.delete(k) }
+  for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (/^\/(assets\/.*\.(js|css)|icon.*)$/.test(p) && !keep.has(p)) await c.delete(k) }
   if (old) for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ update: true })
 }
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(refresh().catch(() => {})) })
@@ -39,7 +39,7 @@ self.addEventListener('message', (e) => { if (e.data === 'sprawdz') e.waitUntil(
 self.addEventListener('push', (e) => {
   let m = {}
   try { m = e.data.json() } catch { /* puste powiadomienie też trzeba pokazać */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'Morfoza', { body: m.body || '', tag: m.tag, renotify: !!m.tag, lang: 'pl', icon: '/icon-192.png', badge: '/badge.png', data: m.url || '/' }))
+  e.waitUntil(self.registration.showNotification(m.title || 'Morfoza', { body: m.body || '', tag: m.tag, renotify: !!m.tag, lang: 'pl', icon: '/logo-192.png', badge: '/badge.png', data: m.url || '/' }))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()

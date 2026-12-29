@@ -634,3 +634,25 @@ test('pulpit: dwa treningi na maksa z rzędu', async () => {
   await go(20, 5); await go(9, 5); assert.equal(await hard(), 0); await go(7, 5); assert.equal(await hard(), 1); await go(5, 4); assert.equal(await hard(), 0); await go(4, 5); assert.equal(await hard(), 0); await go(3, 5); assert.equal(await hard(), 1)
   await t.post('/plans', { name: 'P', data: { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'P', sets: 3, reps: '8', rir: '', rest: 60, note: '' }] }] }, clientId: id }); assert.equal(await hard(), 0)
 })
+
+test('wdrożenie: nowy serwer wstrzymuje zapisy na starym', async (t) => {
+  const db = openDb(':memory:'), app = createApp(db, { handoff: 'tajne' }), s = app.listen(0)
+  await new Promise((r) => s.once('listening', r))
+  t.after(() => s.close())
+  const u = `http://localhost:${s.address().port}/api`, h = { 'Content-Type': 'application/json' }
+  const reg = () => fetch(u + '/register', { method: 'POST', headers: h, body: JSON.stringify({ name: 'T', email: 't@x.pl', password: 'haslo1234' }) })
+  for (const key of [undefined, '', 'zle']) assert.equal((await fetch(u + '/handoff', { method: 'POST', headers: { ...h, ...(key !== undefined && { 'X-Handoff': key }) }, body: '{}' })).status, 403)
+  const r = await reg(), cookie = r.headers.get('set-cookie').split(';')[0]
+  assert.equal(r.status, 201)
+  assert.equal((await fetch(u + '/handoff', { method: 'POST', headers: { ...h, 'X-Handoff': 'tajne' }, body: '{}' })).status, 200)
+  const p = await fetch(u + '/products', { method: 'POST', headers: { ...h, cookie }, body: '{}' })
+  assert.equal(p.status, 503)
+  assert.match((await p.json()).error, /aktualizacja/)
+  assert.equal((await fetch(u + '/me', { headers: { cookie } })).status, 200)
+  assert.equal((await fetch(u + '/health')).status, 200)
+  // Bez ustawionego hasła adres nie istnieje
+  const s2 = createApp(openDb(':memory:')).listen(0)
+  await new Promise((r) => s2.once('listening', r))
+  t.after(() => s2.close())
+  assert.equal((await fetch(`http://localhost:${s2.address().port}/api/handoff`, { method: 'POST', headers: { ...h, 'X-Handoff': '' }, body: '{}' })).status, 401)
+})

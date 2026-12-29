@@ -101,7 +101,7 @@ export function Load({ q, children }) {
 export function Waiting({ first }) {
   const [slow, set] = useState(false)
   useEffect(() => { const t = setTimeout(() => set(true), 4000); return () => clearTimeout(t) }, [])
-  return <div className={first ? 'loading splash' : 'loading'} role="status">{first && !import.meta.env.VITE_PREVIEW ? <img src="/icon.svg" alt="Wczytuję…" width="84" height="84" /> : 'Wczytuję…'}{slow && <p>Serwer właśnie się budzi. Pierwsze wczytanie może potrwać do minuty.</p>}</div>
+  return <div className={first ? 'loading splash' : 'loading'} role="status">{first && !import.meta.env.VITE_PREVIEW ? <img src="/logo.svg" alt="Wczytuję…" width="84" height="84" /> : 'Wczytuję…'}{slow && <p>Serwer właśnie się budzi. Pierwsze wczytanie może potrwać do minuty.</p>}</div>
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])

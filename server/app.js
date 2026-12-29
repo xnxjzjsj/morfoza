@@ -32,7 +32,7 @@ const ics = ({ uid, title, start, minutes }) => {
     'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
 }
 
-export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', push = null, pushEndpoint, files = null } = {}) {
+export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', handoff = '', push = null, pushEndpoint, files = null } = {}) {
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
@@ -52,6 +52,19 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.set('Cache-Control', 'no-store')
     // Wymóg JSON razem z SameSite=Lax blokuje żądania z obcych stron (CSRF).
     if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) throw new HttpError(415, 'Wymagany format JSON.')
+    next()
+  })
+  // Wdrożenie: nowy serwer prosi o wstrzymanie zapisów, zanim odtworzy bazę z kopii. Bez tego zmiany z tej chwili zostałyby
+  // tylko na znikającym serwerze. Gdy nowy nie wstanie, zapisy wracają same po trzech minutach.
+  let held = 0
+  const paused = () => Date.now() < held
+  if (handoff) api.post('/handoff', (req, res) => {
+    if (sha(String(req.get('x-handoff'))) !== sha(handoff)) throw new HttpError(403, 'Brak dostępu.')
+    held = Date.now() + 180e3
+    res.json({})
+  })
+  api.use((req, res, next) => {
+    if (paused() && req.method !== 'GET') throw new HttpError(503, 'Trwa aktualizacja aplikacji. Spróbuj ponownie za minutę.')
     next()
   })
   // Bez logowania przyjmujemy tylko małe żądania; duże (zdjęcia) dopiero po sprawdzeniu sesji
@@ -134,7 +147,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.use((req, res, next) => {
     req.user = currentUser(db, req)
     if (!req.user) throw new HttpError(401, 'Zaloguj się.')
-    startDocs()
+    if (!paused()) startDocs()
     next()
   })
   // Zaplanowane plany i diety włączają się przy pierwszym zapytaniu danego dnia, bo serwer może spać o północy
@@ -829,18 +842,20 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     // Potwierdza Androidowi, że aplikacja ze sklepu lub pliku należy do tej strony (katalogi z kropką są domyślnie pomijane)
     app.use('/.well-known', express.static(resolve(dist, '.well-known')), (req, res) => { res.status(404).type('text').send('Nie znaleziono.') })
     app.use(express.static(dist))
+    // Telefony z poprzednią wersją pytają jeszcze o dawne ikony
+    app.get(/^\/icon(-\d+\.png|\.svg)$/, (req, res) => res.redirect('/logo' + req.params[0]))
     app.use((req, res, next) => req.method === 'GET' ? res.sendFile('index.html', { root: dist }) : next())
   }
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err)
     const status = err.status || 500
-    if (status >= 500) console.error(err)
+    if (status >= 500 && status !== 503) console.error(err)
     const msg = err instanceof HttpError ? err.message : status === 413 ? 'Przesłane pliki są za duże.' : status < 500 ? 'Nieprawidłowe żądanie.' : 'Błąd serwera. Spróbuj ponownie.'
     res.status(status).json({ error: msg })
   })
   // Przypomnienia o raporcie, spotkaniu i płatności: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
-    if (!push || hour < 8 || hour >= 21) return
+    if (!push || paused() || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
       // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma
       const today = day(), dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
