@@ -339,14 +339,30 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const setWeight = (id, date, value) => db.run('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', id, date, value)
   const weightsOf = (id) => db.all('SELECT date, value FROM weights WHERE client_id = ? ORDER BY date', id)
   const lastReport = '(SELECT MAX(date) FROM reports r WHERE r.client_id = u.id)'
-  const nextReport = (u, last) => addDays(last || u.start_date, last ? u.report_every : 0)
+  // Termin wypadający w przerwie, a także zaległy w chwili jej rozpoczęcia, przechodzi na pierwszy dzień po niej
+  const nextReport = (u, last) => { const due = addDays(last || u.start_date, last ? u.report_every : 0); return u.away_to && due <= u.away_to && (due >= u.away_from || u.away_from <= day()) ? addDays(u.away_to, 1) : due }
+  const awayOf = (u) => u.away_from ? { from: u.away_from, to: u.away_to } : null
+  const isAway = (u) => !!u.away_from && u.away_from <= day() && u.away_to >= day()
+  // Pusta data „od” kończy przerwę: trwająca zostaje w historii do wczoraj, zaplanowana znika
+  const setAway = (u, b) => {
+    let from = null, to = null
+    if (b.from) {
+      from = v.date(b.from, 'początek przerwy'); to = v.date(b.to, 'koniec przerwy')
+      if (to < from) v.bad('Koniec przerwy wypada przed początkiem.')
+      if (to < day()) v.bad('Ta przerwa już minęła.')
+      if (from < day(-60) || from > day(365)) v.bad('Sprawdź datę początku przerwy.')
+      if (to > addDays(from, 180)) v.bad('Przerwa może trwać najwyżej pół roku.')
+    } else if (u.away_from && u.away_from < day()) { from = u.away_from; to = u.away_to < day() ? u.away_to : day(-1) }
+    db.run('UPDATE users SET away_from = ?, away_to = ? WHERE id = ?', from, to, u.id)
+    return { from, to }
+  }
 
   // Odhaczone posiłki z ostatnich dwóch tygodni
   const suppsOf = (id, from = '') => db.all('SELECT date, done, total FROM supp_logs WHERE client_id = ? AND date > ? ORDER BY date', id, from).map((r) => parse(r, 'done'))
   const mealsOf = (id) => db.all('SELECT date, diet_id, done, total FROM meal_logs WHERE client_id = ? AND date > ? ORDER BY date', id, day(-30)).map((r) => parse(r, 'done'))
   const intakeOf = (u) => u.intake ? JSON.parse(u.intake) : null
   const exportOf = (u, extra) => ({
-    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), ankieta: intakeOf(u),
+    wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), przerwa: awayOf(u), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
@@ -392,7 +408,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), meals: mealsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg,
+      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -502,6 +518,18 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id })
   })
   my.delete('/events/:id', (req, res) => { if (!db.run("DELETE FROM events WHERE id = ? AND client_id = ? AND answer = 'ask'", idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
+  // Trener dowiaduje się o przerwie z czatu
+  my.put('/away', (req, res) => {
+    const u = req.user, had = u.away_to >= day(), pl = (d) => d.split('-').reverse().join('.')
+    const r = db.tx(() => {
+      const r = setAway(u, req.body), text = req.body.from ? `Mam przerwę od ${pl(r.from)} do ${pl(r.to)}.` : 'Kończę przerwę, wracam do planu.'
+      const same = req.body.from && r.from === u.away_from && r.to === u.away_to
+      if (!same && (req.body.from || had)) { db.insert('messages', { client_id: u.id, from_trainer: 0, text, sent: now() }); return { ...r, text } }
+      return r
+    })
+    if (r.text) notify(u.trainer_id, req.body.from ? 'Przerwa podopiecznego' : 'Koniec przerwy', `${u.name}: ${r.text}`, `/wiadomosci/${u.id}`, `czat-${u.id}`)
+    res.json({})
+  })
   my.put('/measures', (req, res) => res.json(setMeasures(req.user.id, req.body)))
   my.put('/habits/:id', (req, res) => {
     const h = db.get('SELECT id FROM habits WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id) || missing()
@@ -526,7 +554,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const t = req.user.id, today = day()
     const alerts = []
     const add = (kind, c, detail, tab) => alerts.push({ kind, clientId: c.id, name: c.name, detail, tab })
-    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.consent_off, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
+    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.away_from, u.away_to, u.consent_off, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
       (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS workout,
       (SELECT COUNT(*) FROM reports r WHERE r.client_id = u.id AND r.replied IS NULL) AS waiting,
       EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
@@ -548,7 +576,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (!c.plan) add('plan', c, null, 'trening')
       const due = nextReport(c, c.last)
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
-      if (c.plan && (c.workout || c.start_date) < day(-7)) add('idle', c, c.workout, 'trening')
+      // Po przerwie tydzień liczy się od powrotu
+      if (c.plan && [c.workout || c.start_date, c.away_from <= today ? c.away_to : ''].sort()[1] < day(-7)) add('idle', c, c.workout, 'trening')
     }
     // Na końcu listy: plan bez zmian od 8 tygodni i nic nowego w kolejce
     for (const c of clients) if (c.joined && c.fresh && c.fresh <= day(-56) && !c.next) add('old', c, c.fresh, 'trening')
@@ -586,7 +615,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const perWeek = "COALESCE(NULLIF((SELECT SUM(json_array_length(j.value, '$.dow')) FROM json_each(p.data, '$.days') j WHERE json_array_length(j.value, '$.items') > 0), 0), json_array_length(p.data, '$.days'))"
   // „online” i „Online” to ta sama grupa: zostaje pisownia, która już jest
   const groupName = (x, trainerId, id) => { const t = v.text(x, 'grupa', { max: 30, optional: true }); return t && (db.all('SELECT DISTINCT tag FROM users WHERE trainer_id = ? AND id <> ?', trainerId, id).find((r) => r.tag.toLowerCase() === t.toLowerCase())?.tag || t) }
-  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, u.pass IS NOT NULL AS joined, (SELECT id FROM photos WHERE user_id = u.id) AS photo, ${lastReport} AS last_report,
+  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, CASE WHEN u.away_from <= ? AND u.away_to >= ? THEN u.away_to END AS away, u.pass IS NOT NULL AS joined, (SELECT id FROM photos WHERE user_id = u.id) AS photo, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
@@ -594,7 +623,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT COUNT(*) FROM messages m WHERE m.client_id = u.id AND m.from_trainer = 0 AND m.read = 0) AS unread,
     (SELECT CASE m.text WHEN '' THEN 'Zdjęcie' ELSE m.text END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
-    FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, monday(), req.user.id)))
+    FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, day(), day(), monday(), req.user.id)))
   api.post('/clients', (req, res) => {
     const f = clientFields(req.body, req.user.id)
     const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
@@ -605,7 +634,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
+      ...c, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -637,6 +666,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (c.consent_off) v.bad('Ta osoba wycofała zgodę na przetwarzanie danych.')
     res.status(201).json(addWorkout(c.id, req.body, 1))
   })
+  api.put('/clients/:id/away', (req, res) => { setAway(clientOf(req, req.params.id), req.body); res.json({}) })
   api.put('/clients/:id/measures', (req, res) => {
     const c = clientOf(req, req.params.id)
     if (c.consent_off) v.bad('Ta osoba wycofała zgodę na przetwarzanie danych.')
@@ -884,7 +914,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
       // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma
       const today = day(), dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
-      if (hour < 18 && u.trained !== today && !u.consent_off && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date = ?', u.id, today)
+      if (hour < 18 && !isAway(u) && u.trained !== today && !u.consent_off && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date = ?', u.id, today)
         && parse(db.get('SELECT data FROM plans WHERE client_id = ? AND active = 1', u.id))?.data.days.some((x) => x.items.length && x.dow?.includes(dow))) {
         db.run('UPDATE users SET trained = ? WHERE id = ?', today, u.id)
         notify(u.id, 'Masz dziś trening', 'Otwórz, żeby zobaczyć ćwiczenia.', '/trening', 'trening')

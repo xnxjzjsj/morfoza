@@ -35,7 +35,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
       <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
       <Route path="platnosci" element={wrap((d) => <Payments list={d.payments} info={d.payInfo} />)} />
-      <Route path="trener" element={wrap((d) => <Coach d={d} user={user} unread={n} />)} />
+      <Route path="trener" element={wrap((d) => <Coach d={d} user={user} unread={n} reload={q.reload} />)} />
       <Route path="postepy" element={wrap((d) => <><Head title="Postępy" /><div className="stack"><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div></>)} />
       <Route path="raporty" element={wrap((d) => <><Head title="Raporty" sub={d.nextReport <= iso() ? 'Czas na kolejny' : `Następny: ${dLong(d.nextReport)}`} />{!d.reports.length && <Empty title="Nie ma jeszcze raportów">Pierwszy będzie punktem startu, z którym porównasz kolejne.</Empty>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More><Link className="btn primary wide-btn" to="/raport"><Icon n="plus" size={18} /> Dodaj raport</Link></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />

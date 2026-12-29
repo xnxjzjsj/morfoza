@@ -1,11 +1,11 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { addDays, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
+import { isAway, addDays, dShort, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, useToast } from '../ui.jsx'
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { DownloadLink, goalWay, KindPick, MealCheck, PushNotice, useKind } from '../shared.jsx'
+import { Away, DownloadLink, goalWay, KindPick, MealCheck, PushNotice, useKind } from '../shared.jsx'
 
 export const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
@@ -28,18 +28,18 @@ export function Today({ d, user, draftKey, unread }) {
   return <><Top name={first} photo={user.photo} line="to Twój dzień!"><Key n="bell" label="Powiadomienia" count={todo.length + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Spotkania" count={d.events.length} to="/spotkania" /></Top>
     <Reel label="Dzisiaj">{[<TrainCard key="t" d={d} draftKey={draftKey} />, d.diet && <DietCard key="d" d={d} />, d.habits.length > 0 && <HabitsCard key="h" all={d.habits} />, <WeightCard key="w" d={d} />]}</Reel>
     <Tiles label="Na skróty" list={[['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suple', suppsLeft(d)], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy']]} />
-    {todo.slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<PushNotice user={user} />
+    {isAway(d.away) && <Strip x={['/trener', 'cal', `Przerwa do ${dLong(d.away.to)}`, 'Bez przypomnień o treningu i raporcie.']} />}{todo.slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<PushNotice user={user} />
     {bell && <Modal title="Powiadomienia" onClose={() => setBell(false)}><div className="stack tight">{unread > 0 && <Strip x={['/czat', 'chat', 'Nowa wiadomość od trenera', `Nieprzeczytane: ${unread}`]} />}{todo.map((x) => <Strip key={x[0] + x[2]} x={x} />)}{!todo.length && !unread && <Empty title="Nic nie czeka">Wszystko na dziś masz ogarnięte.</Empty>}<PushNotice user={user} /><Link className="link center" to="/konto">Ustawienia powiadomień</Link></div></Modal>}</>
 }
 const Dots = ({ n, of, label }) => of > 0 && <span className="dots" role="img" aria-label={label}>{Array.from({ length: Math.min(of, 7) }, (_, i) => <i key={i} className={i < n ? 'on' : ''}>{i + 1}</i>)}</span>
 function TrainCard({ d, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = store.get(draftKey), days = d.plan?.data.days || [], lib = useApi('/exercises', 0, LIB).data
-  const has = days.some((x) => x.items.length), k = has ? nextDay(days, d.workouts) : 0, day = has ? days[k] : null, fix = has && upcoming(days, d.workouts), week = weekGoal(d.workouts, d.weekly || perWeek(days))
+  const has = days.some((x) => x.items.length), k = has ? nextDay(days, d.workouts) : 0, day = has ? days[k] : null, fix = has && upcoming(days, d.workouts), week = weekGoal(d.workouts, d.weekly || perWeek(days), d.away)
   const dots = <Dots n={week.done} of={week.goal} label={`Treningi w tym tygodniu: ${week.done} z ${week.goal}`} />
   if (resumable(draft, d)) return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to="/trening/w-toku">Wróć do treningu</Link>}><div><span className="mini-tag">W toku</span><h3>{draft.name}</h3></div></Card>
   if (done) return <Card title="Trening" aside={dots} className="hero" foot={<span className="done-line"><Icon n="check" size={18} /> Na dziś zrobione</span>}><Ring value={week.goal ? week.done / week.goal : 1} size={64}>{week.done}{week.goal > 0 && `/${week.goal}`}</Ring><div><h3>{done.day}</h3><p>{plural(done.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} za Tobą.{week.row > 1 && ` Cel wykonany ${week.row} tyg. z rzędu.`}</p></div></Card>
   if (!day?.items.length) return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn big-btn" to="/trening/wlasny">Zapisz własny trening</Link>}><div><h3>Plan jest w przygotowaniu</h3><p>Trener udostępni go tutaj.</p></div></Card>
-  const x = day.items[0], when = !fix ? 'Następny trening' : fix.date === today ? 'Na dziś' : fix.date === addDays(today, 1) ? 'Jutro' : dWeek(fix.date)
+  const x = day.items[0], when = isAway(d.away) ? `Przerwa do ${dShort(d.away.to)}` : !fix ? 'Następny trening' : fix.date === today ? 'Na dziś' : fix.date === addDays(today, 1) ? 'Jutro' : dWeek(fix.date)
   return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link>}><span className="photo"><Thumb x={{ name: x.name, ...lib?.find((y) => y.id === x.exerciseId) }} /></span><div><span className="mini-tag">{when}</span><h3>{day.name}</h3><p>{plural(day.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, {plural(day.items.reduce((s, i) => s + (Number(i.sets) || 0), 0), 'seria', 'serie', 'serii')}</p></div></Card>
 }
 function DietCard({ d }) {
@@ -102,9 +102,9 @@ export function Supps({ d }) {
   const list = d.diet?.data.supps || [], today = iso(), done = d.supps?.find((x) => x.date === today)?.done || [], save = useContext(SaveCtx), taken = (x) => done.includes(suppKey(x))
   return <><Head title="Suplementy" sub={list.length > 0 ? `Dzisiaj ${list.filter(taken).length} z ${list.length}` : undefined} />{list.length ? <div className="stack tight">{list.map((x, i) => <label className="panel dose" key={i} style={{ '--tone': TONES[i % TONES.length] }}><span className="hicon"><Icon n="pill" size={26} /></span><span className="hname2"><b>{x.name}</b><span>{x.dose && <i className="htag">{x.dose}</i>}{x.when && <i className="htag">{x.when}</i>}</span></span><input type="checkbox" className="mealtick" checked={taken(x)} aria-label={`Wzięte: ${suppKey(x)}`} onChange={(e) => save('/my/supps', { date: today, supp: suppKey(x), on: e.target.checked })} /></label>)}</div> : <Empty title="Brak suplementów">Jeśli trener coś zaleci, zobaczysz tu nazwę, dawkę i porę.</Empty>}</>
 }
-export function Coach({ d, user, unread }) {
+export function Coach({ d, user, unread, reload }) {
   const late = d.payments.filter((p) => !p.paid && daysFrom(p.due) >= 0).length
   return <><Head title="Trener" /><section className="profile"><Face name={user.trainer} photo={user.trainerPhoto} big /><h2>{user.trainer}</h2><p>prowadzi Twój plan</p><Link className="btn accent" to="/czat"><Icon n="chat" size={18} /> Napisz</Link></section>
-    <Tiles label="Współpraca" list={[['/spotkania', 'cal', 'Spotkania', d.events.filter((e) => !e.answer).length], ['/platnosci', 'money', 'Płatności', late], ['/materialy', 'book', 'Materiały'], ['/czat', 'chat', 'Czat', unread], ['/ankieta', 'quiz', 'Ankieta'], ['/konto', 'user', 'Konto']]} /></>
+    <Tiles label="Współpraca" list={[['/spotkania', 'cal', 'Spotkania', d.events.filter((e) => !e.answer).length], ['/platnosci', 'money', 'Płatności', late], ['/materialy', 'book', 'Materiały'], ['/czat', 'chat', 'Czat', unread], ['/ankieta', 'quiz', 'Ankieta'], ['/konto', 'user', 'Konto']]} /><Away at={d.away} path="/my/away" reload={reload} /></>
 }
 export const Payments = ({ list, info }) => { const [run] = useAction(); return <><Head title="Płatności" />{!list.length ? <Empty title="Brak płatności" /> : <section className="panel">{info && list.some((p) => !p.paid) && <div className="payinfo"><small>Dane do wpłaty</small><p className="pre">{info}</p><button className="btn small" onClick={() => run(() => navigator.clipboard.writeText(info), 'Skopiowano')}><Icon n="copy" size={16} /> Kopiuj</button></div>}<ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section>}</> }

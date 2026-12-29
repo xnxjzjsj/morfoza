@@ -63,13 +63,15 @@ export function lastWeek(d, today = iso()) {
   const now = sum(to), was = sum(addDays(to, -7))
   return now.n || now.meals || now.habits ? { from: addDays(to, -6), to, goal, now, was } : null
 }
-export function weekGoal(workouts, goal) {
-  const now = mondayOf(iso()), n = {}
+// Tydzień zahaczający o przerwę (away) nie zrywa serii, a gdy cel mimo to wyszedł, liczy się normalnie
+export function weekGoal(workouts, goal, away) {
+  const now = mondayOf(iso()), n = {}, off = (k) => away && away.from <= addDays(k, 6) && away.to >= k
   for (const w of workouts) { const k = mondayOf(w.date); n[k] = (n[k] || 0) + 1 }
   let row = 0
-  if (goal) { if (n[now] >= goal) row++; for (let k = addDays(now, -7); n[k] >= goal; k = addDays(k, -7)) row++ }
+  if (goal) { if (n[now] >= goal) row++; for (let k = addDays(now, -7); n[k] >= goal || off(k); k = addDays(k, -7)) if (n[k] >= goal) row++ }
   return { done: n[now] || 0, goal, row }
 }
+export const isAway = (a) => !!a && a.from <= iso() && a.to >= iso()
 export const LEVELS = [['new', 'Dopiero zaczynam'], ['mid', 'Trenuję od czasu do czasu'], ['pro', 'Trenuję regularnie od ponad roku']]
 export const PLACES = [['gym', 'Siłownia'], ['home', 'Dom, mam trochę sprzętu'], ['none', 'Dom lub dwór, bez sprzętu']]
 export const ACTIVE = [[1.2, 'Praca siedząca, bez treningów'], [1.375, 'Lekka: 1–3 treningi w tygodniu'], [1.55, 'Średnia: 3–5 treningów w tygodniu'], [1.725, 'Duża: 6–7 treningów lub praca fizyczna']]

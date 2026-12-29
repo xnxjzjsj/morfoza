@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
-import { copy, SaveCtx, store } from './offline.js'
+import { copy, SaveCtx, showText, store, textSize } from './offline.js'
 import { Avatar, Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 import { install, installWay, watchInstall } from './install.js'
@@ -144,6 +144,18 @@ export function ReportCard({ r, prev, children, onEdit }) {
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
+// Urlop albo choroba: na ten czas znikają przypomnienia i alarmy, a termin raportu przesuwa się na powrót
+export function Away({ at, path, reload, trainer }) {
+  const [open, setOpen] = useState(false), [from, setFrom] = useState(''), [run, busy] = useAction(), on = at?.to >= iso(), now = on && at.from <= iso()
+  const save = async (b, ok) => { if (await run(() => put(path, b).then(reload), ok)) setOpen(false) }
+  const show = () => { setFrom(on ? at.from : iso()); setOpen(true) }
+  return <section className="panel away"><div className="between"><span><h2>{now ? `Przerwa do ${dLong(at.to)}` : on ? 'Zaplanowana przerwa' : 'Urlop albo choroba?'}</h2><small className="muted">{on && !now ? `Od ${dLong(at.from)} do ${dLong(at.to)}` : now ? 'Bez przypomnień o treningu i raporcie' : trainer ? 'Na czas przerwy znikną alarmy i przypomnienia' : 'Na czas przerwy wyłączymy przypomnienia'}</small></span><button type="button" className="btn small" onClick={show}>{on ? 'Zmień' : 'Ustaw przerwę'}</button></div>
+    {open && <Modal title="Przerwa" onClose={() => setOpen(false)}><form className="form" onSubmit={(e) => { const b = formData(e); save({ from: b.from, to: b.to }, 'Zapisano przerwę') }}>
+      <div className="grid2"><Field label="Od" name="from" type="date" required min={addDays(iso(), -60)} max={addDays(iso(), 365)} value={from} onChange={(e) => setFrom(e.target.value)} /><Field label="Do" name="to" type="date" required min={from > iso() ? from : iso()} max={from ? addDays(from, 180) : undefined} defaultValue={on ? at.to : ''} /></div>
+      <p className="muted">Termin raportu przejdzie na dzień po powrocie, a seria tygodni się nie przerwie.{!trainer && ' Trener dostanie wiadomość na czacie.'}</p>
+      <div className="actions">{on && <button type="button" className="btn" disabled={busy} onClick={() => save({ from: null }, now ? 'Przerwa zakończona' : 'Odwołano przerwę')}>{now ? 'Zakończ teraz' : 'Odwołaj przerwę'}</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>}</section>
+}
+
 // Miesiąc z zaznaczonymi treningami; dotknięcie dnia zawęża listę pod spodem (children) do tego dnia. days: plan ze stałymi dniami tygodnia.
 export function Month({ workouts, days = [], children }) {
   const today = iso(), now = today.slice(0, 7), oldest = workouts.at(-1)?.date.slice(0, 7) || now, [m, setM] = useState(now), [at, setAt] = useState(null)
@@ -262,6 +274,10 @@ function PushPanel({ user, setUser }) {
     {['on', 'off'].includes(p.state) && <div className="actions start gap">{p.state === 'off' ? <button className="btn primary" disabled={p.busy} onClick={p.on}><Icon n="bell" size={18} /> Włącz powiadomienia</button> : <><button className="btn" disabled={p.busy} onClick={p.test}>Wyślij próbne</button><button className="btn" disabled={p.busy} onClick={p.off}>Wyłącz</button></>}</div>}
     {p.state === 'on' && user.muted && <fieldset className="kinds"><legend>O czym powiadamiać</legend>{Object.entries(PUSH_KINDS[user.role]).map(([k, l]) => <label className="check" key={k}><input type="checkbox" checked={!user.muted.includes(k)} disabled={busy} onChange={(e) => pick(k, e.target.checked)} /><span>{l}</span></label>)}<p className="muted">Wybór obowiązuje na wszystkich Twoich urządzeniach.</p></fieldset>}</section>
 }
+function TextPanel() {
+  const [at, setAt] = useState(textSize), pick = (k) => { store.set('morfoza-tekst', k || null); showText(k); setAt(k) }
+  return <section className="panel"><h2>Wielkość tekstu</h2><p className="muted">Dotyczy tylko tego urządzenia.</p><div className="seg" role="group" aria-label="Wielkość tekstu">{[['', 'Zwykły'], ['l', 'Większy'], ['xl', 'Duży']].map(([k, l]) => <button key={k} type="button" aria-pressed={at === k} onClick={() => pick(k)}>{l}</button>)}</div></section>
+}
 export function Account({ user, setUser, onLogout, children, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
@@ -270,7 +286,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
     <div className="cards acc">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><FacePick user={user} setUser={setUser} /><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
-      <InstallPanel /><PushPanel user={user} setUser={setUser} />
+      <TextPanel /><InstallPanel /><PushPanel user={user} setUser={setUser} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
       {trainer && <PrivacyText />}

@@ -1,6 +1,9 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, mealsOn, post, suppKey } from './lib.js'
 
+// Wielkość tekstu wybrana na tym urządzeniu; '' to zwykła
+export const textSize = () => ['l', 'xl'].includes(store.get('morfoza-tekst')) ? store.get('morfoza-tekst') : ''
+export const showText = (k = textSize()) => { if (k) document.documentElement.dataset.text = k; else delete document.documentElement.dataset.text }
 // Pamięć telefonu to udogodnienie: gdy jest zablokowana lub pełna, aplikacja działa jak dotąd, tylko z internetem
 export const store = {
   get: (k) => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } },

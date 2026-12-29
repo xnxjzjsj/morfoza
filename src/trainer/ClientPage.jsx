@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { weekOf, ACTIVE, addDays, dowText, habitOn, habitScore, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, macros, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
-import { DowPick, Month, Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Away, DowPick, Month, Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
 import { Art, Face } from '../look.jsx'
 import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
@@ -34,7 +34,7 @@ export default function ClientPage() {
     {tab === 'nawyki' && <HabitsTab c={c} reload={q.reload} />}
     {tab === 'notatki' && <Notes c={c} reload={q.reload} />}
     {tab === 'ankieta' && <>{c.health && <Health c={c} />}{c.intake ? <IntakeCard a={c.intake} /> : <Empty title="Ankieta nie jest jeszcze wypełniona">{c.joined ? 'Podopieczny widzi ją na ekranie głównym.' : 'Podopieczny zobaczy ją po założeniu konta.'}</Empty>}</>}
-    {tab === '' && <Overview c={c} />}
+    {tab === '' && <><Overview c={c} />{!c.archived && <Away at={c.away} path={`/clients/${c.id}/away`} reload={q.reload} trainer />}</>}
     {tab === 'trening' && <><Docs kind="plany" list={c.plans} c={c} reload={q.reload} /><div className="between sec"><h2>Wykonane treningi</h2>{!c.archived && !c.consent_off && <button className="btn small" onClick={() => setM({ live: true })}><Icon n="plus" size={16} /> {hasLive(c) ? 'Wróć do zapisu treningu' : 'Zapisz trening'}</button>}</div>{m?.live && <Live c={c} w={m.w} from={m.live} reload={q.reload} onClose={() => setM(null)} />}{c.workouts.length ? <Month workouts={c.workouts}>{(list) => <More list={list} first={10}>{(w) => <WorkoutCard key={w.id} w={w}><div className="actions start"><Link className="btn small" to={`/wiadomosci/${c.id}`} state={{ about: `${w.day}, ${dLong(w.date)}: ` }}><Icon n="chat" size={16} /> Napisz o tym treningu</Link>{!!w.by_trainer && <><button className="btn small" onClick={() => setM({ live: true, w })}>Popraw</button><button className="btn small" onClick={async () => await ask('Usunąć ten trening? Zniknie też u podopiecznego.', 'Usuń trening') && await run(() => del(`/workouts/${w.id}`), 'Usunięto trening') && q.reload()}>Usuń trening</button></>}</div></WorkoutCard>}</More>}</Month> : <Empty title="Brak zapisanych treningów" />}</>}
     {tab === 'dieta' && <><Docs kind="diety" list={c.diets} c={c} reload={q.reload} />{c.food.length > 0 && <><h2 className="sec">Poza jadłospisem</h2><section className="panel"><More list={c.food} first={7} className="rows food">{(x) => <div key={x.date}><b>{dLong(x.date)}{x.items?.length > 0 && <span className="num"> · {nf(macros(x.items).kcal, 0)} kcal</span>}</b>{x.items?.length > 0 && <p className="muted">{x.items.map((i) => i.own ? i.name : `${i.name} ${nf(i.grams)} g`).join(', ')}</p>}{x.text && <p>{x.text}</p>}</div>}</More></section></>}</>}
     {tab === 'raporty' && (c.reports.length ? <More list={c.reports} first={5} className="stack">{(r, i) => <Answer key={r.id} r={r} c={c} prev={c.reports[i + 1]} reload={q.reload} />}</More> : <Empty title="Nie ma jeszcze raportów">Pierwszy termin: {dLong(c.nextReport)}</Empty>)}
@@ -77,7 +77,7 @@ function HabitFields({ h = {} }) {
 }
 const Health = ({ c }) => <section className="panel health"><h2><Icon n="alert" /> Zdrowie i ograniczenia</h2><p className="pre">{c.health}</p></section>
 function Overview({ c }) {
-  const w = weighings(c), goal = weekGoal(c.workouts, c.weekly || c.planDays)
+  const w = weighings(c), goal = weekGoal(c.workouts, c.weekly || c.planDays, c.away)
   return <><dl className="kpis"><div><dt>Waga</dt><dd className="num">{w.length ? nf(w.at(-1).value) + ' kg' : '–'}</dd>{w.length > 1 && <dd className="note">{w.at(-1).value > w[0].value && '+'}{nf(w.at(-1).value - w[0].value)} kg od {dShort(w[0].date)}</dd>}</div><div><dt>Ostatni trening</dt><dd className="num">{ago(c.workouts[0]?.date)}</dd>{goal.goal > 0 && <dd className="note">{goal.done} z {goal.goal} w tym tygodniu{goal.row > 1 && `, cel ${goal.row} tyg. z rzędu`}</dd>}</div><div><dt>Następny raport</dt><dd className="num">{ago(c.nextReport)}</dd></div></dl>{c.health && <Health c={c} />}</>
 }
 function HabitsTab({ c, reload }) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
+import { weekGoal, active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -65,4 +65,9 @@ test('nawyk na wybrane dni liczy tylko te dni', () => {
   // poniedziałki i środy; 21 i 28 grudnia 2026 to poniedziałki
   const h = { target: 5, dow: [1, 3], logs: { '2026-12-21': 5, '2026-12-22': 9, '2026-12-23': 2 } }
   assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-28'), { hit: 1, of: 3 }); assert.deepEqual(habitScore({ ...h, dow: [] }, '2026-12-21', '2026-12-24'), { hit: 2, of: 4 }); assert.deepEqual(habitScore({ target: 1, logs: {} }, addDays(iso(), -6)), { hit: 0, of: 0 })
+})
+
+test('przerwa nie zrywa serii tygodni', () => {
+  const now = mondayOf(iso()), l = [7, 21, 28].map((n) => ({ date: addDays(now, -n) }))
+  assert.equal(weekGoal(l, 1).row, 1); assert.equal(weekGoal(l, 1, { from: addDays(now, -10), to: addDays(now, -9) }).row, 3); assert.equal(weekGoal(l, 1, { from: addDays(now, -40), to: addDays(now, -36) }).row, 1)
 })

@@ -154,6 +154,8 @@ const MIGRATIONS = [
   `ALTER TABLE workouts ADD COLUMN records TEXT NOT NULL DEFAULT '[]';`,
   // Wzięte suplementy z diety; done to nazwy z porą, bo ten sam może być rano i wieczorem
   `CREATE TABLE supp_logs (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, done TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
+  // Przerwa we współpracy (urlop, choroba): ostatnia ustalona, także już zakończona
+  `ALTER TABLE users ADD COLUMN away_from TEXT; ALTER TABLE users ADD COLUMN away_to TEXT;`,
 ]
 
 export function openDb(path) {

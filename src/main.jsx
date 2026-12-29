@@ -6,7 +6,7 @@ import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, use
 import { appBadge, get, post, useApi } from './lib.js'
 import { AskProvider, Consent, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
-import { copy, outdated } from './offline.js'
+import { copy, outdated, showText } from './offline.js'
 import { Paints } from './look.jsx'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
@@ -88,6 +88,7 @@ function Crash() {
   return <main className="auth"><div className="auth-box"><Brand /><h1>Coś poszło nie tak</h1><p className="muted">Zapisane dane są bezpieczne. Odśwież stronę, żeby wrócić do pracy.</p><button className="btn primary big-btn" onClick={() => location.reload()}>Odśwież</button></div></main>
 }
 export function mount() {
+  showText()
   const root = createRoot(document.getElementById('root'))
   root.render(<RouterProvider router={createBrowserRouter([{ path: '*', errorElement: <Crash />, element: <ToastProvider><AskProvider><App /></AskProvider></ToastProvider> }])} />)
   return () => root.unmount()

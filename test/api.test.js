@@ -265,6 +265,7 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     const wd = (new Date(back(0) + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, onDay = (dow) => ({ name: 'P', data: { note: '', days: [{ name: 'A', items, dow }] } })
     await t.put(`/plans/${p.id}`, onDay([wd % 7 + 1])); app.remind(9); assert.deepEqual(sent(), []); await t.put(`/plans/${p.id}`, onDay([wd])); app.remind(18); assert.deepEqual(sent(), [])
     app.remind(9); app.remind(10); assert.deepEqual(sent(), ['klient: Masz dziś trening']); assert.equal('trained' in await t.get(`/clients/${id}`), false)
+    db.run('UPDATE users SET trained = NULL, away_from = ?, away_to = ? WHERE id = ?', back(1), back(0), id); app.remind(9); assert.deepEqual(sent(), []); db.run('UPDATE users SET trained = ?, away_from = NULL, away_to = NULL WHERE id = ?', back(0), id)
     db.run('UPDATE users SET trained = NULL WHERE id = ?', id); await c.put('/push/kinds', { muted: ['train'] }); app.remind(9); assert.deepEqual(sent(), []); await c.put('/push/kinds', { muted: [] })
     db.run('UPDATE users SET trained = NULL WHERE id = ?', id); await c.post('/my/workouts', { date: back(0), uid: 'uid-trening-dnia', day: 'A', note: '', minutes: 30, items: [{ exerciseId: 1, name: 'P', sets: [{ w: 10, r: 5 }] }] }); app.remind(9); assert.deepEqual(sent(), [])
     await t.put(`/plans/${p.id}`, plan(items)); sent()
@@ -700,4 +701,18 @@ test('wzięte suplementy: tylko z aktywnej diety, osobno rano i wieczorem', asyn
   await t.post('/diets', { name: 'D', clientId: id, data: { note: '', target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: [], supps } }); const of = async () => (await t.get(`/clients/${id}`)).supps
   await take('Magnez, rano'); await take('Kreatyna'); await take('Kreatyna'); await take('Magnez', true, 404)
   assert.deepEqual(await of(), [{ date: back(0), done: ['Magnez, rano', 'Kreatyna'], total: 3 }]); await take('Kreatyna', false); assert.deepEqual((await c.get('/my/home')).supps[0].done, ['Magnez, rano']); assert.equal((await c.get('/my/export')).suplementy.length, 1)
+})
+
+test('przerwa: raport przechodzi na powrót, alarmy milkną, trener dostaje wiadomość', async () => {
+  const { t, c, id } = await pair(), off = (from, to, s = 200) => c.put('/my/away', { from, to }, s), home = async () => c.get('/my/home'), kinds = async () => (await t.get('/dashboard')).alerts.map((a) => a.kind), chat = async () => (await t.get(`/messages/${id}`)).messages ?? await t.get(`/messages/${id}`)
+  await t.patch(`/clients/${id}`, { start_date: back(20) }); await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'x', sets: 3, reps: '10', rir: '', rest: 60, note: '' }] }] } })
+  assert.ok((await kinds()).includes('late') && (await kinds()).includes('idle'))
+  for (const [a, b] of [[back(1), back(2)], [back(9), back(2)], [back(90), back(-2)], [back(0), back(-300)], ['x', back(0)], [back(0), null]]) await off(a, b, 400)
+  await off(back(2), back(-5)); let h = await home(); assert.equal(h.nextReport, back(-6)); assert.deepEqual(h.away, { from: back(2), to: back(-5) })
+  assert.ok(!(await kinds()).some((k) => k === 'late' || k === 'idle')); assert.equal((await t.get('/clients'))[0].away, back(-5)); assert.equal((await chat()).length, 1); await off(back(2), back(-5)); assert.equal((await chat()).length, 1)
+  // Zakończona wcześniej zostaje w historii do wczoraj, a raport jest na dziś
+  await off(null); h = await home(); assert.deepEqual([h.away, h.nextReport], [{ from: back(2), to: back(1) }, back(0)]); assert.equal((await t.get('/clients'))[0].away, null); assert.equal((await chat()).length, 2); await off(null); assert.equal((await chat()).length, 2)
+  // Zaplanowana przez trenera i odwołana znika bez śladu; obcy trener nie ma dostępu
+  await t.put(`/clients/${id}/away`, { from: back(-3), to: back(-9) }); assert.equal((await home()).away.from, back(-3)); assert.equal((await t.get('/clients'))[0].away, null); await t.put(`/clients/${id}/away`, { from: null }); assert.equal((await home()).away, null)
+  await (await pair()).t.put(`/clients/${id}/away`, { from: back(0), to: back(-3) }, 404); assert.equal((await chat()).length, 2)
 })
