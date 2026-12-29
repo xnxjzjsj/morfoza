@@ -62,7 +62,7 @@ const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...
 const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
 function Today({ d, user, reload, draftKey }) {
   const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
-  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has && d.plan.data.days[k], fix = has && upcoming(d.plan.data.days, d.workouts)
+  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has ? d.plan.data.days[k] : null, fix = has && upcoming(d.plan.data.days, d.workouts)
   const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || perWeek(d.plan?.data.days)), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
   const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
   return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
