@@ -105,7 +105,8 @@ export function Waiting({ first }) {
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
-export const Head = ({ title, sub, icon, lead, children }) => { useTitle(title); return <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header> }
+// about: stały opis strony, w telefonie szkoda na niego miejsca
+export const Head = ({ title, sub, about, icon, lead, children }) => { useTitle(title); return <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}</header> }
 
 export function MacroBar({ sum, target }) {
   const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }

@@ -154,7 +154,7 @@ function Shopping({ diet, kind, week, onClose }) {
     <ul className="shop">{list.map(([n, g]) => <li key={n}><label><input type="checkbox" /><span>{n}</span><b className="num">{amount(g)}</b></label></li>)}</ul><div className="actions"><button className="btn primary" onClick={() => run(() => navigator.clipboard.writeText(list.map(([n, g]) => `${n}: ${amount(g)}`).join('\n')), 'Skopiowano listę')}><Icon n="copy" size={18} /> Kopiuj listę</button></div></Modal>
 }
 // Czysta, jasna kartka do druku albo zapisania jako PDF; na ekranie jej nie widać (.print w styles.css)
-function Paper({ title, className = 'btn', label = 'Drukuj lub PDF', children }) {
+function Paper({ title, className = 'btn topaper', label = 'Drukuj lub PDF', children }) {
   const [n, setN] = useState(0)
   useEffect(() => {
     if (!n) return

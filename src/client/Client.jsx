@@ -20,7 +20,7 @@ export default function Client({ user, setUser, onLogout }) {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const wrap = (render) => <Load q={{ ...q, data }}>{render}</Load>
   const draftKey = `morfoza-trening-${user.id}`
-  return <div className="capp">
+  return <div className={pathname === '/' ? 'capp home' : 'capp'}>
     <header className="ctop"><Link to="/" className="brand"><img src="/icon.svg" alt="" width="28" height="28" />Morfoza</Link><Link to="/konto" className="iconbtn" aria-label="Konto"><Icon n="user" /></Link></header>
     <main className="cmain">{(q.offline || queue.list.length > 0) && <p className="offline" role="status">{q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !pathname.startsWith('/trening/') && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
       <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} />)} />
