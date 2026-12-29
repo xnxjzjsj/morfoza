@@ -64,8 +64,13 @@ export const formData = (e) => { e.preventDefault(); return Object.fromEntries(n
 export function Modal({ title, onClose, children, wide }) {
   const ref = useRef()
   useEffect(() => { const d = ref.current; d.showModal(); return () => d.close() }, [])
+  // W telefonie okno wysuwa się z dołu i daje się zsunąć palcem za nagłówek
+  const from = useRef(null), move = (y, back) => { const s = ref.current.style; s.transition = back ? 'transform .2s' : 'none'; s.transform = y ? `translateY(${y}px)` : '' }
+  const drag = { onPointerDown: (e) => { if (e.pointerType === 'touch' && !e.target.closest('button') && matchMedia('(max-width: 600px)').matches) { from.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) } },
+    onPointerMove: (e) => { if (from.current !== null) move(Math.max(0, e.clientY - from.current)) }, onPointerCancel: () => { from.current = null; move(0, true) },
+    onPointerUp: (e) => { if (from.current === null) return; const far = e.clientY - from.current > 80; from.current = null; if (far) onClose(); if (ref.current) move(0, true) } }
   return <dialog ref={ref} onClose={(e) => e.target === ref.current && onClose()} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
-    <div className="dialog"><header><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
+    <div className="dialog"><header {...drag}><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
   </dialog>
 }
 // rest: drugi przycisk, na przykład „razem z kolejnymi z serii”
