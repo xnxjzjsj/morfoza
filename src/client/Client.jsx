@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { perWeek, dowText, upcoming, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
-import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
+import { perWeek, dowText, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekOf } from '../lib.js'
+import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useTitle, useToast } from '../ui.jsx'
+import { Art, Ring } from '../look.jsx'
+import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
 import { Intake } from './Intake.jsx'
@@ -20,25 +22,34 @@ export default function Client({ user, setUser, onLogout }) {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const wrap = (render) => <Load q={{ ...q, data }}>{render}</Load>
   const draftKey = `morfoza-trening-${user.id}`
-  return <div className={pathname === '/' ? 'capp home' : 'capp'}>
-    <header className="ctop"><Link to="/" className="brand"><img src="/logo.svg" alt="" width="28" height="28" />Morfoza</Link><Link to="/konto" className="iconbtn" aria-label="Konto"><Icon n="user" /></Link></header>
-    <main className="cmain">{(q.offline || queue.list.length > 0) && <p className="offline" role="status">{q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !pathname.startsWith('/trening/') && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
-      <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} />)} />
+  const [menu, setMenu] = useState(false), live = pathname.startsWith('/trening/'), n = unread.data?.n || 0
+  useEffect(() => setMenu(false), [pathname])
+  return <MenuCtx.Provider value={() => setMenu(true)}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
+    <main className="cmain">{(q.offline || queue.list.length > 0) && <p className="offline" role="status">{q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !live && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
+      <Route index element={wrap((d) => <Today d={d} user={user} reload={q.reload} draftKey={draftKey} unread={n} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
       <Route path="dieta" element={wrap((d) => <><DietPage d={d} reload={q.reload} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
-      <Route path="postepy" element={wrap((d) => <><Head title="Postępy"><Link className="btn primary" to="/raport">Wyślij raport</Link></Head><div className="stack"><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div>{d.reports.length > 0 && <h2 className="sec">Raporty</h2>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More></>)} />
+      <Route path="nawyki" element={wrap((d) => <Habits d={d} reload={q.reload} />)} />
+      <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
+      <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
+      <Route path="platnosci" element={wrap((d) => <Payments list={d.payments} info={d.payInfo} />)} />
+      <Route path="trener" element={wrap((d) => <Coach d={d} user={user} unread={n} />)} />
+      <Route path="postepy" element={wrap((d) => <><Head title="Postępy" /><div className="stack"><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div></>)} />
+      <Route path="raporty" element={wrap((d) => <><Head title="Raporty" sub={d.nextReport <= iso() ? 'Czas na kolejny' : `Następny: ${dLong(d.nextReport)}`} />{!d.reports.length && <Empty title="Nie ma jeszcze raportów">Pierwszy będzie punktem startu, z którym porównasz kolejne.</Empty>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More><Link className="btn primary wide-btn" to="/raport"><Icon n="plus" size={18} /> Dodaj raport</Link></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
       <Route path="materialy" element={<Guides />} />
-      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}>{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</Account></>} />
+      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}></Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>
-    <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Dziś'], ['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/postepy', 'chart', 'Postępy'], ['/czat', 'chat', 'Czat']].map(([to, n, l]) =>
-      <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} size={22} />{to === '/czat' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>)}</nav>
-  </div>
+    {!live && <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/czat', 'chat', 'Czat'], ['/trener', 'user', 'Trener']].map(([to, i, l]) =>
+      <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={i} size={24} />{to === '/czat' && n > 0 && <b className="badge">{n}</b>}</span><span className="nl">{l}</span></NavLink>)}</nav>}
+    {menu && <Modal title="Menu" onClose={() => setMenu(false)}><nav className="menu" aria-label="Menu">{MENU.map(([to, i, l]) => <Link key={to} to={to} onClick={() => setMenu(false)}><Art n={i} size={30} /><b>{l}</b><Icon n="right" size={16} /></Link>)}</nav></Modal>}
+  </div></MenuCtx.Provider>
 }
+const MENU = [['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suplementy'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy'], ['/spotkania', 'cal', 'Spotkania'], ['/platnosci', 'money', 'Płatności'], ['/materialy', 'book', 'Materiały'], ['/konto', 'user', 'Konto i ustawienia']]
 
 function Remove({ title, action, path, reload, children }) {
   const ask = useAsk(), [run, busy] = useAction()
@@ -51,62 +62,11 @@ function Privacy({ d, user, reload }) {
     <div className="actions start gap"><button className="btn" disabled={busy} onClick={async () => { if (await ask('Wycofać zgodę? Trener dostanie prośbę o usunięcie danych, a Ty nie dodasz nowych treningów ani raportów.', 'Wycofaj zgodę')) set(false, 'Zgoda wycofana') }}>Wycofaj zgodę</button></div></>
     : <form className="form" onSubmit={(e) => { e.preventDefault(); set(true, 'Dziękujemy, zgoda zapisana') }}>{d.consentOff && <p className="muted">Zgoda wycofana {dLong(d.consentOff.slice(0, 10))}. Trener dostał prośbę o usunięcie danych.</p>}<Consent text={d.privacy} trainer={user.trainer} /><div className="actions start"><button className="btn primary" disabled={busy}>Wyrażam zgodę</button></div></form>}</section></>
 }
-const Payments = ({ list, info }) => { const [run] = useAction(); return list.length > 0 && <section className="panel"><h2>Płatności</h2>{info && list.some((p) => !p.paid) && <div className="payinfo"><small>Dane do wpłaty</small><p className="pre">{info}</p><button className="btn small" onClick={() => run(() => navigator.clipboard.writeText(info), 'Skopiowano')}><Icon n="copy" size={16} /> Kopiuj</button></div>}<ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section> }
 const saveDraft = store.set
 const loadDraft = store.get
 // Na telefonie wystarczy to, czego potrzeba bez internetu
-const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 const HOME = { get: () => copy.get('start'), set: (d) => copy.set('start', { ...d, workouts: d.workouts.slice(0, 60), reports: d.reports.slice(0, 12) }) }
 
-// Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
-const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
-function Today({ d, user, reload, draftKey }) {
-  const today = iso(), done = d.workouts.find((w) => w.date === today), draft = loadDraft(draftKey)
-  const has = d.plan?.data.days.some((x) => x.items.length), k = has ? nextDay(d.plan.data.days, d.workouts) : 0, day = has ? d.plan.data.days[k] : null, fix = has && upcoming(d.plan.data.days, d.workouts)
-  const [kind, setKind] = useKind(d), week = weekGoal(d.workouts, d.weekly || perWeek(d.plan?.data.days)), kgs = weighings(d), kg = kgs.slice(-14).map((p) => p.value), way = goalWay(kgs, d.goal_kg)
-  const due = d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3))
-  return <><Head title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(today)} />
-    <div className="stack">
-      {resumable(draft, d) ? <section className="hero"><small>Trening w toku</small><h2>{draft.name}</h2><Link className="btn accent big-btn" to="/trening/w-toku">Wróć do treningu</Link></section>
-        : done ? <section className="hero"><small>Na dziś zrobione</small><h2>{done.day}</h2><p>{plural(done.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} za Tobą. Teraz regeneracja.</p></section>
-        : day?.items.length ? <section className="hero"><small>{!fix ? 'Następny trening' : fix.date === today ? 'Trening na dziś' : `Następny trening: ${fix.date === addDays(today, 1) ? 'jutro' : dWeek(fix.date)}`}</small><h2>{day.name}</h2><p>{day.items.slice(0, 3).map((i) => i.name).join(', ')}{day.items.length > 3 && ` i ${day.items.length - 3} więcej`}</p><Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link></section>
-        : <Empty title="Plan treningowy jest w przygotowaniu">Trener udostępni go tutaj.</Empty>}
-      {d.privacy && !d.consent && <Link className="notice" to="/konto"><Icon n="alert" /><span><b>{d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu'}</b><small>{d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'}</small></span><Icon n="right" /></Link>}
-      {d.consent && !d.intake && d.workouts.length < 5 && <Link className="notice push" to="/ankieta"><Icon n="edit" /><span><b>Wypełnij ankietę startową</b><small>Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.</small></span><Icon n="right" /></Link>}
-      <PushNotice user={user} />
-      {d.nextReport <= today && <Link className="notice" to="/raport"><Icon n="report" /><span><b>Czas na raport</b><small>{d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`}</small></span><Icon n="right" /></Link>}
-      {due.map((p) => <Link key={p.id} className="notice" to="/konto"><Icon n="money" /><span><b>{p.title}: {zl(p.amount)}</b><small>Termin: {dLong(p.due)}</small></span><Icon n="right" /></Link>)}
-      {(week.goal > 0 || week.done > 0 || kg.length > 0) && <div className="duo">
-        <Link className="stat t-p" to="/trening"><span className="stat-title">Treningi</span><small>w tym tygodniu</small><b className="num">{week.done}{week.goal > 0 && <i> z {week.goal}</i>}</b>{week.goal > 0 && <span className="goalbar" aria-hidden="true">{Array.from({ length: week.goal }, (_, i) => <i key={i} className={i < week.done ? 'on' : ''} />)}</span>}{week.row > 1 && <small className="row-ok">Cel wykonany {week.row} tyg. z rzędu</small>}</Link>
-        {kg.length > 0 && <Link className="stat t-p" to="/postepy"><span className="stat-title">Waga</span><small>{ago(kgs.at(-1).date)}</small><b className="num">{nf(kg.at(-1))}<i> kg</i></b><Spark values={kg} />{way && <small className={way.done ? 'row-ok' : ''}>{way.done ? 'Cel osiągnięty' : `Do celu: ${nf(way.left)} kg`}</small>}</Link>}</div>}
-      {d.reports[0]?.date !== today && <Weigh key={d.weights?.find((w) => w.date === today)?.value} pts={kgs} now={d.weights?.find((w) => w.date === today)?.value} date={today} reload={reload} />}
-      {[1, 2].includes(new Date().getDay()) && <Week d={d} />}
-      {d.habits.length > 0 && <section className="panel"><h2>Nawyki</h2>{d.habits.map((h) => <Habit key={h.id} h={h} date={today} reload={reload} />)}</section>}
-      {d.diet && <section className="panel"><div className="between"><h2>Posiłki</h2><Link to="/dieta">Cała dieta</Link></div>{d.diet.data.rest && <KindPick kind={kind} onPick={setKind} />}<ul className="meals">{mealsOn(d.diet.data, kind).map((m) => <li key={m.k}><label><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} reload={reload} /><span>{m.name}</span></label><span className="muted num">{nf(macros(m.items).kcal, 0)} kcal</span></li>)}</ul></section>}
-      <Meetings list={d.events} reload={reload} />
-      {d.materials > 0 && <Link className="notice plain" to="/materialy"><Icon n="book" /><span><b>Materiały od trenera</b><small>{plural(d.materials, 'poradnik albo link', 'poradniki i linki', 'poradników i linków')}</small></span><Icon n="right" /></Link>}
-      <p className="end">To wszystko na dziś</p>
-    </div></>
-}
-function Meetings({ list, reload }) {
-  const [add, setAdd] = useState(false), [run, busy] = useAction()
-  const send = async (e) => { const b = formData(e); if (await run(() => post('/my/events', b), 'Wysłano propozycję')) { setAdd(false); reload() } }
-  return <section className="panel meet"><div className="between"><h2>Spotkania</h2><button className="btn small" onClick={() => setAdd(true)}>Zaproponuj termin</button></div>
-    {list.length > 0 && <ul className="rows">{list.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{e.answer === 'ask' ? <small>Czeka na odpowiedź trenera</small> : DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b>{e.answer === 'ask' ? <button className="btn small" disabled={busy} onClick={() => run(() => del(`/my/events/${e.id}`).then(reload), 'Wycofano propozycję')}>Wycofaj</button> : <Going e={e} reload={reload} />}</li>)}</ul>}
-    {add && <Modal title="Zaproponuj termin" onClose={() => setAdd(false)}><form className="form" onSubmit={send}><Field label="Czego dotyczy" name="title" defaultValue="Konsultacja" required maxLength={120} />
-      <div className="grid2"><Field label="Data" name="date" type="date" min={addDays(iso(), 1)} max={addDays(iso(), 90)} defaultValue={addDays(iso(), 1)} required /><Field label="Godzina" name="time" type="time" defaultValue="17:00" required /><Field label="Czas trwania" suffix="min" name="minutes" type="number" inputMode="numeric" min="5" max="1440" defaultValue="30" required /></div>
-      <div className="actions"><button className="btn primary" disabled={busy}>Wyślij trenerowi</button></div></form></Modal>}</section>
-}
-// Druga próba tego samego przycisku cofa odpowiedź
-function Going({ e, reload }) {
-  const [run, busy] = useAction()
-  return <span className="seg going" role="group" aria-label={`Odpowiedź: ${e.title}, ${dWeek(e.date)}`}>{[['yes', 'Będę', 'Potwierdzono'], ['no', 'Nie mogę', 'Zapisano, trener to zobaczy']].map(([k, l, ok]) => <button key={k} type="button" disabled={busy} aria-pressed={e.answer === k} onClick={() => run(() => put(`/my/events/${e.id}`, { answer: e.answer === k ? '' : k }).then(reload), e.answer === k ? 'Cofnięto odpowiedź' : ok)}>{l}</button>)}</span>
-}
-function Weigh({ pts, now, date, reload }) {
-  const [run, busy] = useAction(), mean = weekMean(pts)
-  return <form className="panel weigh" onSubmit={(e) => { const b = formData(e); document.activeElement?.blur(); run(() => put('/my/weight', { date, value: b.value }).then(reload), b.value ? 'Zapisano wagę' : 'Usunięto pomiar') }}>
-    <span><b>Waga dzisiaj</b><small>{mean?.n > 1 ? `średnia z 7 dni: ${nf(mean.value)} kg` : 'Najlepiej rano, przed śniadaniem'}</small></span><input name="value" type="number" min="20" max="400" step="0.1" inputMode="decimal" aria-label="Waga dzisiaj, kg" placeholder="kg" defaultValue={now} required={now === undefined} /><button className="btn" disabled={busy}>Zapisz</button></form>
-}
 // Dźwięk końca przerwy. Przeglądarka pozwala go odtworzyć dopiero po dotknięciu ekranu, stąd przygotowanie przy odhaczaniu serii.
 let audio
 const wakeAudio = () => { try { audio ||= new AudioContext(); audio.resume() } catch { /* bez dźwięku */ } }
@@ -129,15 +89,6 @@ function Ongoing({ d, draftKey, at }) {
 function Swap({ item, lib, used, onPick, onClose }) {
   const cur = lib.find((x) => x.id === item.exerciseId), same = (x) => x.equipment === cur?.equipment, list = lib.filter((x) => x.muscle === cur?.muscle && !used.includes(x.id)).sort((a, b) => same(b) - same(a))
   return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{list.length ? <ul className="hits">{list.map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><Thumb x={x} /><b>{x.name}</b><small>{x.equipment}</small></button></li>)}</ul> : <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
-}
-function Habit({ h, date, reload }) {
-  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), [run] = useAction()
-  useEffect(() => setVal(v), [v])
-  const step = h.target >= 1000 ? 1000 : h.target >= 100 ? 50 : h.target >= 10 ? 5 : h.target > 1 ? 0.5 : 1
-  const save = async (n) => { const x = Math.max(0, Math.round(n * 100) / 100); setVal(x); if (x !== v && !await run(() => put(`/my/habits/${h.id}`, { date, value: x }))) setVal(v); reload() }
-  return <div className="habit"><div className="between"><span><b>{h.name}</b>{v >= h.target && <span className="ok"><Icon n="check" size={16} /> cel</span>} <small className="muted">{nf(v, 2)} z {nf(h.target, 2)} {h.unit}</small></span>
-    <span className="stepper"><button type="button" aria-label={`${h.name}: mniej`} onClick={() => save(Number(val) - step)}>−</button><input aria-label={h.name} type="number" min="0" step="any" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => save(Number(val) || 0)} /><button type="button" aria-label={`${h.name}: więcej`} onClick={() => save(Number(val) + step)}>+</button></span></div>
-    <div className="meter"><i style={{ width: Math.min(100, v / h.target * 100) + '%' }} /></div></div>
 }
 
 function DietPage({ d, reload }) {
@@ -169,7 +120,7 @@ function SessionStart({ at, d, reload, draftKey, queue }) {
     return has ? { other: dr.name } : fresh()
   })
   if (!start) return <Empty title="Ten trening nie ma ćwiczeń"><Link to="/trening">Wróć do planu</Link></Empty>
-  if (start.other) return <section className="panel"><h1>Masz niedokończony trening</h1><p className="muted">{start.other} czeka z wpisanymi seriami. Dokończ go albo porzuć, zanim zaczniesz następny.</p><div className="actions gap"><button className="btn" onClick={() => { saveDraft(draftKey, null); setStart(fresh()) }}>Porzuć i zacznij nowy</button><Link className="btn primary" to="/trening/w-toku">Wróć do niego</Link></div></section>
+  if (start.other) return <section className="panel lone"><h1>Masz niedokończony trening</h1><p className="muted">{start.other} czeka z wpisanymi seriami. Dokończ go albo porzuć, zanim zaczniesz następny.</p><div className="actions gap"><button className="btn" onClick={() => { saveDraft(draftKey, null); setStart(fresh()) }}>Porzuć i zacznij nowy</button><Link className="btn primary" to="/trening/w-toku">Wróć do niego</Link></div></section>
   return <SessionForm {...{ d, reload, draftKey, queue, start }} />
 }
 const lastSets = (d, id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.sets } return [] }
@@ -225,31 +176,33 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     const r = await run(() => post('/my/workouts', body, { timeout: 20e3 }).catch((e) => { if (e.status !== 401 && later(e) && queue.add(body)) return { records: [], waiting: true }; throw e }))
     if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, waiting: r.waiting, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
-  return <><Head title={s.name} sub={`${count} z ${total} serii · ${mins} min`}>{items.length > 1 && <button type="button" className="btn small" onClick={() => { store.set('morfoza-widok', step ? 1 : null); setStep(!step) }}>{step ? 'Cała lista' : 'Po kolei'}</button>}</Head><div className={step ? 'stack one' : 'stack'}>
-    {step && groups.length > 0 && <nav className="parts" aria-label="Ćwiczenia">{groups.map((g, k) => <button key={k} type="button" aria-current={k === at ? 'step' : undefined} className={full(g) ? 'filled' : ''} aria-label={`${named(g)}${full(g) ? ', gotowe' : ''}`} onClick={() => go(k)} />)}<button type="button" aria-current={last ? 'step' : undefined} aria-label="Podsumowanie" onClick={() => go(groups.length)} /></nav>}
+  useTitle(s.name)
+  const spent = Math.max(0, Math.floor((Date.now() - s.start) / 1000)), end = useRef()
+  return <><header className="head livehead"><BackBtn /><div className="head-text"><h1>{s.name}</h1><p>{count} z {total} serii · {mins} min</p></div>{items.length > 1 && <button type="button" className="btn small" onClick={() => { store.set('morfoza-widok', step ? 1 : null); setStep(!step) }}>{step ? 'Cała lista' : 'Po kolei'}</button>}<Ring value={total ? count / total : 0} size={52} /></header>
+    <div className="timebar dark"><b className="num" role="timer" aria-label="Czas treningu">{spent < 3600 ? clock(spent) : `${Math.floor(spent / 3600)}:${String(Math.floor(spent / 60) % 60).padStart(2, '0')}:${String(spent % 60).padStart(2, '0')}`}</b>{step && groups.length > 0 && <><button type="button" className="keyline" aria-label="Poprzednie ćwiczenie" disabled={!at} onClick={() => go(at - 1)}><Icon n="back" size={18} /></button><button type="button" className="keyline" aria-label="Następne ćwiczenie" disabled={last} onClick={() => go(at + 1)}><Icon n="fwd" size={18} /></button></>}<button type="button" className="keyline endkey" onClick={() => { if (step) go(groups.length); end.current?.scrollIntoView({ block: 'center' }) }}>Zakończ <Icon n="x" size={16} /></button></div><div className={step ? 'stack one' : 'stack'}>
+    {step && groups.length > 0 && <nav className="parts" aria-label="Ćwiczenia">{groups.map((g, k) => <button key={k} type="button" aria-current={k === at ? 'step' : undefined} className={full(g) ? 'filled' : ''} aria-label={`${named(g)}${full(g) ? ', gotowe' : ''}`} onClick={() => go(k)}>{k + 1}</button>)}<button type="button" aria-current={last ? 'step' : undefined} aria-label="Podsumowanie" onClick={() => go(groups.length)}><Icon n="check" size={16} /></button></nav>}
     {step && <p className="sr" tabIndex={-1} ref={top}>{last ? 'Podsumowanie' : `Ćwiczenie ${at + 1} z ${groups.length}: ${named(groups[at])}`}</p>}
     {s.own && <section className="panel"><Field label="Nazwa treningu" value={s.name} maxLength={200} onChange={(e) => setS({ ...s, name: e.target.value })} /></section>}
     {items.map((it, i) => { if (step && !groups[at]?.includes(i)) return null; const p = lastSets(d, it.exerciseId), info = lib.data?.find((x) => x.id === it.exerciseId), low = parseInt(it.reps) || 1, joined = it.ss && items[i + 1], up = !it.extra && !it.u && d.plan?.data.hint !== false && nextLoad(it, p), before = lastNote(d, it.exerciseId)
-      return <section className="panel ex" key={i}><h2><span className="exno num">{marks(items)[i]}</span><span>{it.name}</span>{p.length > 0 && <button type="button" className="link hist" aria-label={`Historia: ${it.name}`} onClick={() => setPast(i)}>Historia</button>}</h2><p className="muted">{it.sets} × {repText(it.reps, it.u)}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}{it.was && ` · zamiast: ${it.was}`}</p>
-        {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}{(() => { const x = info || { name: it.name }, text = x.tip || x.video, fig = figureOf(x); return (text || fig) && <div className={fig ? text ? 'demo' : 'demo solo' : ''}>{fig && <Figure x={x} />}{text && <p className="tiptext">{x.tip} {x.video && <a href={x.video} target="_blank" rel="noreferrer">Zobacz film</a>}</p>}</div> })()}
+      return <section className="panel ex" key={i}>{figureOf(info || it) && <div className="stage"><Figure x={info || { name: it.name }} /></div>}<h2><span className="exno num">{marks(items)[i]}</span><span>{it.name}</span></h2>{p.length > 0 && <button type="button" className="hist" aria-label={`Historia: ${it.name}`} onClick={() => setPast(i)}><Icon n="chart" size={18} /></button>}<p className="muted">{it.sets} × {repText(it.reps, it.u)}{it.rir && ` · RIR ${it.rir}`}{it.rest > 0 && ` · przerwa ${it.rest} s`}{it.was && ` · zamiast: ${it.was}`}</p>
+        {joined && <p className="joined"><Icon n="link" size={16} /> Superseria: po każdej serii od razu {joined.name}</p>}{it.note && <p className="quote">{it.note}</p>}
         {before && <p className="muted">Ostatnia notatka: {before}</p>}
         {up && s.rows[i].some((x) => !x.done && Number(x.w) === up.from) && <p className="upload"><Icon n="up" size={16} /><span>Ostatnio we wszystkich seriach {up.top} powt. Spróbuj {nf(up.to, 2)} kg.</span><button type="button" className="btn small" onClick={() => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === i ? r.map((x) => x.done ? x : { ...x, w: String(up.to) }) : r) }))}>Wpisz</button></p>}
-        <div className="sets"><div className="srow shead" aria-hidden="true"><span>Seria</span><span>Ostatnio</span><span>kg</span><span>{UNIT_HEAD[it.u] || 'Powt.'}</span><span /></div>
-          {s.rows[i].map((x, n) => <div className={'srow' + (x.done ? ' done' : '')} key={n}><span className="num">{n + 1}</span><span className="muted">{p[n] ? (p[n].w ? `${nf(p[n].w, 2)} × ${nf(p[n].r)}` : nf(p[n].r)) : '–'}</span>
-            <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onFocus={(e) => { e.target.dataset.more = alike(s.rows[i], n, ticked) }} onChange={(e) => { const { value, dataset } = e.target; setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === i ? setLoad(r, n, value, Number(dataset.more), ticked) : r) })) }} />
+        <div className="sets"><div className="srow shead" aria-hidden="true"><span /><span /><span>{UNIT_HEAD[it.u] || 'Powtórzenia'}</span><span>Ciężar (kg)</span><span>Ostatnio</span></div>
+          {s.rows[i].map((x, n) => <div className={'srow' + (x.done ? ' done' : '')} key={n}><span className="num no">{n + 1}</span><button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { wakeAudio(); set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest && !joined) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button>
             <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ${UNITS[it.u || ''].toLowerCase()}`} placeholder={String(low)} value={x.r} onChange={(e) => set(i, n, { r: e.target.value })} />
-            <button type="button" className="tick" aria-pressed={x.done} aria-label={`Seria ${n + 1} wykonana`} onClick={() => { wakeAudio(); set(i, n, { done: !x.done, r: x.r || String(low) }); if (!x.done && it.rest && !joined) setRest(Date.now() + it.rest * 1000) }}><Icon n="check" /></button></div>)}</div>
+            <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${it.name}, seria ${n + 1}, ciężar`} placeholder="0" value={x.w} onFocus={(e) => { e.target.dataset.more = alike(s.rows[i], n, ticked) }} onChange={(e) => { const { value, dataset } = e.target; setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === i ? setLoad(r, n, value, Number(dataset.more), ticked) : r) })) }} /><span className="muted prev num">{p[n] ? (p[n].w ? `${nf(p[n].w, 2)} × ${nf(p[n].r)}` : nf(p[n].r)) : '–'}</span></div>)}</div>
         <div className="actions start gap"><button type="button" className="btn small" disabled={s.rows[i].length >= 20} onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? [...r, { w: r.at(-1)?.w || '', r: '', done: false }] : r) })}><Icon n="plus" size={16} /> Seria</button>{s.rows[i].length > it.sets && !s.rows[i].at(-1).done && <button type="button" className="btn small" onClick={() => setS({ ...s, rows: s.rows.map((r, a) => a === i ? r.slice(0, -1) : r) })}>Usuń ostatnią</button>}{!s.rows[i].some((x) => x.done) && lib.data && <button type="button" className="btn small" onClick={() => setSwap(i)}><Icon n="swap" size={16} /> Zamień</button>}{it.u === 's' && !work && s.rows[i].some((x) => !x.done) && <button type="button" className="btn small" onClick={() => { wakeAudio(); const n = s.rows[i].findIndex((x) => !x.done), sec = Math.min(3600, Math.max(1, Math.round(Number(s.rows[i][n].r)) || low)); setRest(null); setWork({ i, n, sec, end: Date.now() + (sec + 5) * 1000 }) }}><Icon n="clock" size={16} /> Odliczaj</button>}{/sztang|gryf/i.test(info?.equipment) && <button type="button" className="btn small" onClick={() => setBar(i)}><Icon n="lift" size={16} /> Talerze</button>}{notes[i] === undefined && <button type="button" className="btn small" onClick={() => setNote(i, '')}><Icon n="edit" size={16} /> Notatka</button>}{it.extra && !work && !s.rows[i].some((x) => x.done) && <button type="button" className="btn small" onClick={() => drop(i)}>Usuń ćwiczenie</button>}</div>
-        {notes[i] !== undefined && <input className="exnote" aria-label={`Notatka: ${it.name}`} placeholder="Na przykład: lekki ból barku" maxLength={500} autoFocus={!notes[i]} value={notes[i]} onChange={(e) => setNote(i, e.target.value)} />}</section> })}
+        {notes[i] !== undefined && <input className="exnote" aria-label={`Notatka: ${it.name}`} placeholder="Na przykład: lekki ból barku" maxLength={500} autoFocus={!notes[i]} value={notes[i]} onChange={(e) => setNote(i, e.target.value)} />}{(info?.tip || info?.video) && <details className="hints"><summary>Wskazówki</summary>{info.tip && <p>{info.tip}</p>}{info.video && <a href={info.video} target="_blank" rel="noreferrer">Zobacz film</a>}</details>}</section> })}
     {bar !== null && <Plates name={items[bar].name} at={(s.rows[bar].find((x) => !x.done) || s.rows[bar].at(-1))?.w} onClose={() => setBar(null)} />}
     {past !== null && <Past d={d} item={items[past]} onClose={() => setPast(null)} />}
     {swap !== null && <Swap item={items[swap]} lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={change} onClose={() => setSwap(null)} />}
-    {step && !last && <div className="walk">{at > 0 && <button type="button" className="btn" onClick={() => go(at - 1)}>Wstecz</button>}<button type="button" className={'btn' + (full(groups[at]) ? ' primary' : '')} onClick={() => go(at + 1)}><span>{at + 1 === groups.length ? 'Podsumowanie' : <>Dalej: {named(groups[at + 1])}</>}</span><Icon n="right" size={18} /></button></div>}
+    {step && !last && <div className="walk"><button type="button" className={'btn' + (full(groups[at]) ? ' primary' : '')} onClick={() => go(at + 1)}><span>{at + 1 === groups.length ? 'Podsumowanie' : <>Dalej: {named(groups[at + 1])}</>}</span><Icon n="right" size={18} /></button></div>}
     {step && last && groups.length > 0 && <section className="panel"><h2>Podsumowanie</h2><ul className="rows">{groups.map((g, k) => { const r = g.flatMap((i) => s.rows[i]), n = r.filter(ticked).length; return <li key={k}><button type="button" className="exrow" onClick={() => go(k)}><span><b className="exname">{named(g)}</b><small>{n === r.length ? 'Gotowe' : n ? `Zostało: ${plural(r.length - n, 'seria', 'serie', 'serii')}` : 'Jeszcze nie zaczęte'}</small></span></button>{n === r.length ? <span className="up"><Icon n="check" /></span> : <span className="num muted">{n}/{r.length}</span>}</li> })}</ul></section>}
     {(!step || last || s.own) && <><button type="button" className={'btn' + (items.length ? '' : ' primary')} disabled={items.length >= 40} onClick={() => setMore(true)}><Icon n="plus" /> Dodaj ćwiczenie</button>
     </>}{more && <AddExercise lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={append} onClose={() => setMore(false)} />}
     {(!step || last) && <><section className="panel"><Effort at={s.effort} onChange={(e) => { const effort = Number(e.target.value); setS((o) => ({ ...o, effort })) }} /><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
-    <button className="btn primary big-btn" disabled={busy || !count} onClick={finish}>Zakończ trening</button>
+    <button className="btn primary big-btn" ref={end} disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
     {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening') } }}>Porzuć trening</button>}</>}
     {sum && <Modal title="Trening zapisany" onClose={leave}><dl className="facts"><div><dt>Serie</dt><dd><b className="num">{sum.sets}</b></dd></div><div><dt>Objętość</dt><dd><b className="num">{nf(sum.kg, 0)}</b> kg</dd></div><div><dt>Czas</dt><dd><b className="num">{sum.mins}</b> min</dd></div></dl>{sum.waiting && <p>Nie ma teraz połączenia, więc trening czeka w telefonie. Wyśle się sam, gdy wróci internet.</p>}
@@ -261,7 +214,7 @@ function ReportForm({ d, reload, draftKey }) {
   const [old] = useState(() => loadDraft(draftKey) || {}), keep = (e) => saveDraft(draftKey, Object.fromEntries([...new FormData(e.currentTarget)].filter(([, x]) => typeof x === 'string')))
   const [photos, setPhotos] = useState({}), [run, busy] = useAction(), nav = useNavigate(), last = d.reports[0]?.data, [uid] = useState(newId)
   const pick = (side) => async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const j = await toJpeg(f); setPhotos((p) => ({ ...p, [side]: j })) }) }
-  const submit = async (e) => { const { note, ...data } = formData(e); data.answers = d.questions.map((q, i) => ({ q, a: data['q' + i] })); if (await run(() => post('/my/reports', { uid, date: iso(), data, note, photos }, { timeout: 300e3 }), 'Raport wysłany')) { saveDraft(draftKey, null); await reload(); nav('/postepy') } }
+  const submit = async (e) => { const { note, ...data } = formData(e); data.answers = d.questions.map((q, i) => ({ q, a: data['q' + i] })); if (await run(() => post('/my/reports', { uid, date: iso(), data, note, photos }, { timeout: 300e3 }), 'Raport wysłany')) { saveDraft(draftKey, null); await reload(); nav('/raporty', { replace: true }) } }
   return <><Head title="Raport" sub={d.reports[0] ? `Poprzedni: ${dLong(d.reports[0].date)}` : 'Pierwszy raport to Twój punkt startu'} /><form className="stack" onSubmit={submit} onInput={keep}>
     <section className="panel"><h2>Pomiary</h2><p className="muted">Wymagana jest tylko waga.</p><div className="grid2">{Object.entries(MEASURES).map(([k, [l, u]]) => <Field key={k} name={k} defaultValue={old[k]} label={l} suffix={u} type="number" step="0.1" min={k === 'arm' ? 5 : k === 'thigh' ? 10 : 20} max={k === 'weight' ? 400 : k === 'arm' ? 100 : k === 'thigh' ? 150 : 300} inputMode="decimal" required={k === 'weight'} hint={last?.[k] != null ? `ostatnio ${nf(last[k])}` : undefined} />)}</div></section>
     <section className="panel"><h2>Jak minął ten czas?</h2>{Object.entries(SCORES).map(([k, l]) => <fieldset className="rate" key={k}><legend>{l} <span className="muted">{k === 'stress' ? '1 niski, 5 wysoki' : '1 słabo, 5 świetnie'}</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} value={n} defaultChecked={old[k] === String(n)} required /><span>{n}</span></label>)}</div></fieldset>)}</section>

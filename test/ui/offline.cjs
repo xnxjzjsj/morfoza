@@ -2,9 +2,9 @@ const {chromium,devices}=require('playwright');const {spawn}=require('child_proc
 let srv;const up=()=>new Promise(r=>{srv=spawn('node',['server/index.js'],{cwd:D,env:{...process.env,PORT:new URL(U).port}});srv.stdout.on('data',d=>/działa/.test(d)&&r())});const down=()=>new Promise(r=>{srv.on('exit',r);srv.kill()})
 ;(async()=>{await up();const b=await chromium.launch({channel:'chromium'}),errs=[];const step=async(n,f)=>{try{await f();console.log('ok  ',n)}catch(e){console.log('FAIL',n,e.message.split('\n').slice(0,4).join(' '))}}
 const c=await b.newContext({...devices['Pixel 7'],defaultBrowserType:undefined,locale:'pl-PL'});await c.addInitScript(()=>localStorage.setItem('morfoza-widok','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(e.message))
-await p.goto(U);await p.fill('[name=email]','klient@demo.pl');await p.fill('[name=password]','demo1234');await p.click('form .primary');await p.waitForSelector('text=Cześć, Anna')
+await p.goto(U);await p.fill('[name=email]','klient@demo.pl');await p.fill('[name=password]','demo1234');await p.click('form .primary');await p.waitForSelector('.hello')
 await step('pliki trafiają do pamięci telefonu',async()=>{await p.waitForFunction(async()=>{const k=await caches.open('morfoza-1').then(c=>c.keys());return k.some(x=>x.url.endsWith('/index.html'))});const k=await p.evaluate(async()=>(await (await caches.open('morfoza-1')).keys()).map(x=>new URL(x.url).pathname));if(k.some(x=>x.startsWith('/api')))throw Error(k)})
-await p.reload();await p.waitForSelector('text=Cześć, Anna')
+await p.reload();await p.waitForSelector('.hello')
 await down()
 await step('serwer wyłączony: aplikacja startuje z danymi',async()=>{await p.goto(U+'/trening');await p.waitForSelector('text=Brak połączenia');await p.goto(U);await p.click('text=Zacznij trening')})
 await step('trening offline trafia do kolejki',async()=>{await p.waitForSelector('.tick');for(let i=0;i<3;i++)await p.locator('.tick').nth(i).click();await p.reload();await p.waitForSelector('text=3 z');await p.click('text=Zakończ trening');await p.waitForSelector('text=trening czeka w telefonie');await p.screenshot({path:S+'off1.png'});await p.click('text=Gotowe');await p.waitForSelector('text=Na dziś zrobione');await p.goto(U+'/trening');await p.waitForSelector('text=czeka na wysłanie');await p.screenshot({path:S+'off2.png'})})

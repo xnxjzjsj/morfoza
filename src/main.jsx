@@ -2,11 +2,12 @@ import '@fontsource-variable/geist'
 import './styles.css'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useNavigate, useParams, useRouteError } from 'react-router-dom'
+import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useLocation, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { appBadge, get, post, useApi } from './lib.js'
 import { AskProvider, Consent, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
 import { copy, outdated } from './offline.js'
+import { Paints } from './look.jsx'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
 
@@ -51,6 +52,9 @@ function App() {
   // Sesja wygasła sama: dane znikają jak przy wylogowaniu, ale niedokończona praca czeka na tę samą osobę
   const expired = () => { const id = copy.get('konto')?.id; if (id) { copy.clear(/^(czat|trening|edytor)-/); copy.set('szkice', id) } appBadge(0); set(null) }
   const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? expired() : copy.get('konto') || setErr(e)) }
+  // Barwa aplikacji zależy od roli: podopieczny na zielono, trener na niebiesko. Pasek stanu telefonu ma kolor góry ekranu.
+  const { pathname } = useLocation(), role = user?.role || ''
+  useEffect(() => { document.documentElement.dataset.role = role; document.querySelector('meta[name=theme-color]')?.setAttribute('content', !role ? '#050607' : role === 'client' && pathname.startsWith('/trening/') ? '#3a4150' : pathname === '/' ? '#f4f5f9' : '#ffffff') }, [role, pathname])
   useEffect(() => { check(); const out = expired; window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
   // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
   useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user?.id, user?.push])
@@ -72,7 +76,7 @@ function App() {
   if (user === undefined) return <Waiting first />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
   const Area = user?.role === 'trainer' ? Trainer : Client
-  return <>{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>
+  return <><Paints />{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>
     <Route path="/dolacz/:code" element={<Join onDone={setUser} />} />
     {!user && <><Route path="/odzyskaj" element={<Recover onDone={setUser} />} /><Route path="/rejestracja" element={<Register onDone={setUser} />} /><Route path="*" element={<Login onDone={setUser} />} /></>}
     {user && <><Route path="/rejestracja" element={<Navigate to="/" />} /><Route path="/*" element={<Area user={user} setUser={setUser} onLogout={logout} />} /></>}

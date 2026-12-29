@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { groupsOf, nf, dShort, dLong } from './lib.js'
 
 const P = {
@@ -8,6 +9,7 @@ const P = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
   eye: 'M2 12c2.500-4.500 6-7 10-7s7.500 2.500 10 7c-2.500 4.500-6 7-10 7s-7.500-2.500-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', cup: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4c0 3 1 4.500 3 5M17 6h3c0 3-1 4.500-3 5M12 14v4M8 20h8', cart: 'M3 4h3l2 11h10l2-8H7M9 20h.500M17 20h.500',
   link: 'M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1',
+  walk: 'M13 5.500a1.500 1.500 0 100-3 1.500 1.500 0 000 3zM9 21l2.500-6L9 12l1-5 4 1 1 3 3 1M14.500 21L13 16l-1.500-1M7 12l1-3 2-2', drop: 'M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z', moon: 'M19 14.500A8 8 0 019.500 5a8 8 0 109.500 9.500z', pill: 'M8 4h8v4H8zM6 8h12v12H6zM6 12h12M6 16h12', gauge: 'M4 18a8 8 0 1116 0M12 18l4-6', phone: 'M6 3h4l1.500 5L9 10a12 12 0 005 5l2-2.500 5 1.500v4a2 2 0 01-2 2C11 20 4 13 4 5a2 2 0 012-2z', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0112 7a4.500 4.500 0 019 1.500C21 12 19 15 12 20z', back: 'M19 12H6M11 6l-6 6 6 6', fwd: 'M5 12h13M13 6l6 6-6 6', sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M19 5l-1.700 1.700M6.700 17.300L5 19',
   sound: 'M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 010 6M18.500 6.500a8 8 0 010 11', mute: 'M4 10v4h4l5 4V6l-5 4zM17 10l4 4M21 10l-4 4', swap: 'M4 8h14l-4-4M20 16H6l4 4',
   undo: 'M8 4L3 9l5 5M3 9h11a6 6 0 010 12h-3',
   print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z',
@@ -105,8 +107,16 @@ export function Waiting({ first }) {
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
+// Przycisk trzech kresek; co otwiera, decyduje rola
+export const MenuCtx = createContext(null)
+export const MenuBtn = () => { const open = useContext(MenuCtx); return open && <button type="button" className="burger" aria-label="Menu" onClick={open}><Icon n="menu" size={24} /></button> }
+// Strzałka w nagłówku: poprzedni ekran, a po wejściu prosto z powiadomienia ekran wyżej
+export function BackBtn() {
+  const { pathname } = useLocation(), nav = useNavigate()
+  return <button type="button" className="backbtn" aria-label="Wróć" onClick={() => window.history.state?.idx > 0 ? nav(-1) : nav(pathname.split('/').length > 2 ? pathname.slice(0, pathname.lastIndexOf('/')) : '/')}><span><Icon n="back" size={16} /></span></button>
+}
 // about: stały opis strony, w telefonie szkoda na niego miejsca
-export const Head = ({ title, sub, about, icon, lead, children }) => { useTitle(title); return <header className="head">{(lead || icon) && <span className="head-lead">{lead || <span className="head-icon"><Icon n={icon} size={22} /></span>}</span>}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}</header> }
+export const Head = ({ title, sub, about, lead, children }) => { useTitle(title); return <header className="head"><BackBtn />{lead}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}<MenuBtn /></header> }
 
 export function MacroBar({ sum, target }) {
   const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }

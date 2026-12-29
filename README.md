@@ -1,8 +1,8 @@
 # Morfoza
 
-Aplikacja dla trenera online i jego podopiecznych. Zakres funkcji jest inspirowany aplikacją Rezult; kod, nazwa i wygląd są własne.
+Aplikacja dla trenera online i jego podopiecznych. Zakres funkcji i układ ekranów są inspirowane aplikacją Rezult; kod, nazwa, logo, ikony i grafiki są własne.
 
-**Trener:** pulpit z listą spraw do załatwienia, profile podopiecznych z podziałem na grupy, kreator planów (z cofaniem zmian, dniami tygodnia, superseriami, zmianami w kolejnych tygodniach i liczbą serii na partię) i diet z szablonami (także gotowymi, dla wielu osób naraz i z datą startu) i kalkulatorem kalorii, osobny jadłospis na dni treningowe i wolne, suplementy, wydruk postępów (PDF), zapis treningu i pomiarów zrobionych na miejscu, wydruk do PDF, baza 115 ćwiczeń i 187 produktów, materiały (poradniki i linki) dla podopiecznych, raporty z podsumowaniem okresu, odpowiedzią i gotowymi zwrotami, wykresy postępów, nawyki, prywatne notatki, kalendarz, ewidencja płatności (także cyklicznych, z eksportem CSV), własne pytania w raporcie, czat ze zdjęciami i wyszukiwaniem i wiadomość do wielu osób naraz.
+**Trener:** ekran główny z listą spraw do załatwienia, profile podopiecznych z podziałem na grupy, kreator planów (z cofaniem zmian, dniami tygodnia, superseriami, zmianami w kolejnych tygodniach i liczbą serii na partię) i diet z szablonami (także gotowymi, dla wielu osób naraz i z datą startu) i kalkulatorem kalorii, osobny jadłospis na dni treningowe i wolne, suplementy, wydruk postępów (PDF), zapis treningu i pomiarów zrobionych na miejscu, wydruk do PDF, baza 115 ćwiczeń i 187 produktów, materiały (poradniki i linki) dla podopiecznych, raporty z podsumowaniem okresu, odpowiedzią i gotowymi zwrotami, wykresy postępów, nawyki, prywatne notatki, kalendarz, ewidencja płatności (także cyklicznych, z eksportem CSV), własne pytania w raporcie, czat ze zdjęciami i wyszukiwaniem i wiadomość do wielu osób naraz.
 
 **Animacje ćwiczeń:** każde ze 115 ćwiczeń ze wspólnej bazy ma własną, rysowaną w aplikacji animację z podświetloną partią (`src/figures/moves.js` – pozy, `src/figures/draw.js` – rysowanie). Nie potrzebują internetu ani zewnętrznych plików. Do własnego ćwiczenia trener wybiera podobny ruch z listy.
 
@@ -61,7 +61,7 @@ Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), 
 
 ### Zgody i dane osobowe
 
-Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki, więc podopieczny przy zakładaniu konta czyta informację o danych i wyraża zgodę. Osoby z wcześniejszych wersji dostają prośbę na ekranie Dziś. Trener zmienia treść informacji w Koncie; wzór z `server/privacy.js` nie zastępuje porady prawnika. Po wycofaniu zgody aplikacja nie przyjmuje nowych treningów, raportów ani zdjęć, a trener widzi na Pulpicie prośbę o usunięcie danych. Usunięcie osoby kasuje jej dane i zdjęcia; ze starych kopii bazy znikają one dopiero wtedy, gdy wygasną kopie.
+Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki, więc podopieczny przy zakładaniu konta czyta informację o danych i wyraża zgodę. Osoby z wcześniejszych wersji dostają prośbę na ekranie głównym. Trener zmienia treść informacji w Koncie; wzór z `server/privacy.js` nie zastępuje porady prawnika. Po wycofaniu zgody aplikacja nie przyjmuje nowych treningów, raportów ani zdjęć, a trener widzi na Pulpicie prośbę o usunięcie danych. Usunięcie osoby kasuje jej dane i zdjęcia; ze starych kopii bazy znikają one dopiero wtedy, gdy wygasną kopie.
 
 ### Render, plan darmowy
 

@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
 import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
-import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, Whom } from '../ui.jsx'
+import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
+import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
 
 const GROUPS = [
-  ['Praca', [['/', 'home', 'Pulpit'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności']]],
-  ['Biblioteka', [['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]],
+  ['Praca', [['/', 'home', 'Główna'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności'], ['/statystyki', 'chart', 'Statystyki']]],
+  ['Szablony', [['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]],
 ]
 const PAGES = [...GROUPS.flatMap(([, l]) => l), ['/konto', 'user', 'Konto']]
 export default function Trainer({ user, setUser, onLogout }) {
@@ -19,8 +20,8 @@ export default function Trainer({ user, setUser, onLogout }) {
   useEffect(() => { setOpen(false); setFind(false); window.scrollTo(0, 0) }, [loc.pathname])
   // Przycisk „wstecz” w telefonie zamyka wysunięte menu, zamiast cofać stronę
   useEffect(() => { if (!open || !window.CloseWatcher) return; const w = new CloseWatcher(); w.onclose = () => setOpen(false); return () => w.destroy() }, [open])
-  const item = ([to, n, l]) => <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} />{to === '/wiadomosci' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>
-  return <div className="tapp">
+  const item = ([to, n, l]) => <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} />{to === '/wiadomosci' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span><span className="nl">{l}</span></NavLink>
+  return <MenuCtx.Provider value={() => setOpen(true)}><div className="tapp">
     <aside className={open ? 'open' : ''}><Link to="/" className="brand"><img src="/logo.svg" alt="" width="32" height="32" /><span>Morfoza<small>Panel trenera</small></span></Link>
       <button className="find" onClick={() => setFind(true)}><Icon n="search" size={18} /><span>Szukaj</span><kbd>Ctrl K</kbd></button>
       <nav aria-label="Główna">{GROUPS.map(([g, l]) => <div key={g}><h2>{g}</h2>{l.map(item)}</div>)}</nav>
@@ -28,7 +29,9 @@ export default function Trainer({ user, setUser, onLogout }) {
     {find && <Finder onClose={() => setFind(false)} />}
     {open && <div className="scrim" onClick={() => setOpen(false)} />}
     <main className="tmain"><Routes>
-      <Route index element={<Dashboard user={user} />} />
+      <Route index element={<Dashboard user={user} unread={unread.data?.n || 0} />} />
+      <Route path="statystyki" element={<Stats />} />
+      <Route path="szablony" element={<Shelf />} />
       <Route path="podopieczni" element={<Clients />} />
       <Route path="podopieczni/:id/:tab?" element={<ClientPage />} />
       <Route path="wiadomosci/:id?" element={<Messages onRead={unread.reload} />} />
@@ -42,8 +45,8 @@ export default function Trainer({ user, setUser, onLogout }) {
       {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na pulpit</Link></Empty>} />
     </Routes></main>
-    <nav className="cnav tmobile" aria-label="Skróty" onClick={tabTop}>{GROUPS[0][1].slice(0, 4).map(item)}<button aria-expanded={open} onClick={() => setOpen(!open)}><span className="ni"><Icon n="menu" /></span>Więcej</button></nav>
-  </div>
+    <nav className="cnav tmobile" aria-label="Skróty" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/wiadomosci', 'chat', 'Czat'], ['/konto', 'user', 'Profil']].map(item)}</nav>
+  </div></MenuCtx.Provider>
 }
 
 function Finder({ onClose }) {
@@ -68,19 +71,28 @@ function Start({ d, user }) {
   const steps = [[d.templates, '/plany', 'Ułóż pierwszy plan treningowy', 'Zapisze się jako szablon do użycia u wielu osób.'], [d.clients, '/podopieczni?nowy', 'Dodaj podopiecznego', 'Dostaniesz link, przez który założy konto.'], [d.planned, '/podopieczni', 'Przypisz plan', 'W profilu osoby, w zakładce Trening.'], [user.recovery, '/konto', 'Utwórz kod odzyskiwania', 'Pozwoli wrócić na konto, gdy zapomnisz hasła.']]
   return <section className="panel start"><h2>Pierwsze kroki</h2><ol className="rows links">{steps.map(([ok, to, t, s], i) => <li key={t}><Link to={to} className={ok ? 'ok-step' : ''}><span className={'chip' + (ok ? ' k-report' : '')}>{ok ? <Icon n="check" size={18} /> : i + 1}</span><span><b>{t}{!!ok && <span className="sr"> (zrobione)</span>}</b><small>{s}</small></span><Icon n="right" size={16} /></Link></li>)}</ol></section>
 }
-function Dashboard({ user }) {
-  const q = useApi('/dashboard'), [k, setK] = useState('workouts'), [every, setEvery] = useState(false), s = SERIES[k]
-  return <><Head icon="home" title={`Cześć, ${user.name.split(' ')[0]}`} sub={dWeek(iso())}><Link className="btn primary" to="/podopieczni?nowy"><Icon n="plus" size={18} /><span>Dodaj<span className="about"> podopiecznego</span></span></Link></Head>
-    <PushNotice user={user} />
-    <Load q={q}>{(d) => <>{!(d.clients && d.templates && d.planned) && <Start d={d} user={user} />}{!!(d.clients && d.templates && d.planned) && !user.recovery && <Link className="notice" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}{d.clients > 0 && <><div className="stats">{Object.entries(SERIES).map(([key, x]) => { const v = d.series[key].map((p) => p.value), now = v.at(-1), was = v.at(-2)
-      return <button key={key} className={'stat t-' + x.tone} aria-pressed={k === key} onClick={() => setK(key)}><span className="stat-title">{x.title}</span><small>{x.sub}</small><b className="num">{nf(now, 0)}{x.unit && <i> {x.unit}</i>}</b>
-        <small>{key === 'income' ? `${nf(was, 0)} zł` : <em className={now < was ? 'down' : now > was ? 'up' : ''}>{change(now - was)}</em>} {key === 'income' ? x.prev : `vs ${x.prev}`}</small><Spark values={v} tone={x.tone} /></button> })}</div>
-      <div className="split"><section className="panel"><h2>{s.title}</h2><p className="muted">{s.chart}</p><LineChart key={k} points={d.series[k]} label={s.chart} zero height={330} {...s} /></section>
-        <section className="panel"><div className="between"><h2>Do zrobienia</h2>{d.alerts.length > 0 && <span className="pill">{d.alerts.length}</span>}</div>{!d.alerts.length ? <Empty title={d.clients ? 'Wszystko ogarnięte' : 'Zacznij od dodania podopiecznego'}>{d.clients ? 'Nikt teraz na Ciebie nie czeka.' : 'Dostanie link, przez który założy konto.'}</Empty>
-          : <ul className="rows links todo">{(every ? d.alerts : d.alerts.slice(0, 5)).map((a, i) => { const [n, t, f] = ALERT[a.kind]; return <li key={i}><Link to={a.tab.startsWith('/') ? a.tab : `/podopieczni/${a.clientId}/${a.tab}`}><span className={'chip k-' + a.kind}><Icon n={n} size={18} /></span><span><b>{a.name}</b><small>{t}, {f(a.detail)}</small></span><Icon n="right" size={16} /></Link></li> })}</ul>}{d.alerts.length > 5 && <button className="link" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Pokaż mniej' : `Pokaż wszystkie (${d.alerts.length})`}</button>}</section>
-        <section className="panel"><div className="between"><h2>Podopieczni</h2><Link to="/podopieczni">Wszyscy ({d.clients})</Link></div><p className="muted">Waga z ostatnich raportów</p>{!d.people.length ? <Empty title="Lista jest pusta" /> : <ul className="rows links trend">{d.people.slice(0, 6).map((c) => { const v = c.weight.map((p) => p.value)
-          return <li key={c.id}><Link to={`/podopieczni/${c.id}/postepy`}><Avatar name={c.name} /><span><b>{c.name}</b><small>trening: {ago(c.workout)}</small></span><span className="tspark"><Spark values={v} fill={false} /></span><span className="tval">{v.length ? <><b className="num">{nf(v.at(-1))} kg</b>{v.length > 1 && <small>{v.at(-1) - v[0] > 0 ? '+' : ''}{nf(v.at(-1) - v[0])} kg</small>}</> : <small>brak raportu</small>}</span></Link></li> })}</ul>}</section>
-        <section className="panel"><div className="between"><h2>Najbliższe 7 dni</h2><Link to="/kalendarz">Kalendarz</Link></div>{!d.events.length ? <Empty title="Brak spotkań" /> : <ul className="rows">{d.events.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small><Answer e={e} /></span><b className="num time">{e.time}</b></li>)}</ul>}</section></div><p className="end">To już wszystko</p></>}</>}</Load></>
+const Todo = ({ list }) => <ul className="rows links todo">{list.map((a, i) => { const [n, t, f] = ALERT[a.kind]; return <li key={i}><Link to={a.tab.startsWith('/') ? a.tab : `/podopieczni/${a.clientId}/${a.tab}`}><span className={'chip k-' + a.kind}><Icon n={n} size={18} /></span><span><b>{a.name}</b><small>{t}, {f(a.detail)}</small></span><Icon n="right" size={16} /></Link></li> })}</ul>
+function Dashboard({ user, unread }) {
+  const q = useApi('/dashboard'), [bell, setBell] = useState(false), d = q.data, ready = d && d.clients && d.templates && d.planned, last = (k) => nf(d.series[k].at(-1).value, 0)
+  useTitle('')
+  return <><Top name={user.name.split(' ')[0]} line="to Twój dzień!"><Key n="bell" label="Do zrobienia" count={d?.alerts.length} onClick={() => setBell(true)} /><Key n="cal" label="Kalendarz" count={d?.events.length} to="/kalendarz" /><Link className="btn addone" to="/podopieczni?nowy"><Icon n="plus" size={18} /> Podopieczny</Link></Top>
+    <Load q={q}>{(d) => <>{!ready && <Start d={d} user={user} />}{d.clients > 0 && <Reel label="Dzisiaj">
+      <Card title="Do zrobienia" aside={d.alerts.length > 3 && <button type="button" className="btn small" onClick={() => setBell(true)}>Wszystkie ({d.alerts.length})</button>}>{d.alerts.length ? <Todo list={d.alerts.slice(0, 3)} /> : <div><h3>Wszystko ogarnięte</h3><p>Nikt teraz na Ciebie nie czeka.</p></div>}</Card>
+      <Card title="Spotkania" aside={<Link to="/kalendarz">Kalendarz</Link>}>{d.events.length ? <ul className="rows agenda">{d.events.slice(0, 3).map((e) => <li key={e.id}><b className="num time">{e.time}</b><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small><Answer e={e} /></span></li>)}</ul> : <div><h3>Brak spotkań</h3><p>Przez najbliższe 7 dni masz wolny kalendarz.</p></div>}</Card>
+      <Card title="Ostatnie 7 dni" foot={<Link className="btn big-btn" to="/statystyki">Zobacz statystyki</Link>}><dl className="trio"><div><dt>Treningi</dt><dd className="num">{last('workouts')}</dd></div><div><dt>Raporty</dt><dd className="num">{last('reports')}</dd></div><div><dt>Wpływy w tym miesiącu</dt><dd className="num">{last('income')} zł</dd></div></dl></Card></Reel>}</>}</Load>
+    <Tiles className="four" label="Na skróty" list={[['/podopieczni', 'people', 'Podopieczni'], ['/platnosci', 'money', 'Płatności'], ['/szablony', 'stack', 'Szablony'], ['/statystyki', 'chart', 'Statystyki']]} />
+    {!!ready && !user.recovery && <Link className="notice dark" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}<PushNotice user={user} />
+    {bell && d && <Modal title="Do zrobienia" onClose={() => setBell(false)}>{unread > 0 && <Link className="notice dark" to="/wiadomosci"><Icon n="chat" /><span><b>Nowe wiadomości</b><small>Nieprzeczytane: {unread}</small></span><Icon n="right" /></Link>}{d.alerts.length ? <Todo list={d.alerts} /> : <Empty title="Wszystko ogarnięte">Nikt teraz na Ciebie nie czeka.</Empty>}</Modal>}</>
+}
+const Shelf = () => <><Head title="Szablony" about="Gotowe do przypisania wielu osobom" /><Tiles className="three" label="Szablony" list={[['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]} /></>
+function Stats() {
+  const q = useApi('/dashboard'), [k, setK] = useState('workouts'), s = SERIES[k]
+  return <><Head title="Statystyki" about="Treningi, raporty i wpływy" /><Load q={q}>{(d) => !d.clients ? <Empty title="Zacznij od dodania podopiecznego">Pierwsze liczby pojawią się po treningach i raportach.</Empty> : <><div className="stats">{Object.entries(SERIES).map(([key, x]) => { const v = d.series[key].map((p) => p.value), now = v.at(-1), was = v.at(-2)
+    return <button key={key} className={'stat t-' + x.tone} aria-pressed={k === key} onClick={() => setK(key)}><span className="stat-title">{x.title}</span><small>{x.sub}</small><b className="num">{nf(now, 0)}{x.unit && <i> {x.unit}</i>}</b>
+      <small>{key === 'income' ? `${nf(was, 0)} zł` : <em className={now < was ? 'down' : now > was ? 'up' : ''}>{change(now - was)}</em>} {key === 'income' ? x.prev : `vs ${x.prev}`}</small><Spark values={v} tone={x.tone} /></button> })}</div>
+    <div className="split"><section className="panel"><h2>{s.title}</h2><p className="muted">{s.chart}</p><LineChart key={k} points={d.series[k]} label={s.chart} zero height={330} {...s} /></section>
+      <section className="panel"><div className="between"><h2>Waga podopiecznych</h2><Link to="/podopieczni">Wszyscy ({d.clients})</Link></div><p className="muted">Z ostatnich raportów</p>{!d.people.length ? <Empty title="Lista jest pusta" /> : <ul className="rows links trend">{d.people.slice(0, 8).map((c) => { const v = c.weight.map((p) => p.value)
+        return <li key={c.id}><Link to={`/podopieczni/${c.id}/postepy`}><Avatar name={c.name} /><span><b>{c.name}</b><small>trening: {ago(c.workout)}</small></span><span className="tspark"><Spark values={v} fill={false} /></span><span className="tval">{v.length ? <><b className="num">{nf(v.at(-1))} kg</b>{v.length > 1 && <small>{v.at(-1) - v[0] > 0 ? '+' : ''}{nf(v.at(-1) - v[0])} kg</small>}</> : <small>brak raportu</small>}</span></Link></li> })}</ul>}</section></div></>}</Load></>
 }
 
 const LAST = (k) => (a, b) => (a[k] || '').localeCompare(b[k] || '')
@@ -89,7 +101,7 @@ function Clients() {
   const q = useApi('/clients'), loc = useLocation(), nav = useNavigate(), [text, setText] = useState(''), [arch, setArch] = useState(0), [run, busy] = useAction(), [by, setBy] = useState(() => SORT[store.get('morfoza-lista')] ? store.get('morfoza-lista') : 'name')
   const [form, setForm] = useState(loc.search === '?nowy'), [made, setMade] = useState(null), [tag, setTag] = useState('')
   const create = async (b) => { const r = await run(() => post('/clients', b)); if (r) { setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
-  return <><Head icon="people" title="Podopieczni" about="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
+  return <><Head title="Podopieczni" about="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
     <div className="filters"><input type="search" placeholder="Szukaj po nazwisku" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div>{groupsOf(q.data || []).length > 0 && <select aria-label="Grupa" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">Wszystkie grupy</option>{groupsOf(q.data).map((g) => <option key={g}>{g}</option>)}</select>}<select aria-label="Kolejność" value={by} onChange={(e) => { setBy(e.target.value); store.set('morfoza-lista', e.target.value) }}>{Object.entries(SORT).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && (!tag || c.tag === tag) && fold(c.name).includes(fold(text.trim()))).sort(SORT[by][1])
       return !list.length ? <Empty title={text || tag ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{c.tag && !tag && <span className="tag">{c.tag}</span>}{!c.joined && <span className="tag">jeszcze bez konta</span>}</span>
@@ -106,7 +118,7 @@ export function InviteBox({ client }) {
 
 function Messages({ onRead }) {
   const { id } = useParams(), q = useApi('/clients', 10000), [many, setMany] = useState(false)
-  return <><Head icon="chat" title="Wiadomości" about="Rozmowy z podopiecznymi"><button className="btn" onClick={() => setMany(true)}><Icon n="people" /> Napisz do wielu</button></Head>{many && <Broadcast list={(q.data || []).filter((c) => !c.archived && c.joined)} onClose={() => setMany(false)} onDone={q.reload} />}<Load q={q}>{(all) => { const list = all.filter((c) => !c.archived && (c.joined || c.last_message)).sort((a, b) => (b.last_message_id || 0) - (a.last_message_id || 0)), cur = list.find((c) => c.id === Number(id))
+  return <><Head title="Wiadomości" about="Rozmowy z podopiecznymi"><button className="btn" onClick={() => setMany(true)}><Icon n="people" /> Napisz do wielu</button></Head>{many && <Broadcast list={(q.data || []).filter((c) => !c.archived && c.joined)} onClose={() => setMany(false)} onDone={q.reload} />}<Load q={q}>{(all) => { const list = all.filter((c) => !c.archived && (c.joined || c.last_message)).sort((a, b) => (b.last_message_id || 0) - (a.last_message_id || 0)), cur = list.find((c) => c.id === Number(id))
     return !list.length ? <Empty title="Nie masz jeszcze z kim pisać">Rozmowy pojawią się, gdy podopieczni założą konta.</Empty> : <div className={'inbox panel flush' + (cur ? ' has' : '')}><ul className="people">{list.map((c) => <li key={c.id}><NavLink to={`/wiadomosci/${c.id}`}><Avatar name={c.name} /><span className="who"><b>{c.name}</b><small className="clip">{c.last_message || 'Brak wiadomości'}</small></span>{c.unread > 0 && c.id !== cur?.id && <b className="badge">{c.unread}</b>}</NavLink></li>)}</ul>
       <div className="thread">{cur ? <><div className="between th"><Link className="iconbtn back" to="/wiadomosci" aria-label="Wróć do listy"><Icon n="left" /></Link><h2>{cur.name}</h2><Link to={`/podopieczni/${cur.id}`}>Profil</Link></div><Chat key={cur.id} clientId={cur.id} onRead={onRead} trainer /></> : <Empty title="Wybierz rozmowę" />}</div></div> }}</Load></>
 }
@@ -128,7 +140,7 @@ function Calendar() {
   useEffect(() => { if (day) setFrom(monday(day)) }, [day])
   const accept = async () => { if (await run(() => post(`/events/${sel.id}/accept`), 'Termin przyjęty')) { setSel(null); q.reload() } }
   const create = async (e) => { const b = formData(e); if (await run(() => add.id ? put(`/events/${add.id}`, b) : post('/events', b), add.id ? 'Zapisano zmiany' : 'Dodano do kalendarza')) { setAdd(null); q.reload() } }
-  return <><Head icon="cal" title="Kalendarz" sub={`${dShort(from)} – ${dLong(addDays(from, 6))}`}><IconBtn n="left" label="Poprzedni tydzień" onClick={() => setFrom(addDays(from, -7))} /><button className="btn" onClick={() => setFrom(monday(iso()))}>Dzisiaj</button><IconBtn n="right" label="Następny tydzień" onClick={() => setFrom(addDays(from, 7))} /><button className="btn primary" onClick={() => setAdd({ date: iso() })}><Icon n="plus" /> Dodaj</button></Head>
+  return <><Head title="Kalendarz" sub={`${dShort(from)} – ${dLong(addDays(from, 6))}`}><IconBtn n="left" label="Poprzedni tydzień" onClick={() => setFrom(addDays(from, -7))} /><button className="btn" onClick={() => setFrom(monday(iso()))}>Dzisiaj</button><IconBtn n="right" label="Następny tydzień" onClick={() => setFrom(addDays(from, 7))} /><button className="btn primary" onClick={() => setAdd({ date: iso() })}><Icon n="plus" /> Dodaj</button></Head>
     <Load q={q}>{(ev) => <div className="week">{Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((d) => <section key={d} className={d === iso() ? 'today' : ''}><header><span>{toDate(d).toLocaleDateString('pl-PL', { weekday: 'short' })} <b className="num">{toDate(d).getDate()}</b></span><IconBtn n="plus" label={`Dodaj: ${dWeek(d)}`} onClick={() => setAdd({ date: d })} /></header>
       {ev.filter((e) => e.date === d).map((e) => <button key={e.id} className={'ev' + (['no', 'ask'].includes(e.answer) ? ' ' + e.answer : '')} onClick={() => setSel(e)}><b className="num">{e.time}</b><span>{e.title}</span>{e.client && <small>{e.client}</small>}<Answer e={e} /></button>)}</section>)}</div>}</Load>
     {add && <Modal title={add.id ? 'Edytuj spotkanie' : 'Nowe spotkanie'} onClose={() => setAdd(null)}><form className="form" onSubmit={create}><Field label="Tytuł" name="title" defaultValue={add.title || 'Trening'} required maxLength={120} /><Field label="Podopieczny" key={clients.data ? 1 : 0} name="clientId" defaultValue={add.client_id || ''} options={[['', 'Bez podopiecznego'], ...(clients.data || []).filter((c) => !c.archived).map((c) => [c.id, c.name])]} />
@@ -155,7 +167,7 @@ export function PaymentRows({ list, reload, showClient }) {
 function Payments() {
   const info = useApi('/pay-info'), [pi, setPi] = useState(false), [run, busy] = useAction()
   const q = useApi('/payments'), clients = useApi('/clients'), [add, setAdd] = useState(false), [open, setOpen] = useState(0), m = iso().slice(0, 7)
-  return <><Head icon="money" title="Płatności" about="Ewidencja wpłat od podopiecznych">{DownloadLink('/payments/export', <span><i className="extra">Pobierz </i>CSV</span>)}<button className="btn" disabled={!info.data} onClick={() => setPi(true)}>Dane do wpłat</button><button className="btn primary" onClick={() => setAdd(true)}><Icon n="plus" /> <span>Dodaj<i className="extra"> płatność</i></span></button></Head><Load q={q}>{(all) => { const sum = (f) => zl(all.filter(f).reduce((s, p) => s + p.amount, 0)), list = all.filter((p) => open ? p.paid : !p.paid)
+  return <><Head title="Płatności" about="Ewidencja wpłat od podopiecznych">{DownloadLink('/payments/export', <span><i className="extra">Pobierz </i>CSV</span>)}<button className="btn" disabled={!info.data} onClick={() => setPi(true)}>Dane do wpłat</button><button className="btn primary" onClick={() => setAdd(true)}><Icon n="plus" /> <span>Dodaj<i className="extra"> płatność</i></span></button></Head><Load q={q}>{(all) => { const sum = (f) => zl(all.filter(f).reduce((s, p) => s + p.amount, 0)), list = all.filter((p) => open ? p.paid : !p.paid)
     if (!open) list.sort((a, b) => a.due.localeCompare(b.due)) // zaległości na górze
     return <><dl className="kpis"><div><dt>Wpływy, {dMonth(iso())}</dt><dd className="num">{sum((p) => p.paid?.startsWith(m))}</dd></div><div><dt>Do zapłaty</dt><dd className="num">{sum((p) => !p.paid)}</dd></div><div><dt>W tym po terminie</dt><dd className="num">{sum((p) => !p.paid && p.due < iso())}</dd></div></dl>
       <div className="filters"><div className="seg" role="group" aria-label="Status">{['Nieopłacone', 'Opłacone'].map((l, k) => <button key={l} aria-pressed={open === k} onClick={() => setOpen(k)}>{l}</button>)}</div></div>{list.length ? <section className="panel"><PaymentRows list={list} reload={q.reload} showClient /></section> : <Empty title={open ? 'Brak opłaconych płatności' : 'Nikt nie zalega z płatnością'} />}</> }}</Load>

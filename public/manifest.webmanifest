@@ -14,7 +14,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
+  "theme_color": "#f4f5f9",
   "icons": [
     {
       "src": "/logo.svg",
@@ -84,7 +84,7 @@
       "sizes": "824x1648",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Trening, posiłki i nawyki na dziś"
+      "label": "Trening, dieta i nawyki na dziś"
     },
     {
       "src": "/ekrany/trening.jpg",

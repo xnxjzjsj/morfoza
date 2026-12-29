@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Morfoza</string>
     <color name="tlo">#0a0a0a</color>
+    <color name="pasek">#f4f5f9</color>
     <color name="ikona">#000000</color>
     <style name="Morfoza" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/tlo</item>

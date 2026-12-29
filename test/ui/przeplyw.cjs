@@ -1,7 +1,7 @@
 const {chromium,devices}=require('playwright');const S=process.env.OUT,U=process.env.URL_APP
 ;(async()=>{const b=await chromium.launch();const errs=[]
 const mk=async(o,mail)=>{const c=await b.newContext({locale:'pl-PL',...o});await c.addInitScript(()=>localStorage.setItem('morfoza-widok','1'));const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(mail+' '+e.message));p.on('console',m=>m.type()=='error'&&!/401/.test(m.text())&&errs.push(mail+' '+m.text()+' '+p.url()));p.on('dialog',d=>d.accept())
- await p.goto(U);if(mail){await p.fill('[name=email]',mail);await p.fill('[name=password]','demo1234');await p.click('text=Zaloguj się >> nth=-1');await p.waitForSelector('text=Cześć')}return p}
+ await p.goto(U);if(mail){await p.fill('[name=email]',mail);await p.fill('[name=password]','demo1234');await p.click('text=Zaloguj się >> nth=-1');await p.waitForSelector('.hello')}return p}
 const shot=async(p,n,full)=>{await p.waitForTimeout(350);const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(o>0)errs.push('OVERFLOW '+n+' '+o);await p.screenshot({path:S+n+'.png',fullPage:!!full})}
 await Promise.all([(async()=>{const t=await mk({viewport:{width:1280,height:850}},'trener@demo.pl')
 await shot(t,'t-pulpit')
@@ -9,15 +9,15 @@ for(const [n,u] of [['klienci','/podopieczni'],['profil','/podopieczni/2'],['tre
 // flow: new plan, new client, assign, join, workout, report w/ photo, reply
 await t.goto(U+'/plany');await t.click('text=Nowy plan');await t.waitForSelector('.title');await t.fill('.title','Test plan');await t.click('text=Dodaj ćwiczenie');await t.fill('dialog [type=search]','hip');await t.click('[aria-label="Dodaj: Hip thrust"]');await shot(t,'t-picker');await t.click('text=Gotowe')
 await t.click('nav >> text=Diety');await t.waitForSelector('text=Wyjść bez zapisywania?');await t.click('text=Zostań');await t.click('.savebar >> text="Zapisz"');await t.waitForSelector('text=Wszystko zapisane')
-await t.goto(U+'/podopieczni?nowy');await t.fill('dialog [name=name]','Jan Testowy');await t.click('text=Dodaj i utwórz link');const link=await t.inputValue('.copy input');await shot(t,'t-invite');await t.click('text=Przejdź do profilu');await t.click('.tabs >> text=Trening');await t.click('text=Przypisz z szablonu');await t.click('li:has-text("Test plan") >> text=Przypisz');await t.waitForSelector('text=aktywny');const prof=t.url()
+await t.goto(U+'/podopieczni?nowy');await t.fill('dialog [name=name]','Jan Testowy');await t.click('text=Dodaj i utwórz link');const link=await t.inputValue('.copy input');await shot(t,'t-invite');await t.click('text=Przejdź do profilu');await t.click('.tiles.eight >> text=Trening');await t.click('text=Przypisz z szablonu');await t.click('li:has-text("Test plan") >> text=Przypisz');await t.waitForSelector('text=aktywny');const prof=t.url()
 const j=await mk({...devices['iPhone 13'],defaultBrowserType:undefined});await j.goto(link);await j.fill('[name=email]','jan@x.pl');await j.fill('[name=password]','haslo1234');await shot(j,'c-join');await j.check('[name=consent]');await j.click('text=Zaczynamy');await j.click('text=Zacznij trening')
 await j.fill('[aria-label$="seria 1, ciężar"]','60');await j.click('.tick >> nth=0');await shot(j,'c-sesja');await j.reload();await j.waitForSelector('.tick[aria-pressed=true]');await j.click('text=Zakończ trening');await j.click('text=Gotowe');await j.waitForSelector('text=Na dziś zrobione')
 await j.click('text=Czas na raport');await j.fill('[name=weight]','80.5');for(const k of ['training','diet','sleep','energy','stress'])await j.check(`[name=${k}][value="4"]`);await j.setInputFiles('[type=file] >> nth=0',S+'t-pulpit.png');await j.waitForSelector('.upl img');await shot(j,'c-raport',1);await j.click('text=Wyślij raport');await j.waitForSelector('.report');await j.waitForSelector('.photos img')
 await t.goto(prof.replace('trening','raporty'));await t.fill('[name=reply]','Brawo');await t.click('text=Wyślij odpowiedź');await t.waitForSelector('.reply')
 })(),(async()=>{const c=await mk({...devices['iPhone 13'],defaultBrowserType:undefined},'klient@demo.pl');await shot(c,'c-dzis',1)
-await c.click('[aria-label="Kroki: więcej"]');await c.waitForSelector('text=1000 z')
-for(const u of ['trening','trening/0','dieta','postepy','czat','konto']){await c.goto(U+'/'+u);await c.waitForSelector('h1');await shot(c,'c-'+u.replace('/','-'))}
+await c.goto(U+'/nawyki');await c.click('[aria-label="Kroki: więcej"]');await c.waitForSelector('.habit .ring >> text=13%')
+for(const u of ['trening','trening/0','dieta','postepy','nawyki','raporty','trener','czat','konto']){await c.goto(U+'/'+u);await c.waitForSelector('h1');await shot(c,'c-'+u.replace('/','-'))}
 await c.goto(U+'/czat');await c.fill('.compose textarea','Test');await c.click('[aria-label="Wyślij"]');await c.waitForSelector('.msg.mine >> text=Test')
 })(),(async()=>{const m=await mk({...devices['iPhone 13'],defaultBrowserType:undefined,colorScheme:'dark'},'trener@demo.pl');await shot(m,'m-pulpit');for(const [n,u] of [['profil','/podopieczni/2'],['plan','/plany/1'],['kal','/kalendarz'],['plat','/platnosci'],['klienci','/podopieczni'],['postepy','/podopieczni/2/postepy'],['czat','/wiadomosci/2']]){await m.goto(U+u);await m.waitForSelector('h1,.title');await shot(m,'m-'+n)}
-await m.click('text=Więcej');await shot(m,'m-menu')
+await m.goto(U+'/');await m.click('.burger');await shot(m,'m-menu')
 })()]);console.log('OK',errs);await b.close()})().catch(e=>{console.error(e.message);process.exit(1)})

@@ -645,7 +645,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const r = db.get('SELECT id, client_id, replied FROM reports WHERE id = ?', idOf(req.params.id)) || missing()
     clientOf(req, r.client_id)
     db.run('UPDATE reports SET reply = ?, replied = ? WHERE id = ?', v.text(req.body.reply, 'odpowiedź', { max: 4000 }), now(), r.id)
-    if (!r.replied) notify(r.client_id, 'Trener odpowiedział na raport', 'Otwórz, żeby przeczytać odpowiedź.', '/postepy', 'odpowiedz')
+    if (!r.replied) notify(r.client_id, 'Trener odpowiedział na raport', 'Otwórz, żeby przeczytać odpowiedź.', '/raporty', 'odpowiedz')
     res.json({})
   })
 
@@ -814,7 +814,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.post('/payments', (req, res) => {
     const row = paymentRow(req), months = v.num(req.body.months ?? 1, 'liczba miesięcy', { min: 1, max: 24, int: true }), series = months > 1 ? now() : null
     const ids = db.tx(() => Array.from({ length: months }, (_, i) => db.insert('payments', { trainer_id: req.user.id, ...row, due: addMonths(row.due, i), series })))
-    notify(row.client_id, 'Nowa płatność', 'Otwórz, żeby zobaczyć kwotę i termin.', '/konto', 'platnosc')
+    notify(row.client_id, 'Nowa płatność', 'Otwórz, żeby zobaczyć kwotę i termin.', '/platnosci', 'platnosc')
     res.status(201).json({ id: ids[0] })
   })
   // ?rest=1: razem z kolejnymi z serii; opłacone zostają w ewidencji
@@ -872,7 +872,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
     for (const e of due('events', "x.answer NOT IN ('no', 'ask') AND x.date = ?")) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
-    for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/konto', 'platnosc')
+    for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/platnosci', 'platnosc')
   }
   return app
 }
