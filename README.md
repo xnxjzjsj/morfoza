@@ -57,7 +57,7 @@ Aplikacja wysyła powiadomienia Web Push: trenerowi o wiadomości i raporcie, po
 
 ### Praca bez internetu
 
-Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), więc otwiera się ona od razu, także bez zasięgu i przy uśpionym serwerze. Podopieczny widzi wtedy ostatnio pobrany plan, dietę i historię, a ukończony trening czeka w telefonie i wysyła się sam. Serwer rozpoznaje ponowioną wysyłkę po `uid`, więc nie powstają duplikaty. Wylogowanie usuwa kopie danych z urządzenia.
+Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), więc otwiera się ona od razu, także bez zasięgu i przy uśpionym serwerze. Podopieczny widzi wtedy ostatnio pobrany plan, dietę i historię, a ukończony trening, odhaczone posiłki, nawyki, waga i jedzenie spoza planu czekają w telefonie i wysyłają się same. Serwer rozpoznaje ponowioną wysyłkę po `uid`, więc nie powstają duplikaty. Wylogowanie usuwa kopie danych z urządzenia.
 
 ### Zgody i dane osobowe
 
