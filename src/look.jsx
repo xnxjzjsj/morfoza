@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { nf } from './lib.js'
-import { Icon, MenuBtn } from './ui.jsx'
+import { Avatar, Icon, MenuBtn } from './ui.jsx'
 
 // Przestrzenne ikony kafelków. Kolory podaje rola (--i1, --i2, --i3), a wspólne przejścia barw rysuje raz <Paints />.
 const A = 'url(#ia)', B = 'url(#ib)', K = 'url(#ik)', W = 'url(#iw)'
@@ -39,9 +39,9 @@ export function Ring({ value, size = 52, tone, children }) {
 }
 // Czarny kwadratowy przycisk u góry strony głównej
 export const Key = ({ n, label, count, to, onClick }) => { const inside = <><Icon n={n} size={20} />{count > 0 && <b className="count">{count}</b>}</>, name = count > 0 ? `${label}: ${count}` : label; return to ? <Link className="key" to={to} aria-label={name}>{inside}</Link> : <button type="button" className="key" aria-label={name} onClick={onClick}>{inside}</button> }
-export const Top = ({ name, line, children }) => <><div className="topbar">{children}<MenuBtn /></div>
-  <header className="hello"><h1>{name},<small>{line}</small></h1><Face name={name} /></header></>
-export const Face = ({ name, big }) => <span className={'face' + (big ? ' big' : '')} aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
+export const Top = ({ name, photo, line, children }) => <><div className="topbar">{children}<MenuBtn /></div>
+  <header className="hello"><h1>{name},<small>{line}</small></h1><Link to="/konto" aria-label="Konto"><Face name={name} photo={photo} /></Link></header></>
+export const Face = ({ big, ...p }) => <Avatar {...p} className={'face' + (big ? ' big' : '')} />
 
 // Czarne karty przewijane na boki; strzałki dla myszy i klawiatury
 export function Reel({ label, children }) {

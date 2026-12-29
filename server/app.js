@@ -80,10 +80,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const slow = limiter(authLimit, 10 * 60e3)
   // Drugi limit na konto: zmiana adresu IP nie daje nowych prób
   const perAccount = limiter(authLimit, 10 * 60e3, (req) => String(req.body.email || '').trim().toLowerCase())
+  const faceOf = (id) => db.get('SELECT id FROM photos WHERE user_id = ?', id)?.id
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
     push: push?.key, muted: JSON.parse(u.muted),
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
+    photo: faceOf(u.id), trainerPhoto: u.trainer_id ? faceOf(u.trainer_id) : undefined,
   })
   const freeEmail = (mail, exceptId = 0) => {
     if (db.get('SELECT 1 FROM users WHERE email = ? AND id <> ?', mail, exceptId)) throw new HttpError(409, 'Konto z tym adresem e-mail już istnieje.')
@@ -179,6 +181,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json(me({ ...u, name }))
   })
 
+  // Zdjęcie profilowe widzi tylko trener i jego podopieczni. Nowe ma nowy numer, więc przeglądarka nie pokaże starego.
+  api.put('/me/photo', chatPhotos, (req, res) => {
+    if (req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
+    const jpeg = v.photo(req.body.photo, 2e5)
+    res.json({ photo: db.tx(() => { db.run('DELETE FROM photos WHERE user_id = ?', req.user.id); return db.insert('photos', { user_id: req.user.id, jpeg }) }) })
+  })
+  api.delete('/me/photo', (req, res) => { db.run('DELETE FROM photos WHERE user_id = ?', req.user.id); res.json({}) })
   api.post('/me/logout-others', (req, res) => res.json({ count: Number(endOthers(db, req).changes) }))
   api.post('/me/recovery', slow, async (req, res) => {
     if (req.user.role !== 'trainer') throw new HttpError(403, 'Brak dostępu.')
@@ -239,11 +248,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
       FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
   api.get('/photos/:id', async (req, res) => {
-    const p = db.get('SELECT p.jpeg, p.file, COALESCE(r.client_id, m.client_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
-    clientOf(req, p.client_id)
+    const p = db.get('SELECT p.jpeg, p.file, p.user_id, COALESCE(r.client_id, m.client_id, p.user_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
+    if (!p.user_id || ![req.user.id, req.user.trainer_id].includes(p.user_id)) clientOf(req, p.client_id)
     // Przeglądarka zachowuje zdjęcie, ale przed pokazaniem pyta nas o dostęp; bez zmian nie pobieramy go drugi raz z magazynu
     const tag = `"${sha(p.file || Buffer.from(p.jpeg)).slice(0, 32)}"`
-    res.set({ 'Cache-Control': 'private, no-cache', ETag: tag })
+    res.set({ 'Cache-Control': p.user_id ? 'private, max-age=86400' : 'private, no-cache', ETag: tag })
     if (req.headers['if-none-match'] === tag) return res.status(304).end()
     let jpeg = p.jpeg
     if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia. Spróbuj ponownie.') }
@@ -310,8 +319,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(w, 'items')).map((w) => ({ ...w, items: w.items.map(unit) })) }
   const habitsOf = (id) => {
     const logs = db.all('SELECT l.* FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ? AND l.date >= ?', id, day(-30))
-    return db.all('SELECT id, name, target, unit FROM habits WHERE client_id = ? ORDER BY id', id)
-      .map((h) => ({ ...h, logs: Object.fromEntries(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l.value])) }))
+    return db.all('SELECT id, name, target, unit, dow FROM habits WHERE client_id = ? ORDER BY id', id)
+      .map((h) => ({ ...h, dow: JSON.parse(h.dow), logs: Object.fromEntries(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l.value])) }))
   }
   // Ważenia między raportami; waga z raportu dokłada się dopiero w przeglądarce
   const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
@@ -545,7 +554,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({
       today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
-      people: clients.map((c) => ({ id: c.id, name: c.name, workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
+      people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
     })
   })
@@ -563,7 +572,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const perWeek = "COALESCE(NULLIF((SELECT SUM(json_array_length(j.value, '$.dow')) FROM json_each(p.data, '$.days') j WHERE json_array_length(j.value, '$.items') > 0), 0), json_array_length(p.data, '$.days'))"
   // „online” i „Online” to ta sama grupa: zostaje pisownia, która już jest
   const groupName = (x, trainerId, id) => { const t = v.text(x, 'grupa', { max: 30, optional: true }); return t && (db.all('SELECT DISTINCT tag FROM users WHERE trainer_id = ? AND id <> ?', trainerId, id).find((r) => r.tag.toLowerCase() === t.toLowerCase())?.tag || t) }
-  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, u.pass IS NOT NULL AS joined, ${lastReport} AS last_report,
+  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, u.pass IS NOT NULL AS joined, (SELECT id FROM photos WHERE user_id = u.id) AS photo, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
@@ -582,7 +591,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
+      ...c, photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -632,7 +641,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.id)
     res.status(201).json({ id: db.insert('habits', { client_id: c.id, ...habitRow(req.body) }) })
   })
-  const habitRow = (b) => ({ name: v.text(b.name, 'nawyk', { max: 80 }), target: v.num(b.target, 'cel', { min: 0.01 }), unit: v.text(b.unit, 'jednostka', { max: 20, optional: true }) })
+  const habitRow = (b) => ({ name: v.text(b.name, 'nawyk', { max: 80 }), target: v.num(b.target, 'cel', { min: 0.01 }), unit: v.text(b.unit, 'jednostka', { max: 20, optional: true }), ...(b.dow !== undefined && { dow: JSON.stringify(v.dow(b.dow)) }) })
   for (const [t, row] of [['habits', habitRow], ['notes', (b) => ({ text: v.text(b.text, 'notatka', { max: 4000 }) })]]) api.put(`/${t}/:id`, (req, res) => {
     const f = row(req.body), r = db.run(`UPDATE ${t} SET ${Object.keys(f).map((k) => k + ' = ?')} WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)`, ...Object.values(f), idOf(req.params.id), req.user.id)
     if (!r.changes) missing()

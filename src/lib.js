@@ -132,11 +132,15 @@ export function marks(items) {
 }
 export const SIDES = { front: 'Przód', side: 'Bok', back: 'Tył' }
 // Zmniejsza zdjęcie z telefonu przed wysłaniem; przy okazji znikają z niego dane o miejscu i aparacie
-export async function toJpeg(file) {
+// Kwadrat ze środka zdjęcia, mały: na zdjęcie profilowe
+export const toFace = (file) => toJpeg(file, 360)
+export async function toJpeg(file, square) {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image(); img.src = url; await img.decode()
-    const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+    const c = document.createElement('canvas')
+    if (square) { const n = Math.min(img.width, img.height); c.width = c.height = square; c.getContext('2d').drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, square, square); return c.toDataURL('image/jpeg', 0.82) }
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height))
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
     return c.toDataURL('image/jpeg', 0.82)
   } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }
@@ -171,6 +175,14 @@ export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.get
 // Dni tygodnia przypisane do treningów planu; fixed: ten trening ma stały dzień
 export const DOW = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'], DOW2 = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
 const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, on = (x, date) => fixed(x) && x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
+// Nawyk bez wybranych dni obowiązuje codziennie
+export const habitOn = (h, date) => !h.dow?.length || h.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
+// W ilu z zaplanowanych dni cel był wykonany. Liczy najwcześniej od pierwszego wpisu, a dzisiaj dopiero po wykonaniu.
+export function habitScore(h, from, to = iso()) {
+  const start = [Object.keys(h.logs).sort()[0] || to, from].sort()[1], today = iso(), days = []
+  for (let d = start; d <= to; d = addDays(d, 1)) if (habitOn(h, d) && (d !== today || h.logs[d] >= h.target)) days.push(d)
+  return { hit: days.filter((d) => h.logs[d] >= h.target).length, of: days.length }
+}
 export const dowText = (x) => x.dow?.length ? x.dow.map((n) => DOW2[n - 1]).join(', ') : ''
 // Czy na ten dzień wypada stały trening z planu
 export const planned = (days, date) => days.some((x) => on(x, date))

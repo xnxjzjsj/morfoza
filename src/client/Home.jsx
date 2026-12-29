@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { addDays, ago, daysFrom, del, dLong, DONE, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
+import { addDays, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, useToast } from '../ui.jsx'
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
@@ -25,8 +25,8 @@ const Strip = ({ x: [to, icon, title, sub] }) => <Link className="notice dark" t
 export function Today({ d, user, draftKey, unread }) {
   useTitle('')
   const [bell, setBell] = useState(false), todo = waitingFor(d), first = user.name.split(' ')[0]
-  return <><Top name={first} line="to Twój dzień!"><Key n="bell" label="Powiadomienia" count={todo.length + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Spotkania" count={d.events.length} to="/spotkania" /></Top>
-    <Reel label="Dzisiaj">{[<TrainCard key="t" d={d} draftKey={draftKey} />, d.diet && <DietCard key="d" d={d} />, d.habits.length > 0 && <HabitsCard key="h" list={d.habits} />, <WeightCard key="w" d={d} />]}</Reel>
+  return <><Top name={first} photo={user.photo} line="to Twój dzień!"><Key n="bell" label="Powiadomienia" count={todo.length + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Spotkania" count={d.events.length} to="/spotkania" /></Top>
+    <Reel label="Dzisiaj">{[<TrainCard key="t" d={d} draftKey={draftKey} />, d.diet && <DietCard key="d" d={d} />, d.habits.length > 0 && <HabitsCard key="h" all={d.habits} />, <WeightCard key="w" d={d} />]}</Reel>
     <Tiles label="Na skróty" list={[['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suple'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy']]} />
     {todo.slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<PushNotice user={user} />
     {bell && <Modal title="Powiadomienia" onClose={() => setBell(false)}><div className="stack tight">{unread > 0 && <Strip x={['/czat', 'chat', 'Nowa wiadomość od trenera', `Nieprzeczytane: ${unread}`]} />}{todo.map((x) => <Strip key={x[0] + x[2]} x={x} />)}{!todo.length && !unread && <Empty title="Nic nie czeka">Wszystko na dziś masz ogarnięte.</Empty>}<PushNotice user={user} /><Link className="link center" to="/konto">Ustawienia powiadomień</Link></div></Modal>}</>
@@ -52,9 +52,9 @@ function DietCard({ d }) {
     foot={<><Nutrients now={now} all={all} /><Link className="kcal num" to="/dieta">{nf(now.kcal, 0)} / {nf(all.kcal, 0)} kcal</Link></>}>
     {d.diet.data.rest && <KindPick kind={kind} onPick={(x) => { show(null); setKind(x) }} />}{m ? <label className="mealnow" onChange={stay}><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} /><span><b>{m.name}</b><small className="num">{nf(one.kcal, 0)} kcal · B {nf(one.p, 0)} · T {nf(one.f, 0)} · W {nf(one.c, 0)}</small><small className="clip">{m.items.map((i) => i.name).join(', ')}</small></span></label> : <p>Brak posiłków na ten dzień.</p>}</Card>
 }
-function HabitsCard({ list }) {
-  const today = iso(), ok = list.filter((h) => (h.logs[today] ?? 0) >= h.target).length
-  return <Card title="Nawyki" aside={<span className="num">{ok} z {list.length}</span>} foot={<Link className="btn big-btn" to="/nawyki">Uzupełnij dzisiaj</Link>}><div className="habrow">{list.slice(0, 4).map((h, i) => <Link key={h.id} to="/nawyki" style={{ '--tone': TONES[i % TONES.length] }}><Ring value={(h.logs[today] ?? 0) / h.target} size={54}><Icon n={habitIcon(h.name)} size={20} /></Ring><small className="clip">{h.name}</small></Link>)}</div></Card>
+function HabitsCard({ all }) {
+  const today = iso(), list = all.filter((h) => habitOn(h, today)), ok = list.filter((h) => (h.logs[today] ?? 0) >= h.target).length
+  return <Card title="Nawyki" aside={<span className="num">{ok} z {list.length}</span>} foot={<Link className="btn big-btn" to="/nawyki">Uzupełnij dzisiaj</Link>}><div className="habrow">{!list.length && <p>Na dzisiaj nic nie zaplanowano.</p>}{list.slice(0, 4).map((h, i) => <Link key={h.id} to="/nawyki" style={{ '--tone': TONES[i % TONES.length] }}><Ring value={(h.logs[today] ?? 0) / h.target} size={54}><Icon n={habitIcon(h.name)} size={20} /></Ring><small className="clip">{h.name}</small></Link>)}</div></Card>
 }
 function WeightCard({ d }) {
   const today = iso(), now = d.weights?.find((w) => w.date === today)?.value, kgs = weighings(d), save = useContext(SaveCtx), toast = useToast(), mean = weekMean(kgs), way = goalWay(kgs, d.goal_kg)
@@ -82,17 +82,18 @@ export const TONES = ['#d667b4', '#17a9bd', '#e0743f', '#4f7fe6', '#c4901c', '#8
 const KINDS = [[/krok|spacer|chod|bieg|rower/i, 'walk'], [/wod|płyn|nawod|napoj/i, 'drop'], [/sen|snu|spa|śpi|łóżk/i, 'moon'], [/czyt|książ|nauk/i, 'book'], [/owoc|warzyw|białk|jedz|posił|kalor/i, 'food'], [/słoń|dwór|powietrz|witam/i, 'sun'], [/trening|rozciąg|mobil|ćwicz/i, 'lift']]
 const habitIcon = (name) => KINDS.find(([re]) => re.test(name))?.[1] || 'heart'
 export function Habits({ d }) {
-  const today = iso(), week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)), [at, setAt] = useState(today)
+  const today = iso(), week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)), [at, setAt] = useState(today), due = (x) => d.habits.filter((h) => habitOn(h, x) || h.logs[x] > 0), list = due(at)
   return <><Head title="Nawyki" />{!d.habits.length ? <Empty title="Nie masz jeszcze nawyków">Trener może dodać na przykład kroki, wodę albo sen.</Empty> : <>
-    <div className="days" role="group" aria-label="Dzień">{week.map((x) => <button type="button" key={x} aria-pressed={x === at} aria-label={x === today ? 'Dzisiaj' : dWeek(x)} onClick={() => setAt(x)}><small>{toDate(x).toLocaleDateString('pl-PL', { weekday: 'short' }).replace('.', '')}</small><b className="num">{Number(x.slice(8))}</b><i className={d.habits.every((h) => (h.logs[x] ?? 0) >= h.target) ? 'on' : ''} /></button>)}</div>
-    <div className="stack tight">{d.habits.map((h, i) => <Habit key={h.id + at} h={h} date={at} week={week} tone={TONES[i % TONES.length]} />)}</div></>}</>
+    <div className="days" role="group" aria-label="Dzień">{week.map((x) => <button type="button" key={x} aria-pressed={x === at} aria-label={x === today ? 'Dzisiaj' : dWeek(x)} onClick={() => setAt(x)}><small>{toDate(x).toLocaleDateString('pl-PL', { weekday: 'short' }).replace('.', '')}</small><b className="num">{Number(x.slice(8))}</b><i className={due(x).length && due(x).every((h) => (h.logs[x] ?? 0) >= h.target) ? 'on' : ''} /></button>)}</div>
+    <div className="stack tight">{list.map((h) => <Habit key={h.id + at} h={h} date={at} from={week[0]} tone={TONES[d.habits.indexOf(h) % TONES.length]} />)}{!list.length && <Empty title="Na ten dzień nie ma nawyków" />}</div>
+    <h2 className="sec">Ostatnie 30 dni</h2><section className="panel"><ul className="rows">{d.habits.map((h, i) => { const x = habitScore(h, addDays(today, -29)); return <li key={h.id} style={{ '--tone': TONES[i % TONES.length] }}><span><b>{h.name}</b><small>{h.dow?.length ? dowText(h) : 'codziennie'}</small></span><span className="num">{x.hit} z {x.of}</span><Ring value={x.of ? x.hit / x.of : 0} size={50}><small className="num">{x.of ? Math.round(x.hit / x.of * 100) : 0}%</small></Ring></li> })}</ul></section></>}</>
 }
-function Habit({ h, date, week, tone }) {
-  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), send = useContext(SaveCtx), hit = week.filter((x) => (h.logs[x] ?? 0) >= h.target).length
+function Habit({ h, date, from, tone }) {
+  const v = h.logs[date] ?? 0, [val, setVal] = useState(v), send = useContext(SaveCtx), x = habitScore(h, from)
   useEffect(() => setVal(v), [v])
   const step = h.target >= 1000 ? 1000 : h.target >= 100 ? 50 : h.target >= 10 ? 5 : h.target > 1 ? 0.5 : 1
   const save = (n) => { const x = Math.max(0, Math.round(n * 100) / 100); setVal(x); if (x !== v) send(`/my/habits/${h.id}`, { date, value: x }) }
-  return <section className="panel habit" style={{ '--tone': tone }}><span className="hicon"><Icon n={habitIcon(h.name)} size={26} /></span><div className="hname2"><b>{h.name}</b><span><i className="htag">cel {nf(h.target, 2)} {h.unit}</i><i className="htag">{hit} z 7 dni</i></span></div><Ring value={v / h.target} size={54} />
+  return <section className="panel habit" style={{ '--tone': tone }}><span className="hicon"><Icon n={habitIcon(h.name)} size={26} /></span><div className="hname2"><b>{h.name}</b><span><i className="htag">cel {nf(h.target, 2)} {h.unit}</i>{h.dow?.length > 0 && <i className="htag">{dowText(h)}</i>}{x.of > 0 && <i className="htag">{x.hit} z {x.of} dni</i>}</span></div><Ring value={v / h.target} size={54} />
     <span className="stepper"><button type="button" aria-label={`${h.name}: mniej`} onClick={() => save(Number(val) - step)}>−</button><input aria-label={h.name} type="number" min="0" step="any" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => save(Number(val) || 0)} /><button type="button" aria-label={`${h.name}: więcej`} onClick={() => save(Number(val) + step)}>+</button></span></section>
 }
 export function Supps({ d }) {
@@ -101,7 +102,7 @@ export function Supps({ d }) {
 }
 export function Coach({ d, user, unread }) {
   const late = d.payments.filter((p) => !p.paid && daysFrom(p.due) >= 0).length
-  return <><Head title="Trener" /><section className="profile"><Face name={user.trainer} big /><h2>{user.trainer}</h2><p>prowadzi Twój plan</p><Link className="btn accent" to="/czat"><Icon n="chat" size={18} /> Napisz</Link></section>
+  return <><Head title="Trener" /><section className="profile"><Face name={user.trainer} photo={user.trainerPhoto} big /><h2>{user.trainer}</h2><p>prowadzi Twój plan</p><Link className="btn accent" to="/czat"><Icon n="chat" size={18} /> Napisz</Link></section>
     <Tiles label="Współpraca" list={[['/spotkania', 'cal', 'Spotkania', d.events.filter((e) => !e.answer).length], ['/platnosci', 'money', 'Płatności', late], ['/materialy', 'book', 'Materiały'], ['/czat', 'chat', 'Czat', unread], ['/ankieta', 'quiz', 'Ankieta'], ['/konto', 'user', 'Konto']]} /></>
 }
 export const Payments = ({ list, info }) => { const [run] = useAction(); return <><Head title="Płatności" />{!list.length ? <Empty title="Brak płatności" /> : <section className="panel">{info && list.some((p) => !p.paid) && <div className="payinfo"><small>Dane do wpłaty</small><p className="pre">{info}</p><button className="btn small" onClick={() => run(() => navigator.clipboard.writeText(info), 'Skopiowano')}><Icon n="copy" size={16} /> Kopiuj</button></div>}<ul className="rows">{list.map((p) => <li key={p.id}><span><b>{p.title}</b><small>{p.paid ? `opłacono ${dLong(p.paid)}` : `termin ${dLong(p.due)}`}</small></span><b className="num">{zl(p.amount)}</b></li>)}</ul></section>}</> }

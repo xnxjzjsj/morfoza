@@ -657,3 +657,22 @@ test('wdrożenie: nowy serwer wstrzymuje zapisy na starym', async (t) => {
   t.after(() => s2.close())
   assert.equal((await fetch(`http://localhost:${s2.address().port}/api/handoff`, { method: 'POST', headers: { ...h, 'X-Handoff': '' }, body: '{}' })).status, 401)
 })
+
+test('zdjęcie profilowe widzi trener i jego podopieczny, nikt inny', async () => {
+  const { t, c, id } = await pair(), other = await pair(), jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 7]).toString('base64')
+  const a = await c.put('/me/photo', { photo: jpg }), b = await t.put('/me/photo', { photo: jpg })
+  assert.equal((await t.get(`/clients/${id}`)).photo, a.photo); assert.equal((await t.get('/clients')).find((x) => x.id === id).photo, a.photo)
+  const me = await c.get('/me'); assert.deepEqual([me.photo, me.trainerPhoto], [a.photo, b.photo])
+  for (const n of [a.photo, b.photo]) { for (const x of [t, c]) assert.equal((await x.get(`/photos/${n}`)).byteLength, 3); for (const x of [other.t, other.c]) await x.get(`/photos/${n}`, 404) }
+  const next = await c.put('/me/photo', { photo: jpg }); assert.notEqual(next.photo, a.photo); await c.get(`/photos/${a.photo}`, 404)
+  await c.put('/me/photo', { photo: 'data:image/png;base64,AA==' }, 400); await c.put('/me/photo', { photo: 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(3e5)]).toString('base64') }, 400)
+  await c.del('/me/photo'); await t.get(`/photos/${next.photo}`, 404); assert.equal((await c.get('/me')).photo, undefined)
+})
+
+test('nawyk na wybrane dni tygodnia', async () => {
+  const { t, c, id } = await pair(), h = await t.post(`/clients/${id}/habits`, { name: 'Bieg', target: 5, unit: 'km', dow: [3, 1, 3] }), of = async () => (await c.get('/my/home')).habits[0].dow
+  assert.deepEqual(await of(), [1, 3])
+  await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, unit: 'km' }); assert.deepEqual(await of(), [1, 3])
+  await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: [] }); assert.deepEqual(await of(), [])
+  await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: [8] }, 400); await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: 'x' }, 400)
+})

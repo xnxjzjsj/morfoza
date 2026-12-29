@@ -43,13 +43,15 @@ export function url(v) {
 const list = (v, label, max) => Array.isArray(v) && v.length <= max ? v.map((x) => x ?? {}) : bad(`Nieprawidłowa lista: ${label}.`)
 const opt = (max) => ({ max, optional: true })
 
+// Dni tygodnia: 1 to poniedziałek, pusta lista oznacza każdy dzień
+export const dow = (x) => [...new Set(list(x, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort()
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
   days: list(d?.days, 'dni', 14).map((day) => ({
     name: text(day.name, 'nazwa dnia'),
     // Dni tygodnia, 1 = poniedziałek; bez nich podopieczny robi treningi po kolei
-    ...(day.dow?.length && { dow: [...new Set(list(day.dow, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort() }),
+    ...(day.dow?.length && { dow: dow(day.dow) }),
     items: list(day.items, 'ćwiczenia', 40).map((i) => ({
       exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
       name: text(i.name, 'ćwiczenie'),
@@ -118,10 +120,10 @@ export function photos(v) {
     return [side, photo(s)]
   })
 }
-export function photo(s) {
+export function photo(s, max = 2e6) {
   const m = typeof s === 'string' && s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)
   const buf = m && Buffer.from(m[1], 'base64')
   if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) bad('Zdjęcie musi być w formacie JPEG.')
-  if (buf.length > 2e6) bad('Zdjęcie jest za duże.')
+  if (buf.length > max) bad('Zdjęcie jest za duże.')
   return buf
 }

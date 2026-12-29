@@ -1,9 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW2 } from './lib.js'
+import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
 import { copy, SaveCtx, store } from './offline.js'
-import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { Avatar, Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
 import { install, installWay, watchInstall } from './install.js'
 
@@ -114,16 +114,21 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
     <Results name={name} all={all} workouts={workouts} />
   </div>
 }
+// Dzień tygodnia do zaznaczenia: plan treningowy i nawyki
+export const DowPick = ({ value = [], label, onChange }) => <div className="dow" role="group" aria-label={label}>{DOW.map((l, n) => { const has = value.includes(n + 1); return <button key={l} type="button" aria-pressed={has} aria-label={l} title={l} onClick={() => onChange(has ? value.filter((y) => y !== n + 1) : [...value, n + 1].sort())}>{['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'][n]}</button> })}</div>
+
+// Dwa raporty obok siebie: zdjęcia i zmiana każdego pomiaru
 function Compare({ reports }) {
-  const withP = reports.filter((r) => r.photos.length)
+  const withP = reports.filter((r) => r.photos.length), base = withP.length > 1 ? withP : reports
   const [a, setA] = useState(), [b, setB] = useState()
-  if (!withP.length) return null
-  const first = withP.find((r) => r.id === Number(a)) || withP.at(-1), last = withP.find((r) => r.id === Number(b)) || withP[0]
-  const opts = withP.map((r) => <option key={r.id} value={r.id}>{dLong(r.date)}</option>)
-  return <section className="panel"><h2>Porównanie zdjęć</h2><div className="cmp">
+  if (reports.length < 2) return null
+  const first = reports.find((r) => r.id === Number(a)) || base.at(-1), last = reports.find((r) => r.id === Number(b)) || base[0]
+  const rows = Object.entries(MEASURES).filter(([k]) => first.data[k] != null && last.data[k] != null)
+  const opts = reports.map((r) => <option key={r.id} value={r.id}>{toDate(r.date).toLocaleDateString('pl-PL')}</option>)
+  return <section className="panel"><h2>Porównaj raporty</h2><div className="cmp">
     {[[first, setA, 'Pierwsza data'], [last, setB, 'Druga data']].map(([r, set, l]) => <div key={l}><select aria-label={l} value={r.id} onChange={(e) => set(e.target.value)}>{opts}</select>
       {Object.keys(SIDES).map((s) => { const p = r.photos.find((x) => x.side === s); return p && <figure key={s}><img src={`/api/photos/${p.id}`} alt={`${SIDES[s]}, ${dLong(r.date)}`} loading="lazy" /><figcaption>{SIDES[s]}</figcaption></figure> })}</div>)}
-  </div></section>
+  </div>{rows.length > 0 && <dl className="versus">{rows.map(([k, [l, u]]) => { const x = last.data[k] - first.data[k]; return <div key={k}><dt>{l}</dt><dd><span className="num">{nf(first.data[k])}</span><b className="num">{Math.abs(x) < 0.05 ? 'bez zmian' : `${x > 0 ? '+' : '−'}${nf(Math.abs(x))} ${u}`}</b><span className="num">{nf(last.data[k])}</span></dd></div> })}</dl>}</section>
 }
 
 export function ReportCard({ r, prev, children, onEdit }) {
@@ -263,7 +268,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
   const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
   return <><Head title="Konto" sub={user.trainer ? `${user.email} · trener: ${user.trainer}` : user.email}><button className="btn" onClick={onLogout}><Icon n="out" size={18} /> Wyloguj się</button></Head>{children}
     <div className="cards acc">
-      <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
+      <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><FacePick user={user} setUser={setUser} /><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
       <InstallPanel /><PushPanel user={user} setUser={setUser} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
@@ -276,6 +281,11 @@ export function Account({ user, setUser, onLogout, children, foot }) {
     {m === 'code' && <Modal title="Kod odzyskiwania" onClose={() => setM(null)}><form className="form" onSubmit={secure(async (b) => { const r = await post('/me/recovery', b); setUser({ ...user, recovery: true }); setM(r) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button className="btn primary" disabled={busy}>Pokaż kod</button></div></form></Modal>}
     {m?.code && <Modal title="Zapisz ten kod" onClose={() => setM(null)}><p className="code num">{m.code}</p><p>Zobaczysz go tylko teraz. Trzymaj go poza telefonem, na przykład w menedżerze haseł. Działa jeden raz.</p><div className="actions"><button className="btn" onClick={() => run(() => navigator.clipboard.writeText(m.code), 'Skopiowano kod')}>Kopiuj</button><button className="btn primary" onClick={() => setM(null)}>Kod zapisany</button></div></Modal>}
     {m === 'del' && <Modal title="Usunąć konto trenera?" onClose={() => setM(null)}><p>Znikną wszyscy podopieczni, ich treningi, raporty, zdjęcia i wiadomości. Tego nie da się cofnąć.</p><form className="form" onSubmit={secure(async (b) => { await api('DELETE', '/me', b); setUser(null) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button type="button" className="btn" onClick={() => setM(null)}>Anuluj</button><button className="btn danger" disabled={busy}>Usuń konto na stałe</button></div></form></Modal>}</>
+}
+function FacePick({ user, setUser }) {
+  const [run, busy] = useAction()
+  const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setUser({ ...user, ...await put('/me/photo', { photo: await toFace(f) }) }), 'Zapisano zdjęcie') }
+  return <div className="facepick"><Avatar name={user.name} photo={user.photo} className="face" /><span><label className="btn small" aria-disabled={busy}><Icon n="image" size={16} /> {user.photo ? 'Zmień zdjęcie' : 'Dodaj zdjęcie'}<input type="file" accept="image/*" className="sr" aria-label="Zdjęcie profilowe" disabled={busy} onChange={pick} /></label>{user.photo && <button type="button" className="link" disabled={busy} onClick={() => run(async () => { await del('/me/photo'); setUser({ ...user, photo: undefined }) }, 'Usunięto zdjęcie')}>Usuń zdjęcie</button>}<small>{user.role === 'trainer' ? 'Widzą je Twoi podopieczni.' : 'Widzi je tylko Twój trener.'}</small></span></div>
 }
 function PrivacyText() {
   const q = useApi('/privacy'), [run, busy] = useAction(), save = (text, ok) => run(() => put('/privacy', { text }).then(q.reload), ok)

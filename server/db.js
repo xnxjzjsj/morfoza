@@ -143,6 +143,11 @@ const MIGRATIONS = [
   `ALTER TABLE workouts ADD COLUMN effort INTEGER;`,
   // Animacja własnego ćwiczenia: nazwa ćwiczenia wspólnego, którego ruch pokazać
   `ALTER TABLE exercises ADD COLUMN figure TEXT NOT NULL DEFAULT '';`,
+  // Nawyk na wybrane dni tygodnia; pusta lista to każdy dzień
+  `ALTER TABLE habits ADD COLUMN dow TEXT NOT NULL DEFAULT '[]';`,
+  // Zdjęcie profilowe: małe, więc zostaje w bazie i nie trafia do osobnych plików
+  `ALTER TABLE photos ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+   CREATE UNIQUE INDEX photos_user ON photos(user_id);`,
 ]
 
 export function openDb(path) {

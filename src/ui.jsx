@@ -105,7 +105,11 @@ export function Waiting({ first }) {
   useEffect(() => { const t = setTimeout(() => set(true), 4000); return () => clearTimeout(t) }, [])
   return <div className={first ? 'loading splash' : 'loading'} role="status">{first && !import.meta.env.VITE_PREVIEW ? <img src="/logo.svg" alt="Wczytuję…" width="84" height="84" /> : 'Wczytuję…'}{slow && <p>Serwer właśnie się budzi. Pierwsze wczytanie może potrwać do minuty.</p>}</div>
 }
-export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
+// Zdjęcie albo inicjały, także gdy zdjęcia nie da się pobrać
+export function Avatar({ name, photo, className = 'avatar' }) {
+  const [bad, setBad] = useState(null)
+  return <span className={className} aria-hidden="true">{photo && bad !== photo ? <img key={photo} src={`/api/photos/${photo}`} alt="" onError={() => import.meta.env.VITE_PREVIEW || setBad(photo)} /> : name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
+}
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
 // Przycisk trzech kresek; co otwiera, decyduje rola
 export const MenuCtx = createContext(null)

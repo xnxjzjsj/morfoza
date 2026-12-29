@@ -29,7 +29,7 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
   }
   async function move() {
     // Po jednym, żeby nie trzymać wielu zdjęć w pamięci małego serwera
-    for (let p; (p = db.get("SELECT id, jpeg FROM photos WHERE file IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
+    for (let p; (p = db.get("SELECT id, jpeg FROM photos WHERE file IS NULL AND user_id IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
       const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.jpg`
       // Nazwę zapisujemy przed wysłaniem: gdy serwer padnie w połowie, plik bez właściciela zostanie skasowany
       db.run('INSERT INTO file_trash VALUES (?)', name)
