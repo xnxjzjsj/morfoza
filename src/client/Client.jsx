@@ -135,7 +135,7 @@ function Habit({ h, date, reload }) {
   useEffect(() => setVal(v), [v])
   const step = h.target >= 1000 ? 1000 : h.target >= 100 ? 50 : h.target >= 10 ? 5 : h.target > 1 ? 0.5 : 1
   const save = async (n) => { const x = Math.max(0, Math.round(n * 100) / 100); setVal(x); if (x !== v && !await run(() => put(`/my/habits/${h.id}`, { date, value: x }))) setVal(v); reload() }
-  return <div className="habit"><div className="between"><span><b>{h.name}</b> <span className="muted">{nf(v, 2)} z {nf(h.target, 2)} {h.unit}</span>{v >= h.target && <span className="ok"><Icon n="check" size={16} /> cel</span>}</span>
+  return <div className="habit"><div className="between"><span><b>{h.name}</b>{v >= h.target && <span className="ok"><Icon n="check" size={16} /> cel</span>} <small className="muted">{nf(v, 2)} z {nf(h.target, 2)} {h.unit}</small></span>
     <span className="stepper"><button type="button" aria-label={`${h.name}: mniej`} onClick={() => save(Number(val) - step)}>−</button><input aria-label={h.name} type="number" min="0" step="any" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => save(Number(val) || 0)} /><button type="button" aria-label={`${h.name}: więcej`} onClick={() => save(Number(val) + step)}>+</button></span></div>
     <div className="meter"><i style={{ width: Math.min(100, v / h.target * 100) + '%' }} /></div></div>
 }

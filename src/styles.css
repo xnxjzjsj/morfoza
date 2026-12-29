@@ -180,7 +180,8 @@ th { position: relative }
 .ingredients li > span:has(> .exno), .eitem b:has(> .exno), .ex h2 { display: flex } .exno { flex: none }
 .more { justify-self: center; margin: 14px auto 0; display: flex } .notice.plain { background: var(--panel, #161616); border-color: var(--line) } .notice.plain > .icon:first-child, .notice.plain small { color: var(--mute) }
 .panel > .muted + .form, .panel > .muted + .grid2 { margin-top: 12px }
-@media (max-width: 700px) { .habits th:first-child, .habits td:first-child { position: sticky; left: 0; z-index: 1; background: #161616; min-width: 104px; max-width: 124px; white-space: normal } .habits th:last-child, .habits td:last-child { padding-right: 0 } .rows > li > :first-child { flex-basis: 42% } .head > .actions { justify-content: flex-start } }
+@media (max-width: 1100px) { .habits th:first-child, .habits td:first-child { position: sticky; left: 0; z-index: 1; background: #161616; min-width: 104px; max-width: 124px; white-space: normal } }
+@media (max-width: 700px) { .habits th:last-child, .habits td:last-child { padding-right: 0 } .rows > li > :first-child { flex-basis: 42% } .head > .actions { justify-content: flex-start } }
 @media (min-width: 900px) { .tmain .cards.acc { display: block; columns: 2; column-gap: 14px } .cards.acc > * { break-inside: avoid; margin-bottom: 14px } }
 .phr { justify-self: start; align-self: flex-start; padding: 8px 0; font-size: .93rem } .phrases .phrase { background: none; border: 0; color: var(--ink); text-align: left; font: inherit; padding: 10px 0; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere } .phrases { margin-bottom: 16px; max-height: 40dvh; overflow-y: auto }
 .period { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 11px } .period > small { color: var(--mute) } .period .facts { margin: 8px 0 0 } .period .facts b { font-size: 1.07rem } .period dd small { display: block; color: var(--mute) }
@@ -199,7 +200,7 @@ th { position: relative }
 .week .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); margin-bottom: 0 } .week .facts b { font-size: 1.13rem } .week dd small { display: block; color: var(--mute) }
 .chat .seek { justify-self: end; align-self: flex-end; margin-bottom: 8px } .earlier { display: block; margin: 0 auto 12px } .found span.pre { overflow-wrap: anywhere }
 .hname { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer } .hname svg { flex: none; color: var(--mute) }
-.ops { display: flex; align-items: center; gap: 4px } @media (max-width: 700px) { .rows > li > .ops { flex: 1 0 100% } .ops > .btn { margin-right: auto } }
+.ops { display: flex; align-items: center; gap: 4px } @media (max-width: 1000px) { .rows > li:has(> .ops) { flex-wrap: wrap } .rows > li > .ops { flex: 1 0 100% } .ops > .btn { margin-right: auto } }
 .supp { display: grid; grid-template-columns: 2fr 1fr 1.4fr 44px; gap: 8px; align-items: end; margin-bottom: 10px } .supp input { min-width: 0; width: 100% } @media (max-width: 480px) { .supp { grid-template-columns: 1fr 1fr 44px } .supp > label:first-child { grid-column: 1 / -1 } }
 .kinds { border: 0; padding: 0; margin: 20px 0 0; min-width: 0 } .kinds legend { padding: 0; font-weight: 600 } .kinds p { margin: 14px 0 0 }
 .edsets > .edhint { display: flex; justify-content: space-between } .between.sec h2 { margin: 0 }
@@ -269,4 +270,10 @@ html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 @media (max-width: 700px) { .filters select { padding-inline: 10px 2px } .minis:has(.mini:nth-child(4)) { gap: 8px } .minis:has(.mini:nth-child(4)) > .mini:not(:has(.long)) { flex: 1 1 58px; font-size: .78rem } .minis:has(.mini:nth-child(4)) > .mini:not(:has(.long)) input { width: 100%; min-width: 0; padding-inline: 8px; text-align: center } }
 @media (max-width: 480px) { .notice.push:has(> .btn):has(> .iconbtn) { flex-wrap: wrap } .notice.push:has(> .btn):has(> .iconbtn) > span { flex: 1 1 calc(100% - 110px) } .notice.push:has(> .iconbtn) > .iconbtn { order: 1 } .notice.push:has(> .iconbtn) > .btn { order: 2; flex: 1 } }
 .splash.still { text-align: center } .splash.still img { animation: none } .splash.still h1 { margin-top: 22px; font-size: 1.35rem } .splash.still p { margin: 6px 0 20px; color: var(--mute) }
-@media (min-width: 701px) and (max-width: 1300px) { .stats .stat { padding-bottom: 60px } .stats .stat .spark { width: 100%; height: 48px } }
+@media (min-width: 761px) and (max-width: 1300px) { .stats .stat { padding-bottom: 60px } .stats .stat .spark { width: 100%; height: 48px } }
+.extra { font-style: normal } .habit small { display: block } .habit .between { flex-wrap: nowrap } .habit .between > :first-child { min-width: 0; overflow-wrap: anywhere }
+@media (max-width: 700px) { .extra { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .seg.six { display: grid; grid-template-columns: repeat(3, 1fr); width: 100% } }
+/* Telefon w poziomie: niski pasek z napisem obok ikony */
+@media (max-width: 960px) and (max-height: 480px) and (orientation: landscape) { .cnav { padding-block: 2px calc(2px + env(safe-area-inset-bottom)) } .cnav > * { flex-basis: 150px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px } .cnav .ni svg { width: 19px; height: 19px } }
+@media (max-width: 760px) and (max-height: 480px) and (orientation: landscape) { .tmain:has(.inbox.has) { padding-bottom: calc(50px + env(safe-area-inset-bottom)) } }
+@media (max-width: 960px) and (max-height: 480px) and (orientation: landscape) { .cnav .badge { left: auto; right: 10px } }

@@ -98,7 +98,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
   const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
   const diff = pts.length > 1 && pts.at(-1).value - pts[0].value
   return <div className="stack">
-    <section className="panel"><div className="between"><h2>Pomiary</h2><div className="seg" role="group" aria-label="Pomiar">{Object.entries(MEASURES).map(([k, [l]]) => <button key={k} aria-pressed={m === k} onClick={() => setM(k)}>{l}</button>)}</div></div>
+    <section className="panel"><div className="between"><h2>Pomiary</h2><div className="seg six" role="group" aria-label="Pomiar">{Object.entries(MEASURES).map(([k, [l]]) => <button key={k} aria-pressed={m === k} onClick={() => setM(k)}>{l}</button>)}</div></div>
       {pts.length > 0 && <p className="big"><b className="num">{nf(pts.at(-1).value)}</b> {MEASURES[m][1]} {diff !== false && <span className="muted">{diff > 0 ? '+' : ''}{nf(diff)} od {dShort(pts[0].date)}</span>}</p>}
       {mean && mean.n > 1 && <p className="muted">Średnia z 7 dni: {nf(mean.value)} kg{before && `, w poprzednich 7 dniach ${nf(before.value)} kg`}</p>}
       {way && <Way way={way} goal={goal_kg} />}
