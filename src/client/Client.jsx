@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { perWeek, dowText, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekOf } from '../lib.js'
+import { active, seen, perWeek, dowText, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekOf } from '../lib.js'
 import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useTitle, useToast } from '../ui.jsx'
 import { Art, Ring } from '../look.jsx'
 import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
@@ -137,10 +137,6 @@ function begin(d, k) {
     rows: day.items.map((i) => { const p = lastSets(d, i.exerciseId); return Array.from({ length: i.sets }, (_, n) => ({ w: String((p[n] || p.at(-1))?.w || ''), r: '', done: false })) }) } : null
 }
 const ticked = (x) => x.done
-// Ile trwał trening. Przerwa dłuższa niż półtorej godziny to odłożony telefon, a nie ćwiczenia.
-const BREAK = 90 * 60e3
-const active = (s, now = Date.now()) => Math.max(0, (s.seen && now - s.seen > BREAK ? s.seen : now) - s.start - (s.pause || 0))
-const seen = (o, now = Date.now()) => ({ seen: now, pause: (o.pause || 0) + (o.seen && now - o.seen > BREAK ? now - o.seen : 0) })
 function SessionForm({ d, reload, draftKey, queue, start }) {
   const ask = useAsk(), lib = useApi('/exercises', 0, LIB), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
   const [s, setS] = useState(start), items = s.items

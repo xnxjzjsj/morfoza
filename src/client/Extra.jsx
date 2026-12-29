@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
 
 import { Thumb } from '../Figure.jsx'
@@ -61,13 +61,13 @@ export function FoodLog({ d, kind }) {
     {sum.kcal > 0 && <div className="total"><h3>{back ? 'Razem wczoraj' : 'Razem dzisiaj'}</h3><MacroBar sum={sum} target={d.diet && !back ? targetOn(d.diet.data, kind) : undefined} /></div>}
     <form className="form" key={date} onSubmit={(e) => { const { text } = formData(e); save({ text }, text.trim() ? 'Zapisano' : 'Usunięto opis') }}><textarea name="text" rows={2} maxLength={1000} aria-label="Co to było" placeholder="Albo opisz słowami: kawałek ciasta i latte" defaultValue={row?.text || ''} />
       <div className="between"><small className="muted">Trener to zobaczy.</small><button className="btn">Zapisz opis</button></div></form>
-    {add && <AddFood past={(d.food || []).flatMap((x) => x.items || [])} onPick={(x) => { setAdd(false); save({ items: [...items, x] }, `Dodano: ${x.name}`) }} onClose={() => setAdd(false)} />}</section>
+    {add && <AddFood food={d.food || []} onPick={(x) => { setAdd(false); save({ items: [...items, x] }, `Dodano: ${x.name}`) }} onClose={() => setAdd(false)} />}</section>
 }
 const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
-function AddFood({ past, onPick, onClose }) {
+function AddFood({ food, onPick, onClose }) {
   const q = useApi('/my/products', 0, PRODUCTS), [text, setText] = useState(''), [at, setAt] = useState(null), [g, setG] = useState('100'), t = fold(text.trim()), n = Number(g) || 0
   // Bez szukania na górze są rzeczy jedzone ostatnio, z ostatnią ilością
-  const recent = [...new Map(past.filter((x) => !x.own).reverse().map((x) => [x.name, x])).values()].reverse().slice(0, 6), list = t ? (q.data || []).filter((x) => fold(x.name).includes(t)) : [...recent, ...(q.data || []).filter((x) => !recent.some((r) => r.name === x.name))]
+  const recent = lately(food), list = t ? (q.data || []).filter((x) => fold(x.name).includes(t)) : [...recent, ...(q.data || []).filter((x) => !recent.some((r) => r.name === x.name))]
   const pick = (x) => { setAt(x); setG(String(x.grams || 100)) }
   if (at?.own) return <Modal title="Własny wpis" onClose={onClose}><form className="form" onSubmit={(e) => { const b = formData(e); onPick({ name: b.name.trim(), grams: 100, kcal: Number(b.kcal), p: Number(b.p) || 0, f: Number(b.f) || 0, c: Number(b.c) || 0, own: true }) }}><Field label="Co to było" name="name" defaultValue={text} placeholder="Obiad w restauracji" required maxLength={120} /><Field label="Kalorie" suffix="kcal" name="kcal" type="number" min="1" max="10000" step="any" inputMode="decimal" required />
     <div className="grid3"><Field label="Białko" suffix="g" name="p" type="number" min="0" max="1000" step="any" inputMode="decimal" /><Field label="Tłuszcz" suffix="g" name="f" type="number" min="0" max="1000" step="any" inputMode="decimal" /><Field label="Węgle" suffix="g" name="c" type="number" min="0" max="1000" step="any" inputMode="decimal" /></div><p className="muted">Wystarczą kalorie. Resztę wpisz, jeśli jest na opakowaniu.</p>
@@ -76,7 +76,7 @@ function AddFood({ past, onPick, onClose }) {
     <MacroBar sum={macros([{ ...at, grams: n }])} /><div className="actions"><button type="button" className="btn" onClick={() => setAt(null)}>Wróć</button><button className="btn primary">Dodaj</button></div></form></Modal>
   return <Modal title="Co zjedzone?" onClose={onClose}><input type="search" autoFocus aria-label="Szukaj produktu" placeholder="Nazwa produktu" value={text} onChange={(e) => setText(e.target.value)} />
     <button type="button" className="notice plain own" onClick={() => setAt({ own: true })}><Icon n="edit" /><span><b>Wpisz własne</b><small>Nazwa i kalorie, bez ważenia</small></span><Icon n="right" /></button>
-    {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={x.name}><button type="button" onClick={() => pick(x)}><b>{x.name}</b><small>{x.grams ? `ostatnio ${nf(x.grams)} g` : `${nf(x.kcal, 0)} kcal w 100 g`}</small></button></li>)}</ul> : <Empty title={q.data ? 'Nic nie znaleziono' : 'Lista produktów wczyta się po połączeniu z internetem'} />}</Modal>
+    {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={`${x.id || ''} ${x.name}`}><button type="button" onClick={() => pick(x)}><b>{x.name}</b><small>{x.grams ? `ostatnio ${nf(x.grams)} g` : `${nf(x.kcal, 0)} kcal w 100 g`}</small></button></li>)}</ul> : <Empty title={q.data ? 'Nic nie znaleziono' : 'Lista produktów wczyta się po połączeniu z internetem'} />}</Modal>
 }
 // Poradniki i linki od trenera; ostatnia wersja zostaje w telefonie, więc działa też bez internetu
 const KEEP = { get: () => copy.get('materialy'), set: (d) => copy.set('materialy', d) }

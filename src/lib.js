@@ -161,6 +161,12 @@ export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.ma
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
 // Zjedzone w danym dniu: odhaczone posiłki z diety i to, co dopisane poza nią
 export const eatenOn = (d, date) => macros([...(d.diet ? DONE(d.meals, d.diet.id, date).flatMap((k) => d.diet.data.meals[k]?.items || []) : []), ...(d.food?.find((x) => x.date === date)?.items || [])])
+// Sześć ostatnio jedzonych produktów, od najnowszego, każdy raz; food idzie od najnowszego dnia
+export const lately = (food) => food.flatMap((x) => [...(x.items || [])].reverse()).filter((x, k, l) => !x.own && l.findIndex((y) => !y.own && y.name === x.name) === k).slice(0, 6)
+// Ile trwał trening. Półtorej godziny bez odhaczenia serii to odłożony telefon, a nie ćwiczenia; przed pierwszą serią aż 4 godziny, bo to może być długi bieg.
+const idle = (s, now) => { const gap = now - (s.seen || s.start); return gap > (s.seen ? 1.5 : 4) * 36e5 ? gap : 0 }
+export const active = (s, now = Date.now()) => Math.max(0, now - s.start - (s.pause || 0) - idle(s, now))
+export const seen = (s, now = Date.now()) => ({ seen: now, pause: (s.pause || 0) + idle(s, now) })
 // Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
 const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne', 'Na mieście i słodycze']
 export function swapsFor(item, products) {

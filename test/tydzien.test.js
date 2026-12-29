@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
+import { active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -45,4 +45,24 @@ test('zmiana siły: 4 tygodnie na tle poprzednich 4', () => {
   const s = (date, w, exerciseId = 1, u) => ({ date, items: [{ exerciseId, name: 'E' + exerciseId, u, sets: [{ w, r: 1 }, { w: w / 2, r: 1 }] }] }), t = '2026-12-28'
   assert.deepEqual(strides([s('2026-12-28', 110), s('2026-12-01', 105), s('2026-11-30', 100), s('2026-11-02', 200)], t).map((x) => [x.id, Math.round(x.now), x.diff]), [[1, Math.round(strides([s(t, 110), s('2026-11-30', 100)], t)[0].now), 10]])
   assert.deepEqual(strides([s(t, 50), s('2026-11-20', 50), s(t, 9, 2), s('2026-11-20', 10, 2), s(t, 30, 3, 's'), s('2026-11-20', 20, 3, 's'), s(t, 30, 4), s(t, 0, 5), s('2026-11-20', 0, 5)], t).map((x) => [x.id, x.diff]), [[1, 0], [2, -10]])
+})
+
+test('ostatnio jedzone: od najnowszego, bez powtórek i własnych wpisów', () => {
+  const x = (name, grams = 100) => ({ name, grams }), food = [{ items: [x('Jajko'), x('Banan', 200)] }, { text: 'tylko opis' }, { items: [x('Banan', 90), { ...x('Pizza'), own: true }, x('Ryż')] }]
+  assert.deepEqual(lately(food).map((y) => [y.name, y.grams]), [['Banan', 200], ['Jajko', 100], ['Ryż', 100]])
+})
+
+test('czas treningu nie liczy odłożonego telefonu', () => {
+  const h = 36e5, min = (s, now) => Math.round(active(s, now) / 6e4), at = (s, now) => ({ ...s, ...seen(s, now) })
+  let s = at({ start: 0 }, 0.5 * h); assert.equal(min(s, h), 60)            // zwykły trening
+  assert.equal(min(s, 14 * h), 30)                                           // dokończony wieczorem
+  s = at(s, 14 * h); assert.equal(min(s, 14.25 * h), 45)
+  assert.equal(min({ start: 0 }, 2 * h), 120)                                // długi bieg bez odhaczania
+  assert.equal(min(at({ start: 0 }, 9 * h), 9.5 * h), 30)                    // otwarty rano, zaczęty wieczorem
+})
+
+test('nawyk na wybrane dni liczy tylko te dni', () => {
+  // poniedziałki i środy; 21 i 28 grudnia 2026 to poniedziałki
+  const h = { target: 5, dow: [1, 3], logs: { '2026-12-21': 5, '2026-12-22': 9, '2026-12-23': 2 } }
+  assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-28'), { hit: 1, of: 3 }); assert.deepEqual(habitScore({ ...h, dow: [] }, '2026-12-21', '2026-12-24'), { hit: 2, of: 4 }); assert.deepEqual(habitScore({ target: 1, logs: {} }, addDays(iso(), -6)), { hit: 0, of: 0 })
 })
