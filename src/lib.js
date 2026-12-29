@@ -172,6 +172,8 @@ export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.get
 export const DOW = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'], DOW2 = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
 const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, on = (x, date) => fixed(x) && x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
 export const dowText = (x) => x.dow?.length ? x.dow.map((n) => DOW2[n - 1]).join(', ') : ''
+// Czy na ten dzień wypada stały trening z planu
+export const planned = (days, date) => days.some((x) => on(x, date))
 export const perWeek = (days = []) => days.filter(fixed).reduce((s, x) => s + x.dow.length, 0) || days.length
 // Najbliższy trening ze stałym dniem: { k, date }; dzisiejszy, dopóki nie jest zrobiony. Bez stałych dni null.
 export function upcoming(days, workouts, today = iso()) {

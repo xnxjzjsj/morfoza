@@ -8,7 +8,7 @@ import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { AddExercise, EditWorkout, Effort, Plates, FoodNote, Guides, Week } from './Extra.jsx'
-import { Account, Chat, DietView, useKind, PrintBtn, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
+import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -30,7 +30,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route index element={wrap((d) => <Today d={d} user={user} draftKey={draftKey} unread={n} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
-      <Route path="dieta" element={wrap((d) => <><DietPage d={d} reload={q.reload} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
+      <Route path="dieta" element={wrap((d) => <><DietPage d={d} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
       <Route path="nawyki" element={wrap((d) => <Habits d={d} />)} />
       <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
       <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
@@ -92,9 +92,9 @@ function Swap({ item, lib, used, onPick, onClose }) {
   return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{list.length ? <ul className="hits">{list.map((x) => <li key={x.id}><button type="button" onClick={() => onPick(x)}><Thumb x={x} /><b>{x.name}</b><small>{x.equipment}</small></button></li>)}</ul> : <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
 }
 
-function DietPage({ d, reload }) {
+function DietPage({ d }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodNote food={d.food} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} reload={reload} /></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodNote food={d.food} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
@@ -108,7 +108,7 @@ function Training({ d, draftKey, reload, drop }) {
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
     {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}
-    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><More list={d.workouts}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More></>}</>
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><Month workouts={d.workouts} days={days}>{(list) => <More list={list}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More>}</Month></>}</>
 }
 
 function Session(p) { const { day } = useParams(); return <SessionStart key={day} at={day} {...p} /> }
@@ -137,6 +137,10 @@ function begin(d, k) {
     rows: day.items.map((i) => { const p = lastSets(d, i.exerciseId); return Array.from({ length: i.sets }, (_, n) => ({ w: String((p[n] || p.at(-1))?.w || ''), r: '', done: false })) }) } : null
 }
 const ticked = (x) => x.done
+// Ile trwał trening. Przerwa dłuższa niż półtorej godziny to odłożony telefon, a nie ćwiczenia.
+const BREAK = 90 * 60e3
+const active = (s, now = Date.now()) => Math.max(0, (s.seen && now - s.seen > BREAK ? s.seen : now) - s.start - (s.pause || 0))
+const seen = (o, now = Date.now()) => ({ seen: now, pause: (o.pause || 0) + (o.seen && now - o.seen > BREAK ? now - o.seen : 0) })
 function SessionForm({ d, reload, draftKey, queue, start }) {
   const ask = useAsk(), lib = useApi('/exercises', 0, LIB), nav = useNavigate(), toast = useToast(), [run, busy] = useAction()
   const [s, setS] = useState(start), items = s.items
@@ -168,9 +172,9 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
   const at = Math.min(s.at || 0, groups.length), last = at === groups.length, go = (n) => { moved.current = true; setS((o) => ({ ...o, at: n })) }
   const full = (g) => g.every((i) => s.rows[i].every(ticked)), named = (g) => g.map((i) => items[i].name).join(' + ')
   useEffect(() => { if (moved.current) { window.scrollTo(0, 0); top.current?.focus({ preventScroll: true }) } moved.current = false }, [at])
-  const set = (i, n, p) => setS((o) => ({ ...o, rows: o.rows.map((r, a) => a !== i ? r : r.map((x, b) => b === n ? { ...x, ...p } : x)) }))
-  const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.max(0, Math.round((Date.now() - s.start) / 60000))
-  const leave = async () => { await reload(); nav('/') }
+  const set = (i, n, p) => setS((o) => ({ ...o, ...seen(o), rows: o.rows.map((r, a) => a !== i ? r : r.map((x, b) => b === n ? { ...x, ...p } : x)) }))
+  const count = s.rows.flat().filter((x) => x.done).length, total = s.rows.flat().length, mins = Math.round(active(s) / 60000)
+  const leave = async () => { await reload(); nav('/', { replace: true }) }
   const finish = async () => {
     const body = { date: iso(new Date(s.start)), uid: s.uid, day: s.name.trim() || 'Trening własny', note: s.note, effort: s.effort, minutes: Math.min(mins, 1440), items: items.map((i, a) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: notes[a], sets: s.rows[a].filter((x) => x.done).map(({ w, r }) => ({ w, r })) })) }
     // Bez zasięgu trening zostaje w telefonie i wysyła się sam; dopiero gdy i to zawiedzie, zostawiamy szkic
@@ -178,7 +182,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     if (r) { saveDraft(draftKey, null); setRest(null); setSum({ records: r.records, waiting: r.waiting, sets: count, kg: s.rows.flat().filter((x) => x.done).reduce((n, x) => n + (Number(x.w) || 0) * (Number(x.r) || 0), 0), mins: body.minutes }) }
   }
   useTitle(s.name)
-  const spent = Math.max(0, Math.floor((Date.now() - s.start) / 1000)), end = useRef()
+  const spent = Math.floor(active(s) / 1000), end = useRef()
   return <><header className="head livehead"><BackBtn /><div className="head-text"><h1>{s.name}</h1><p>{count} z {total} serii · {mins} min</p></div>{items.length > 1 && <button type="button" className="btn small" onClick={() => { store.set('morfoza-widok', step ? 1 : null); setStep(!step) }}>{step ? 'Cała lista' : 'Po kolei'}</button>}<Ring value={total ? count / total : 0} size={52} /></header>
     <div className="timebar dark"><b className="num" role="timer" aria-label="Czas treningu">{spent < 3600 ? clock(spent) : `${Math.floor(spent / 3600)}:${String(Math.floor(spent / 60) % 60).padStart(2, '0')}:${String(spent % 60).padStart(2, '0')}`}</b>{step && groups.length > 0 && <><button type="button" className="keyline" aria-label="Poprzednie ćwiczenie" disabled={!at} onClick={() => go(at - 1)}><Icon n="back" size={18} /></button><button type="button" className="keyline" aria-label="Następne ćwiczenie" disabled={last} onClick={() => go(at + 1)}><Icon n="fwd" size={18} /></button></>}<button type="button" className="keyline endkey" onClick={() => { if (step) go(groups.length); end.current?.scrollIntoView({ block: 'center' }) }}>Zakończ <Icon n="x" size={16} /></button></div><div className={step ? 'stack one' : 'stack'}>
     {step && groups.length > 0 && <nav className="parts" aria-label="Ćwiczenia">{groups.map((g, k) => <button key={k} type="button" aria-current={k === at ? 'step' : undefined} className={full(g) ? 'filled' : ''} aria-label={`${named(g)}${full(g) ? ', gotowe' : ''}`} onClick={() => go(k)}>{k + 1}</button>)}<button type="button" aria-current={last ? 'step' : undefined} aria-label="Podsumowanie" onClick={() => go(groups.length)}><Icon n="check" size={16} /></button></nav>}
@@ -205,7 +209,7 @@ function SessionForm({ d, reload, draftKey, queue, start }) {
     {(!step || last) && <><section className="panel"><Effort at={s.effort} onChange={(e) => { const effort = Number(e.target.value); setS((o) => ({ ...o, effort })) }} /><Field textarea label="Jak poszło?" suffix="opcjonalnie" value={s.note} maxLength={2000} onChange={(e) => setS({ ...s, note: e.target.value })} /></section>
     <button className="btn primary big-btn" ref={end} disabled={busy || !count} onClick={finish}>Zakończ trening</button>
     {!count && <p className="muted center">Zaznacz wykonane serie, żeby zapisać trening.</p>}
-    {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening') } }}>Porzuć trening</button>}</>}
+    {touched && <button className="link center" onClick={async () => { if (await ask('Porzucić ten trening? Wpisane serie znikną.', 'Porzuć trening')) { saveDraft(draftKey, null); nav('/trening', { replace: true }) } }}>Porzuć trening</button>}</>}
     {sum && <Modal title="Trening zapisany" onClose={leave}><dl className="facts"><div><dt>Serie</dt><dd><b className="num">{sum.sets}</b></dd></div><div><dt>Objętość</dt><dd><b className="num">{nf(sum.kg, 0)}</b> kg</dd></div><div><dt>Czas</dt><dd><b className="num">{sum.mins}</b> min</dd></div></dl>{sum.waiting && <p>Nie ma teraz połączenia, więc trening czeka w telefonie. Wyśle się sam, gdy wróci internet.</p>}
       {sum.records.length > 0 && <div className="reply"><strong><Icon n="cup" size={18} /> {sum.records.length > 1 ? 'Nowe rekordy' : 'Nowy rekord'}</strong>{sum.records.map((r) => <p key={r.name}>{r.name}: {nf(r.w, 2)} kg <span className="muted">(poprzednio {nf(r.before, 2)} kg)</span></p>)}</div>}<div className="actions gap"><button className="btn primary big-btn" onClick={leave}>Gotowe</button></div></Modal>}
   </div>{work && wleft > 0 && <div className="rest"><span>{wleft > work.sec ? 'Przygotuj się' : `Seria ${work.n + 1}`}</span><b className="num" role="timer">{wleft > work.sec ? wleft - work.sec : clock(wleft)}</b>{wleft < work.sec && <button className="btn" onClick={() => workDone(work.sec - wleft)}>Koniec</button>}<button className="btn" onClick={() => setWork(null)}>Anuluj</button></div>}{rest && left > 0 && <div className="rest"><span>Przerwa</span><b className="num" role="timer">{clock(left)}</b><button className="iconbtn" aria-label="Dźwięk na koniec przerwy" aria-pressed={!quiet} onClick={() => { store.set('morfoza-cisza', quiet ? null : 1); setQuiet(!quiet) }}><Icon n={quiet ? 'mute' : 'sound'} /></button><button className="btn" onClick={() => setRest(rest + 30000)}>+30 s</button><button className="btn" onClick={() => setRest(null)}>Pomiń</button></div>}</>

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural } from './lib.js'
+import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW2 } from './lib.js'
 import { copy, SaveCtx, store } from './offline.js'
 import { Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -138,6 +138,17 @@ export function ReportCard({ r, prev, children, onEdit }) {
 }
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.note && <p className="quote">{w.note}</p>}{children}</details>
+
+// Miesiąc z zaznaczonymi treningami; dotknięcie dnia zawęża listę pod spodem (children) do tego dnia. days: plan ze stałymi dniami tygodnia.
+export function Month({ workouts, days = [], children }) {
+  const today = iso(), now = today.slice(0, 7), oldest = workouts.at(-1)?.date.slice(0, 7) || now, [m, setM] = useState(now), [at, setAt] = useState(null)
+  const first = `${m}-01`, next = addDays(first, 32).slice(0, 7), all = Array.from({ length: daysFrom(first) - daysFrom(`${next}-01`) }, (_, i) => addDays(first, i)), on = (d) => workouts.filter((w) => w.date === d), n = workouts.filter((w) => w.date.startsWith(m)).length
+  const go = (x) => { setAt(null); setM(x) }
+  return <><section className="panel month" aria-label="Kalendarz treningów"><div className="between"><IconBtn n="left" label="Poprzedni miesiąc" disabled={m <= oldest} onClick={() => go(addDays(first, -1).slice(0, 7))} /><h3>{dMonth(first)}<small>{plural(n, 'trening', 'treningi', 'treningów')}</small></h3><IconBtn n="right" label="Następny miesiąc" disabled={m >= now} onClick={() => go(next)} /></div>
+    <div className="mgrid"><>{DOW2.map((x) => <small key={x} aria-hidden="true">{x.replace('.', '')}</small>)}</>{all.map((d, i) => { const l = on(d), style = i ? undefined : { gridColumnStart: (toDate(d).getDay() + 6) % 7 + 1 }, plan = !l.length && d >= today && planned(days, d), cls = `${d === today ? 'now' : ''} ${plan ? 'plan' : ''}`
+      return l.length ? <button type="button" key={d} style={style} className={cls} aria-pressed={at === d} aria-label={`${dLong(d)}: ${l.map((w) => w.day).join(', ')}`} onClick={() => setAt(at === d ? null : d)}>{i + 1}</button> : <span key={d} style={style} className={cls}>{i + 1}{plan && <span className="sr"> trening w planie</span>}</span> })}</div></section>
+    {children(at && on(at).length ? on(at) : workouts)}{at && <button type="button" className="link center" onClick={() => setAt(null)}>Pokaż wszystkie treningi</button>}</>
+}
 
 // Rodzaj dnia wybrany dzisiaj na tym telefonie, a bez wyboru zgadnięty z historii treningów
 export function useKind(d) {

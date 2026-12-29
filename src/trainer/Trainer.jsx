@@ -43,7 +43,7 @@ export default function Trainer({ user, setUser, onLogout }) {
       <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} />} />
       {/* skróty pod ikoną aplikacji są wspólne dla obu ról */}
       {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
-      <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na pulpit</Link></Empty>} />
+      <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na stronę główną</Link></Empty>} />
     </Routes></main>
     <nav className="cnav tmobile" aria-label="Skróty" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/wiadomosci', 'chat', 'Czat'], ['/konto', 'user', 'Profil']].map(item)}</nav>
   </div></MenuCtx.Provider>
@@ -75,7 +75,7 @@ const Todo = ({ list }) => <ul className="rows links todo">{list.map((a, i) => {
 function Dashboard({ user, unread }) {
   const q = useApi('/dashboard'), [bell, setBell] = useState(false), d = q.data, ready = d && d.clients && d.templates && d.planned, last = (k) => nf(d.series[k].at(-1).value, 0)
   useTitle('')
-  return <><Top name={user.name.split(' ')[0]} line="to Twój dzień!"><Key n="bell" label="Do zrobienia" count={d?.alerts.length} onClick={() => setBell(true)} /><Key n="cal" label="Kalendarz" count={d?.events.length} to="/kalendarz" /><Link className="btn addone" to="/podopieczni?nowy"><Icon n="plus" size={18} /> Podopieczny</Link></Top>
+  return <><Top name={user.name.split(' ')[0]} line="to Twój dzień!"><Key n="bell" label="Do zrobienia" count={(d?.alerts.length || 0) + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Kalendarz" count={d?.events.length} to="/kalendarz" /><Link className="btn addone" to="/podopieczni?nowy"><Icon n="plus" size={18} /> Podopieczny</Link></Top>
     <Load q={q}>{(d) => <>{!ready && <Start d={d} user={user} />}{d.clients > 0 && <Reel label="Dzisiaj">
       <Card title="Do zrobienia" aside={d.alerts.length > 3 && <button type="button" className="btn small" onClick={() => setBell(true)}>Wszystkie ({d.alerts.length})</button>}>{d.alerts.length ? <Todo list={d.alerts.slice(0, 3)} /> : <div><h3>Wszystko ogarnięte</h3><p>Nikt teraz na Ciebie nie czeka.</p></div>}</Card>
       <Card title="Spotkania" aside={<Link to="/kalendarz">Kalendarz</Link>}>{d.events.length ? <ul className="rows agenda">{d.events.slice(0, 3).map((e) => <li key={e.id}><b className="num time">{e.time}</b><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small><Answer e={e} /></span></li>)}</ul> : <div><h3>Brak spotkań</h3><p>Przez najbliższe 7 dni masz wolny kalendarz.</p></div>}</Card>
