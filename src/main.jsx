@@ -64,7 +64,7 @@ function App() {
     return () => sw?.removeEventListener('message', go)
   }, [nav, user?.push])
   if (err) return <Empty title="Nie udało się połączyć">{err.message} <button className="link" onClick={check}>Spróbuj ponownie</button></Empty>
-  if (user === undefined) return <Waiting />
+  if (user === undefined) return <Waiting first />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
   const Area = user?.role === 'trainer' ? Trainer : Client
   return <>{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>

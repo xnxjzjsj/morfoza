@@ -1,9 +1,18 @@
 {
   "name": "Morfoza",
   "short_name": "Morfoza",
+  "id": "/",
   "lang": "pl",
+  "dir": "ltr",
+  "description": "Trening, dieta, postępy i rozmowa z trenerem w jednym miejscu.",
+  "categories": [
+    "fitness",
+    "health"
+  ],
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0a0a0a",
   "theme_color": "#0a0a0a",
   "icons": [
@@ -16,13 +25,87 @@
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Trening",
+      "url": "/trening",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Dieta",
+      "url": "/dieta",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Wiadomości",
+      "url": "/czat",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/ekrany/dzis.jpg",
+      "sizes": "824x1648",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Trening, posiłki i nawyki na dziś"
+    },
+    {
+      "src": "/ekrany/trening.jpg",
+      "sizes": "824x1648",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Trening z animacją każdego ćwiczenia"
+    },
+    {
+      "src": "/ekrany/dieta.jpg",
+      "sizes": "824x1648",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Dieta z przeliczonymi kaloriami"
+    },
+    {
+      "src": "/ekrany/postepy.jpg",
+      "sizes": "824x1648",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Waga, siła i rekordy"
     }
   ]
 }

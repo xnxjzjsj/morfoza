@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
 import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
 import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, Whom } from '../ui.jsx'
@@ -36,6 +36,8 @@ export default function Trainer({ user, setUser, onLogout }) {
       <Route path="baza" element={<Library />} />
       <Route path="platnosci" element={<Payments />} />
       <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} />} />
+      {/* skróty pod ikoną aplikacji są wspólne dla obu ról */}
+      {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na pulpit</Link></Empty>} />
     </Routes></main>
     <nav className="cnav tmobile" aria-label="Skróty">{GROUPS[0][1].slice(0, 4).map(item)}<button aria-expanded={open} onClick={() => setOpen(!open)}><span className="ni"><Icon n="menu" /></span>Więcej</button></nav>

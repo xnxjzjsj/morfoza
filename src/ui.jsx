@@ -64,7 +64,7 @@ export const formData = (e) => { e.preventDefault(); return Object.fromEntries(n
 export function Modal({ title, onClose, children, wide }) {
   const ref = useRef()
   useEffect(() => { const d = ref.current; d.showModal(); return () => d.close() }, [])
-  return <dialog ref={ref} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
+  return <dialog ref={ref} onClose={(e) => e.target === ref.current && onClose()} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
     <div className="dialog"><header><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
   </dialog>
 }
@@ -93,10 +93,10 @@ export function Load({ q, children }) {
   return q.data ? children(q.data) : <Waiting />
 }
 // Darmowy serwer zasypia po kwadransie bez ruchu; bez wyjaśnienia czekanie wygląda jak awaria
-export function Waiting() {
+export function Waiting({ first }) {
   const [slow, set] = useState(false)
   useEffect(() => { const t = setTimeout(() => set(true), 4000); return () => clearTimeout(t) }, [])
-  return <div className="loading" role="status">Wczytuję…{slow && <p>Serwer właśnie się budzi. Pierwsze wczytanie może potrwać do minuty.</p>}</div>
+  return <div className={first ? 'loading splash' : 'loading'} role="status">{first && !import.meta.env.VITE_PREVIEW ? <img src="/icon.svg" alt="Wczytuję…" width="84" height="84" /> : 'Wczytuję…'}{slow && <p>Serwer właśnie się budzi. Pierwsze wczytanie może potrwać do minuty.</p>}</div>
 }
 export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
