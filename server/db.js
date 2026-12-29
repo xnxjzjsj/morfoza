@@ -148,6 +148,8 @@ const MIGRATIONS = [
   // Zdjęcie profilowe: małe, więc zostaje w bazie i nie trafia do osobnych plików
   `ALTER TABLE photos ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
    CREATE UNIQUE INDEX photos_user ON photos(user_id);`,
+  // Zjedzone poza planem: produkty z gramami obok opisu słowami
+  `ALTER TABLE food_notes ADD COLUMN items TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

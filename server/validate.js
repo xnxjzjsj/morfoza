@@ -85,6 +85,11 @@ export const dietData = (d) => ({
     })),
   })),
 })
+// own: wpis bez wagi, na przykład „obiad w restauracji, 900 kcal”; wartości są wtedy za całość, a grams wynosi 100
+export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({
+  name: text(i.name, 'produkt', { max: 120 }), grams: i.own ? 100 : num(i.grams, 'gramatura', { min: 1, max: 5000 }),
+  ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k] ?? 0, 'makroskładniki', { max: i.own ? 10000 : 1000 })])), ...(i.own && { own: true }),
+}))
 export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
   name: text(i.name, 'ćwiczenie'),

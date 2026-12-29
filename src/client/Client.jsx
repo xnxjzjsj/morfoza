@@ -7,7 +7,7 @@ import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } f
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
-import { AddExercise, EditWorkout, Effort, Plates, FoodNote, Guides, Week } from './Extra.jsx'
+import { AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
 import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -94,7 +94,7 @@ function Swap({ item, lib, used, onPick, onClose }) {
 
 function DietPage({ d }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodNote food={d.food} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodNote food={d.food} /></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodLog d={d} kind={kind} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodLog d={d} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {

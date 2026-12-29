@@ -324,7 +324,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   }
   // Ważenia między raportami; waga z raportu dokłada się dopiero w przeglądarce
   const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
-  const foodOf = (id, from = '') => db.all('SELECT date, text FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from)
+  const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => parse(r, 'items'))
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
   const setMeasures = (id, b) => {
@@ -461,7 +461,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.get('/materials', (req, res) => res.json(materialsOf(req.user.trainer_id)))
   my.put('/food', (req, res) => {
     const date = v.recent(req.body.date, day(), 7), t = v.text(req.body.text, 'opis', { max: 1000, optional: true })
-    if (t) db.run('INSERT INTO food_notes VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET text = excluded.text', req.user.id, date, t); else db.run('DELETE FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)
+    // Starsza wersja aplikacji wysyła sam opis: produkty zostają wtedy bez zmian
+    const items = req.body.items === undefined ? db.get('SELECT items FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)?.items || '[]' : JSON.stringify(v.foodItems(req.body.items))
+    if (t || items !== '[]') db.run('INSERT INTO food_notes (client_id, date, text, items) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET text = excluded.text, items = excluded.items', req.user.id, date, t, items); else db.run('DELETE FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)
     res.json({})
   })
   my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))

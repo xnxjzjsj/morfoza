@@ -558,7 +558,7 @@ test('pomiary między raportami', async () => {
 
 test('jedzenie spoza jadłospisu', async () => {
   const { t, c, id } = await pair(), food = async () => (await t.get(`/clients/${id}`)).food
-  await c.put('/my/food', { date: back(1), text: 'ciasto' }); await c.put('/my/food', { date: back(1), text: 'ciasto i latte' }); assert.deepEqual(await food(), [{ date: back(1), text: 'ciasto i latte' }])
+  await c.put('/my/food', { date: back(1), text: 'ciasto' }); await c.put('/my/food', { date: back(1), text: 'ciasto i latte' }); assert.deepEqual(await food(), [{ date: back(1), text: 'ciasto i latte', items: [] }])
   await c.put('/my/food', { date: back(20), text: 'x' }, 400); assert.equal((await c.get('/my/export')).poza_jadlospisem.length, 1); await c.put('/my/food', { date: back(1), text: ' ' }); assert.deepEqual(await food(), [])
 })
 
@@ -675,4 +675,13 @@ test('nawyk na wybrane dni tygodnia', async () => {
   await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, unit: 'km' }); assert.deepEqual(await of(), [1, 3])
   await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: [] }); assert.deepEqual(await of(), [])
   await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: [8] }, 400); await t.put(`/habits/${h.id}`, { name: 'Bieg', target: 6, dow: 'x' }, 400)
+})
+
+test('dziennik jedzenia: produkty z gramami obok opisu', async () => {
+  const { t, c, id } = await pair(), of = async () => (await t.get(`/clients/${id}`)).food[0], egg = { name: 'Jajko', grams: 60, kcal: 140, p: 13, f: 10, c: 1 }, own = { name: 'Pizza', grams: 5, kcal: 1200, own: true }
+  await c.put('/my/food', { date: back(0), text: '', items: [egg, own] }); assert.deepEqual((await of()).items, [egg, { name: 'Pizza', grams: 100, kcal: 1200, p: 0, f: 0, c: 0, own: true }])
+  // Starsza wersja aplikacji wysyła tylko opis
+  await c.put('/my/food', { date: back(0), text: 'w pracy' }); let x = await of(); assert.deepEqual([x.text, x.items.length], ['w pracy', 2])
+  await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, kcal: 1200 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, grams: 0 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: Array(31).fill(egg) }, 400)
+  await c.put('/my/food', { date: back(0), text: '', items: [] }); assert.equal(await of(), undefined)
 })

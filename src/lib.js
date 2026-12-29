@@ -159,8 +159,10 @@ export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDa
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
+// Zjedzone w danym dniu: odhaczone posiłki z diety i to, co dopisane poza nią
+export const eatenOn = (d, date) => macros([...(d.diet ? DONE(d.meals, d.diet.id, date).flatMap((k) => d.diet.data.meals[k]?.items || []) : []), ...(d.food?.find((x) => x.date === date)?.items || [])])
 // Zamienniki produktu: tyle samo kalorii i podobny skład, z tej samej grupy. Mięso, nabiał i strączki wymieniają się między sobą.
-const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne']
+const PROTEIN = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa'], SKIP = ['', 'Inne', 'Na mieście i słodycze']
 export function swapsFor(item, products) {
   const me = products.find((x) => x.name === item.name), kcal = item.kcal * item.grams / 100
   if (!me || SKIP.includes(me.kind) || kcal <= 0) return []

@@ -9,7 +9,7 @@ import { useTitle, useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn,
 
 const PATH = { plany: '/plans', diety: '/diets' }
 export const blank = (kind) => kind === 'plany' ? { note: '', days: [{ name: 'Trening A', items: [] }] } : { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: ['Śniadanie', 'Obiad', 'Kolacja'].map((name) => ({ name, recipe: '', items: [] })) }
-const KINDS = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa', 'Zboża i ziemniaki', 'Warzywa', 'Owoce', 'Tłuszcze i orzechy', 'Odżywki białkowe', 'Inne']
+const KINDS = ['Mięso i ryby', 'Nabiał i jajka', 'Strączki i zamienniki mięsa', 'Zboża i ziemniaki', 'Warzywa', 'Owoce', 'Tłuszcze i orzechy', 'Odżywki białkowe', 'Na mieście i słodycze', 'Inne']
 const MUSCLES = ['Nogi', 'Pośladki', 'Łydki', 'Plecy', 'Klatka', 'Barki', 'Biceps', 'Triceps', 'Brzuch', 'Cardio', 'Inne']
 
 export function Templates({ kind }) {

@@ -86,7 +86,7 @@ export function useEdits(userId, reload, onReject) {
 export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
   const { date } = body, put = (l, row) => [...(l || []).filter((x) => x.date !== date), ...(row ? [row] : [])].sort((a, b) => a.date.localeCompare(b.date))
   if (path === '/my/weight') return { ...d, weights: put(d.weights, body.value === '' ? null : { date, value: Number(body.value) }) }
-  if (path === '/my/food') return { ...d, food: put(d.food, body.text.trim() ? { date, text: body.text.trim() } : null).reverse() }
+  if (path === '/my/food') return { ...d, food: put(d.food, body.text.trim() || body.items?.length ? { date, text: body.text.trim(), items: body.items || [] } : null).reverse() }
   if (path === '/my/meals') {
     if (d.diet?.id !== body.diet) return d
     const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), valid = mealsOn(d.diet.data, body.kind).map((m) => m.k), done = (row?.done || []).filter((k) => k !== body.meal && valid.includes(k))
