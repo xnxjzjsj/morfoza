@@ -236,3 +236,16 @@ html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 .one .demo { grid-template-columns: minmax(130px, 54%) 1fr } .one .demo.solo { grid-template-columns: minmax(130px, 70%) }
 .capp:has(.one) .ctop { display: none } .cmain:has(.one) { padding-top: calc(16px + env(safe-area-inset-top)) } .cmain:has(.one) .head { margin-bottom: 12px; flex-wrap: nowrap } .cmain:has(.one) h1 { font-size: 1.35rem }
 .walk { display: flex; gap: 10px } .walk .btn { min-height: 50px } .walk .btn:last-child { flex: 1; min-width: 0 } .walk .btn span { overflow: hidden; text-overflow: ellipsis }
+/* Czat na cały ekran */
+.capp:has(.cmain > .chat) { display: flex; flex-direction: column; height: 100dvh; min-height: 0 } .cmain:has(> .chat) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: calc(80px + env(safe-area-inset-bottom)) } .cmain > .chat { flex: 1; height: auto; min-height: 0 }
+@media (max-width: 760px) {
+  .tmain:has(.inbox.has) { display: flex; flex-direction: column; height: 100dvh; min-height: 0; padding: env(safe-area-inset-top) 0 calc(68px + env(safe-area-inset-bottom)) } .tmain:has(.inbox.has) > .head { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%) } .tmain:has(.inbox.has) > .head .btn { display: none } .tmain > .inbox.has { flex: 1; height: auto; min-height: 0; border: 0; border-radius: 0; background: none }
+}
+/* Otwarta klawiatura: dolne menu znika i wraca dopiero po chwili, żeby nie uciekło to, w co się właśnie stuka */
+@media (max-width: 760px) and (max-height: 600px) {
+  .cnav { transition: visibility 0s .35s } .cmain:has(> .chat), .tmain:has(.inbox.has) { transition: padding 0s .35s }
+  body:has(textarea:focus, input:focus:not([type=checkbox], [type=radio], [type=file])) :is(.cnav, .cmain, .tmain) { transition: none }
+  body:has(textarea:focus, input:focus:not([type=checkbox], [type=radio], [type=file])) .cnav { visibility: hidden }
+  body:has(textarea:focus) :is(.cmain:has(> .chat), .tmain:has(.inbox.has)) { padding-bottom: 10px } body:has(.chat textarea:focus) .ctop { display: none }
+  body:has(textarea:focus, input:focus:not([type=checkbox], [type=radio], [type=file])) .rest { bottom: 10px }
+}

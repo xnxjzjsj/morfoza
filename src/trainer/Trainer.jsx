@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
-import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl } from '../lib.js'
+import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, Whom } from '../ui.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
@@ -17,6 +17,8 @@ export default function Trainer({ user, setUser, onLogout }) {
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) { e.preventDefault(); setFind(true) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   useEffect(() => { if (unread.data) appBadge(unread.data.n) }, [unread.data?.n])
   useEffect(() => { setOpen(false); setFind(false); window.scrollTo(0, 0) }, [loc.pathname])
+  // Przycisk „wstecz” w telefonie zamyka wysunięte menu, zamiast cofać stronę
+  useEffect(() => { if (!open || !window.CloseWatcher) return; const w = new CloseWatcher(); w.onclose = () => setOpen(false); return () => w.destroy() }, [open])
   const item = ([to, n, l]) => <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} />{to === '/wiadomosci' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>
   return <div className="tapp">
     <aside className={open ? 'open' : ''}><Link to="/" className="brand"><img src="/icon.svg" alt="" width="32" height="32" /><span>Morfoza<small>Panel trenera</small></span></Link>
@@ -40,7 +42,7 @@ export default function Trainer({ user, setUser, onLogout }) {
       {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na pulpit</Link></Empty>} />
     </Routes></main>
-    <nav className="cnav tmobile" aria-label="Skróty">{GROUPS[0][1].slice(0, 4).map(item)}<button aria-expanded={open} onClick={() => setOpen(!open)}><span className="ni"><Icon n="menu" /></span>Więcej</button></nav>
+    <nav className="cnav tmobile" aria-label="Skróty" onClick={tabTop}>{GROUPS[0][1].slice(0, 4).map(item)}<button aria-expanded={open} onClick={() => setOpen(!open)}><span className="ni"><Icon n="menu" /></span>Więcej</button></nav>
   </div>
 }
 

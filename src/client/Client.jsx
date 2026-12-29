@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { perWeek, dowText, upcoming, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
+import { perWeek, dowText, upcoming, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, addDays, ago, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, macros, marks, mealsOn, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekGoal, weekOf, weighings, weekMean, zl } from '../lib.js'
 import { Modal, Spark, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useToast } from '../ui.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, store, useQueue } from '../offline.js'
@@ -35,7 +35,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}>{wrap((d) => <Payments list={d.payments} info={d.payInfo} />)}</Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>
-    <nav className="cnav" aria-label="Główna">{[['/', 'home', 'Dziś'], ['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/postepy', 'chart', 'Postępy'], ['/czat', 'chat', 'Czat']].map(([to, n, l]) =>
+    <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Dziś'], ['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/postepy', 'chart', 'Postępy'], ['/czat', 'chat', 'Czat']].map(([to, n, l]) =>
       <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={n} size={22} />{to === '/czat' && unread.data?.n > 0 && <b className="badge">{unread.data.n}</b>}</span>{l}</NavLink>)}</nav>
   </div>
 }

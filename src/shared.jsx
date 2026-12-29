@@ -42,6 +42,8 @@ export function Chat({ clientId, onRead, trainer }) {
   useEffect(() => { if (about) nav(at.pathname, { replace: true, state: null }) }, []) // odświeżenie strony nie wpisze tej treści drugi raz
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])
+  // Gdy wysunie się klawiatura, rozmowa zostaje na ostatniej wiadomości; wysłanie nie chowa klawiatury
+  useEffect(() => { const b = box.current; if (!b || !window.ResizeObserver) return; let h = b.clientHeight; const o = new ResizeObserver(() => { if (b.scrollHeight - b.scrollTop - h < 60) b.scrollTop = b.scrollHeight; h = b.clientHeight }); o.observe(b); return () => o.disconnect() }, [])
   const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
   const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setPic(await toJpeg(f))) }
   const drop = async (m) => { if (await ask('Usunąć tę wiadomość? Zniknie po obu stronach.', 'Usuń wiadomość')) run(() => del(`/messages/${clientId}/${m.id}`).then(() => { setOld((o) => ({ ...o, list: o.list.filter((x) => x.id !== m.id) })); return q.reload() }), 'Usunięto') }
@@ -58,7 +60,7 @@ export function Chat({ clientId, onRead, trainer }) {
     {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
     <form className="compose" onSubmit={send}><label className="btn" title="Dodaj zdjęcie"><Icon n="image" /><input className="sr" type="file" accept="image/*" aria-label="Dodaj zdjęcie" disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
-      <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij"><Icon n="send" /></button></form>
+      <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij" onMouseDown={(e) => e.preventDefault()}><Icon n="send" /></button></form>
   </div>
 }
 
