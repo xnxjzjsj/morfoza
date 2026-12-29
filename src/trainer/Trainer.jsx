@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
-import { addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
+import { EFFORT, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
@@ -81,6 +81,7 @@ function Dashboard({ user, unread }) {
       <Card title="Spotkania" aside={<Link to="/kalendarz">Kalendarz</Link>}>{d.events.length ? <ul className="rows agenda">{d.events.slice(0, 3).map((e) => <li key={e.id}><b className="num time">{e.time}</b><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small><Answer e={e} /></span></li>)}</ul> : <div><h3>Brak spotkań</h3><p>Przez najbliższe 7 dni masz wolny kalendarz.</p></div>}</Card>
       <Card title="Ostatnie 7 dni" foot={<Link className="btn big-btn" to="/statystyki">Zobacz statystyki</Link>}><dl className="trio"><div><dt>Treningi</dt><dd className="num">{last('workouts')}</dd></div><div><dt>Raporty</dt><dd className="num">{last('reports')}</dd></div><div><dt>Wpływy w tym miesiącu</dt><dd className="num">{last('income')} zł</dd></div></dl></Card></Reel>}</>}</Load>
     <Tiles className="four" label="Na skróty" list={[['/podopieczni', 'people', 'Podopieczni'], ['/platnosci', 'money', 'Płatności'], ['/szablony', 'stack', 'Szablony'], ['/statystyki', 'chart', 'Statystyki']]} />
+    {d?.recent?.length > 0 && <section className="recent"><h2 className="sec">Ostatnie treningi</h2><ul className="panel flush">{d.recent.map((w) => { const top = w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', '); return <li key={w.id}><Link to={`/podopieczni/${w.client_id}/trening`}><Avatar name={w.name} photo={w.photo} /><span><b>{w.name}</b><small>{w.day}, {ago(w.date)}{w.effort && `, ${EFFORT[w.effort]}`}</small>{top && <small className="tops"><Icon n="cup" size={14} /> Rekord: {top}</small>}{w.note && <small className="clip">„{w.note}”</small>}</span></Link>{top && <Link className="btn small" to={`/wiadomosci/${w.client_id}`} state={{ about: `Gratulacje, nowy rekord: ${top}!` }}>Pogratuluj</Link>}</li> })}</ul></section>}
     {!!ready && !user.recovery && <Link className="notice dark" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}<PushNotice user={user} />
     {bell && d && <Modal title="Do zrobienia" onClose={() => setBell(false)}>{unread > 0 && <Link className="notice dark" to="/wiadomosci"><Icon n="chat" /><span><b>Nowe wiadomości</b><small>Nieprzeczytane: {unread}</small></span><Icon n="right" /></Link>}{d.alerts.length ? <Todo list={d.alerts} /> : <Empty title="Wszystko ogarnięte">Nikt teraz na Ciebie nie czeka.</Empty>}</Modal>}</>
 }

@@ -685,3 +685,11 @@ test('dziennik jedzenia: produkty z gramami obok opisu', async () => {
   await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, kcal: 1200 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, grams: 0 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: Array(31).fill(egg) }, 400)
   await c.put('/my/food', { date: back(0), text: '', items: [] }); assert.equal(await of(), undefined)
 })
+
+test('rekord zostaje przy treningu, trener widzi go na pulpicie', async () => {
+  const { t, c, id } = await pair(), lift = (w) => [{ exerciseId: 1, name: 'Przysiad ze sztangą', sets: [{ w, r: 5 }] }], add = (date, w) => c.post('/my/workouts', { date, day: 'A', items: lift(w), minutes: 40 })
+  await add(back(9), 50); const b = await add(back(1), 55); assert.equal(b.records.length, 1)
+  const seen = async () => (await t.get('/dashboard')).recent; let r = await seen(); assert.deepEqual([r.length, r[0].client_id, r[0].records], [1, id, [{ name: 'Przysiad ze sztangą', w: 55 }]])
+  await c.put(`/my/workouts/${b.id}`, { date: back(1), items: lift(45), minutes: 40 }); r = await seen(); assert.deepEqual(r[0].records, [])
+  assert.deepEqual((await c.get('/my/home')).workouts.map((w) => w.records), [[], []]); assert.deepEqual((await (await pair()).t.get('/dashboard')).recent, [])
+})

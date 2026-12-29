@@ -150,6 +150,8 @@ const MIGRATIONS = [
    CREATE UNIQUE INDEX photos_user ON photos(user_id);`,
   // Zjedzone poza planem: produkty z gramami obok opisu słowami
   `ALTER TABLE food_notes ADD COLUMN items TEXT NOT NULL DEFAULT '[]';`,
+  // Rekordy pobite w tym treningu: [{ name, w }]
+  `ALTER TABLE workouts ADD COLUMN records TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

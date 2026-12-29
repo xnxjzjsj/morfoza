@@ -316,7 +316,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     }
     return [...best.values()].map((x) => { const u = units(x.id); return u ? { ...x, u } : x })
   }
-  const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(w, 'items')).map((w) => ({ ...w, items: w.items.map(unit) })) }
+  const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(parse(w, 'items'), 'records')).map((w) => ({ ...w, items: w.items.map(unit) })) }
   const habitsOf = (id) => {
     const logs = db.all('SELECT l.* FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ? AND l.date >= ?', id, day(-30))
     return db.all('SELECT id, name, target, unit, dow FROM habits WHERE client_id = ? ORDER BY id', id)
@@ -409,13 +409,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', clientId)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
     return { records, id: db.insert('workouts', {
-      client_id: clientId, uid, by_trainer, date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
+      client_id: clientId, uid, by_trainer, records: JSON.stringify(records.map(({ name, w }) => ({ name, w }))), date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) }) }
   }
   const fixWorkout = (old, b) => {
     const items = v.workoutItems(b.items), date = v.date(b.date)
     if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
-    db.run('UPDATE workouts SET date = ?, items = ?, minutes = ?, note = ?, effort = ? WHERE id = ?', date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
+    // Poprawiony ciężar: rekord zostaje tylko wtedy, gdy nadal jest w tym treningu
+    const records = JSON.parse(old.records).filter((r) => items.some((i) => i.name === r.name && Math.max(...i.sets.map((s) => s.w)) === r.w))
+    db.run('UPDATE workouts SET records = ?, date = ?, items = ?, minutes = ?, note = ?, effort = ? WHERE id = ?', JSON.stringify(records), date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
       v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), 'effort' in b ? effortOf(b) : old.effort, old.id)
     return {}
   }
@@ -557,6 +559,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
       people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weights.filter((w) => w.client_id === c.id).slice(-12).map(({ date, value }) => ({ date, value })) })),
+      recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
     })
   })
