@@ -159,6 +159,7 @@ export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDa
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
+export const suppKey = (x) => x.when ? `${x.name}, ${x.when}` : x.name
 // Zjedzone w danym dniu: odhaczone posiłki z diety i to, co dopisane poza nią
 export const eatenOn = (d, date) => macros([...(d.diet ? DONE(d.meals, d.diet.id, date).flatMap((k) => d.diet.data.meals[k]?.items || []) : []), ...(d.food?.find((x) => x.date === date)?.items || [])])
 // Sześć ostatnio jedzonych produktów, od najnowszego, każdy raz; food idzie od najnowszego dnia

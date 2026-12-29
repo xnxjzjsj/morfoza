@@ -152,6 +152,8 @@ const MIGRATIONS = [
   `ALTER TABLE food_notes ADD COLUMN items TEXT NOT NULL DEFAULT '[]';`,
   // Rekordy pobite w tym treningu: [{ name, w }]
   `ALTER TABLE workouts ADD COLUMN records TEXT NOT NULL DEFAULT '[]';`,
+  // Wzięte suplementy z diety; done to nazwy z porą, bo ten sam może być rano i wieczorem
+  `CREATE TABLE supp_logs (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, done TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { addDays, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
+import { addDays, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, useToast } from '../ui.jsx'
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
@@ -97,8 +97,8 @@ function Habit({ h, date, from, tone }) {
     <span className="stepper"><button type="button" aria-label={`${h.name}: mniej`} onClick={() => save(Number(val) - step)}>−</button><input aria-label={h.name} type="number" min="0" step="any" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => save(Number(val) || 0)} /><button type="button" aria-label={`${h.name}: więcej`} onClick={() => save(Number(val) + step)}>+</button></span></section>
 }
 export function Supps({ d }) {
-  const list = d.diet?.data.supps || []
-  return <><Head title="Suplementy" />{list.length ? <div className="stack tight">{list.map((x, i) => <section className="panel dose" key={i} style={{ '--tone': TONES[i % TONES.length] }}><span className="hicon"><Icon n="pill" size={26} /></span><div className="hname2"><b>{x.name}</b>{x.when && <span><i className="htag">{x.when}</i></span>}</div><b className="num">{x.dose}</b></section>)}</div> : <Empty title="Brak suplementów">Jeśli trener coś zaleci, zobaczysz tu nazwę, dawkę i porę.</Empty>}</>
+  const list = d.diet?.data.supps || [], today = iso(), done = d.supps?.find((x) => x.date === today)?.done || [], save = useContext(SaveCtx), taken = (x) => done.includes(suppKey(x))
+  return <><Head title="Suplementy" sub={list.length > 0 ? `Dzisiaj ${list.filter(taken).length} z ${list.length}` : undefined} />{list.length ? <div className="stack tight">{list.map((x, i) => <label className="panel dose" key={i} style={{ '--tone': TONES[i % TONES.length] }}><span className="hicon"><Icon n="pill" size={26} /></span><span className="hname2"><b>{x.name}</b><span>{x.dose && <i className="htag">{x.dose}</i>}{x.when && <i className="htag">{x.when}</i>}</span></span><input type="checkbox" className="mealtick" checked={taken(x)} aria-label={`Wzięte: ${suppKey(x)}`} onChange={(e) => save('/my/supps', { date: today, supp: suppKey(x), on: e.target.checked })} /></label>)}</div> : <Empty title="Brak suplementów">Jeśli trener coś zaleci, zobaczysz tu nazwę, dawkę i porę.</Empty>}</>
 }
 export function Coach({ d, user, unread }) {
   const late = d.payments.filter((p) => !p.paid && daysFrom(p.due) >= 0).length

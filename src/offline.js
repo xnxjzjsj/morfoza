@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, mealsOn, post } from './lib.js'
+import { api, mealsOn, post, suppKey } from './lib.js'
 
 // Pamięć telefonu to udogodnienie: gdy jest zablokowana lub pełna, aplikacja działa jak dotąd, tylko z internetem
 export const store = {
@@ -79,7 +79,7 @@ export function useEdits(userId, reload, onReject) {
     window.addEventListener('online', back); document.addEventListener('visibilitychange', back)
     return () => { clearInterval(t); window.removeEventListener('online', back); document.removeEventListener('visibilitychange', back) }
   }, [flush])
-  const save = useCallback((path, body) => { const id = [path, body.date, body.meal].join(' '); change((l) => [...l.filter((x) => x.id !== id), { id, t: crypto.randomUUID?.() || String(Math.random()), path, body }]); flush() }, [change, flush])
+  const save = useCallback((path, body) => { const id = [path, body.date, body.meal ?? body.supp].join(' '); change((l) => [...l.filter((x) => x.id !== id), { id, t: crypto.randomUUID?.() || String(Math.random()), path, body }]); flush() }, [change, flush])
   return useMemo(() => ({ list, save, stuck: stuck && list.length > 0 }), [list, save, stuck])
 }
 // Dane z serwera z dołożonymi wpisami, które jeszcze czekają
@@ -87,6 +87,10 @@ export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
   const { date } = body, put = (l, row) => [...(l || []).filter((x) => x.date !== date), ...(row ? [row] : [])].sort((a, b) => a.date.localeCompare(b.date))
   if (path === '/my/weight') return { ...d, weights: put(d.weights, body.value === '' ? null : { date, value: Number(body.value) }) }
   if (path === '/my/food') return { ...d, food: put(d.food, body.text.trim() || body.items?.length ? { date, text: body.text.trim(), items: body.items || [] } : null).reverse() }
+  if (path === '/my/supps') {
+    const all = [...new Set((d.diet?.data.supps || []).map(suppKey))], done = (d.supps?.find((x) => x.date === date)?.done || []).filter((x) => x !== body.supp && all.includes(x))
+    return all.includes(body.supp) ? { ...d, supps: put(d.supps, { date, total: all.length, done: body.on ? [...done, body.supp] : done }) } : d
+  }
   if (path === '/my/meals') {
     if (d.diet?.id !== body.diet) return d
     const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), valid = mealsOn(d.diet.data, body.kind).map((m) => m.k), done = (row?.done || []).filter((k) => k !== body.meal && valid.includes(k))

@@ -693,3 +693,11 @@ test('rekord zostaje przy treningu, trener widzi go na pulpicie', async () => {
   await c.put(`/my/workouts/${b.id}`, { date: back(1), items: lift(45), minutes: 40 }); r = await seen(); assert.deepEqual(r[0].records, [])
   assert.deepEqual((await c.get('/my/home')).workouts.map((w) => w.records), [[], []]); assert.deepEqual((await (await pair()).t.get('/dashboard')).recent, [])
 })
+
+test('wzięte suplementy: tylko z aktywnej diety, osobno rano i wieczorem', async () => {
+  const { t, c, id } = await pair(), supps = [{ name: 'Magnez', dose: '200 mg', when: 'rano' }, { name: 'Magnez', dose: '200 mg', when: 'wieczorem' }, { name: 'Kreatyna', dose: '5 g' }], take = (supp, on = true, s = 200) => c.put('/my/supps', { date: back(0), supp, on }, s)
+  await take('Kreatyna', true, 404)
+  await t.post('/diets', { name: 'D', clientId: id, data: { note: '', target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: [], supps } }); const of = async () => (await t.get(`/clients/${id}`)).supps
+  await take('Magnez, rano'); await take('Kreatyna'); await take('Kreatyna'); await take('Magnez', true, 404)
+  assert.deepEqual(await of(), [{ date: back(0), done: ['Magnez, rano', 'Kreatyna'], total: 3 }]); await take('Kreatyna', false); assert.deepEqual((await c.get('/my/home')).supps[0].done, ['Magnez, rano']); assert.equal((await c.get('/my/export')).suplementy.length, 1)
+})

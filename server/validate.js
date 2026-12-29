@@ -69,6 +69,7 @@ export const planData = (d) => ({
 const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(t?.[k], 'cel dzienny', { max: 20000 })]))
 // rest: osobny cel na dni bez treningu; wtedy posiłek może mieć on: 'train' albo 'rest' (bez on obowiązuje codziennie)
 export const mealOn = (data, kind) => (m) => !data.rest || !m.on || m.on === kind
+export const suppKey = (x) => x.when ? `${x.name}, ${x.when}` : x.name
 export const dietData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   target: target(d?.target),

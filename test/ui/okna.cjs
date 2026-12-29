@@ -14,5 +14,5 @@ await Promise.all([run('trener@demo.pl',[
 run('klient@demo.pl',[
  ['dodaj','/trening/wlasny',go('text=Dodaj ćwiczenie')],['zamien','/trening/0',go('text=Zamień')],['historia','/trening/0',go('.hist')],['popraw','/trening',go('.wcard summary','text="Popraw"')],
  ['menu','/dieta',go('.burger')],['dzwonek','/',go('.key')],
- ['zakupy','/dieta',go('text=Lista zakupów')],['zamienniki','/dieta',go('.ing')]])])
+ ['zakupy','/dieta',go('text=Lista zakupów')],['zamienniki','/dieta',go('.ing')],['produkt','/dieta',go('text=Dodaj produkt')],['ilosc','/dieta',go('text=Dodaj produkt','dialog .hits button')],['wlasny','/dieta',go('text=Dodaj produkt','dialog >> text=Wpisz własne')]])])
 console.log('błędy konsoli',errs);await b.close()})()
