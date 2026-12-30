@@ -64,6 +64,7 @@ export const planData = (d) => ({
       // Drugi, trzeci… tydzień; po ostatnim zostają jego wartości
       ...(i.weeks?.length && { weeks: list(i.weeks, 'tygodnie', 11).map((w) => ({ sets: num(w.sets, 'serie', { min: 1, max: 20, int: true }), reps: text(w.reps, 'powtórzenia', { max: 30 }), rir: text(w.rir, 'RIR', opt(10)) })) }),
       ...(['warm', 'cool'].includes(i.part) && { part: i.part }), // rozgrzewka albo zakończenie; bez pola część główna
+      ...(i.tempo && { tempo: text(i.tempo, 'tempo', opt(12)) }), // na przykład 3-1-1-0
       ...(['d', 'f'].includes(i.last) && { last: i.last }), // ostatnia seria: drop set albo do upadku
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
     })),

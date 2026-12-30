@@ -92,6 +92,13 @@ export const setInfo = (s) => [SET_KINDS[s.t]?.[3], s.rir != null && s.rir !== '
 export const blankSets = (n, prev, last) => Array.from({ length: n }, (_, k) => ({ w: String((prev[k] || prev.at(-1))?.w || ''), r: '', ...(last && k === n - 1 && { t: last }) }))
 export const PARTS = { warm: 'Rozgrzewka', cool: 'Na koniec' }
 // Nagłówek części, gdy to ćwiczenie zaczyna inną niż poprzednie; plan bez podziału nie ma nagłówków
+// Tempo 3-1-1-0 słowami: opuszczanie, pauza na dole, podnoszenie, pauza u góry; X to ruch dynamiczny. Inny zapis zostaje bez opisu.
+export function tempoText(t) {
+  const m = String(t || '').trim().match(/^(\d{1,2}|x)[-–/.: ]?(\d{1,2}|x)[-–/.: ]?(\d{1,2}|x)(?:[-–/.: ]?(\d{1,2}|x))?$/i), p = m && (/^[\dx]{3,4}$/i.test(m[0]) ? [...m[0]] : m.slice(1))
+  if (!p) return ''
+  const say = (x, move) => /x/i.test(x) ? `${move} dynamicznie` : Number(x) ? `${move} ${x} s` : ''
+  return [say(p[0], 'opuszczanie'), say(p[1], 'pauza na dole'), say(p[2], 'podnoszenie'), p[3] && say(p[3], 'pauza u góry')].filter(Boolean).join(', ')
+}
 export const partAt = (items, i) => items.some((x) => x.part) && (!i || (items[i].part || '') !== (items[i - 1].part || '')) ? PARTS[items[i].part] || 'Część główna' : ''
 export const volume = (w) => w.items.reduce((s, i) => s + real(i.sets).reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }

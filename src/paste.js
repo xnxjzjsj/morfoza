@@ -3,20 +3,20 @@ import { fold } from './lib.js'
 
 const NUM = '\\d{1,3}(?:\\s*[-–/]\\s*\\d{1,3})?', TIME = '(?:sekund\\w*|sek\\.?|s|minut\\w*|min\\.?|metr\\w*|m)(?![\\p{L}])'
 const SETS = new RegExp(`(\\d{1,2})\\s*(?:seri[ei]?i?|s)?\\s*(?:[x×*]|\\bpo\\b)\\s*(${NUM}(?:\\s*${TIME})?|max|amrap|maks\\.?)(?:\\s*powt\\S*)?`, 'iu')
-const REST = /(?:przerw\w*|odpoczyn\w*|rest)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(min\w*|m|'|s\w*|")?/iu, RIR = /\brir\s*[:=]?\s*(\d(?:\s*[-–]\s*\d)?)/iu, RPE = /\brpe\s*[:=]?\s*(\d{1,2}(?:[.,]5)?)/iu
+const REST = /(?:przerw\w*|odpoczyn\w*|rest)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(min\w*|m|'|s\w*|")?/iu, RIR = /\brir\s*[:=]?\s*(\d(?:\s*[-–]\s*\d)?)/iu, TEMPO = /\btempo\s*[:=]?\s*([\dx](?:[-–/.: ]?[\dx]){2,3})(?![\d\p{L}])/iu, RPE = /\brpe\s*[:=]?\s*(\d{1,2}(?:[.,]5)?)/iu
 const DAYS = [/^(pon|poniedzialek)\b/, /^(wt|wtorek)\b/, /^(sr|sroda)\b/, /^(czw|czwartek)\b/, /^(pt|piatek)\b/, /^(sob|sobota)\b/, /^(nd|niedz|niedziela)\b/]
 const HEADS = { name: /^(cwicz|nazwa|exercise)/, sets: /^(seri|sets?$)/, reps: /^(powt|reps|zakres|ilosc powt|liczba powt)/, rest: /^(przerw|odpocz|rest)/, rir: /^(rir|zapas)/, rpe: /^rpe/, note: /^(uwag|notat|opis|komentarz|wskaz)/, kg: /^(ciezar|obciaz|kg)/, tempo: /^tempo/ }
 const tidy = (t) => t.replace(/^\s*(?:[-–•*·▪]+|\d{1,2}[a-z]?[.)]|[a-z]\d?[.)])\s*/iu, '').replace(/[\s:;,.|–-]+$/u, '').replace(/^[\s:;,|–-]+/u, '').replace(/\s+/g, ' ').trim()
 const span = (t) => t.replace(/\s*[-–/]\s*/g, '-').trim()
 const seconds = (n, unit) => { const x = parseFloat(String(n).replace(',', '.')); return Math.min(900, Math.round(/^(m|')/i.test(unit || '') || (!unit && x <= 10) ? x * 60 : x)) }
 const effort = (t) => t.match(RIR)?.[1].replace(/\s/g, '') ?? (t.match(RPE) ? String(Math.max(0, Math.floor(10 - parseFloat(t.match(RPE)[1].replace(',', '.'))))) : '')
-const row = (x) => { const sets = Math.min(20, Math.max(1, parseInt(x.sets, 10) || 3)); return { raw: x.raw.slice(0, 120), sets, reps: span(x.reps || '8-12').slice(0, 30), rir: (x.rir || '').slice(0, 10), rest: x.rest ?? 90, note: (x.note || '').slice(0, 500) } }
+const row = (x) => { const sets = Math.min(20, Math.max(1, parseInt(x.sets, 10) || 3)); return { raw: x.raw.slice(0, 120), sets, reps: span(x.reps || '8-12').slice(0, 30), rir: (x.rir || '').slice(0, 10), ...(x.tempo && { tempo: x.tempo.replace(/\s+/g, '-').slice(0, 12) }), rest: x.rest ?? 90, note: (x.note || '').slice(0, 500) } }
 
 function fromCells(cells, cols) {
   if (cols) {
     const g = (k) => cols[k] === undefined ? '' : cells[cols[k]] || '', both = SETS.exec(g('sets')), rest = g('rest').match(/(\d+(?:[.,]\d+)?)\s*(\S*)/), raw = tidy(g('name'))
     if (!raw) return null
-    return row({ raw, sets: both ? both[1] : g('sets'), reps: g('reps') || both?.[2], rir: g('rir') || (g('rpe') ? effort('rpe ' + g('rpe')) : ''), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: [g('kg') && (/[a-z]/i.test(g('kg')) ? g('kg') : g('kg') + ' kg'), g('tempo') && `tempo ${g('tempo')}`, g('note')].filter(Boolean).join(', ') })
+    return row({ raw, sets: both ? both[1] : g('sets'), reps: g('reps') || both?.[2], rir: g('rir') || (g('rpe') ? effort('rpe ' + g('rpe')) : ''), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: [g('kg') && (/[a-z]/i.test(g('kg')) ? g('kg') : g('kg') + ' kg'), g('note')].filter(Boolean).join(', '), tempo: g('tempo') })
   }
   const l = cells.filter(Boolean); while (l.length > 1 && /^\d{1,2}[a-z]?[.)]?$/i.test(l[0])) l.shift()
   const raw = tidy(l[0] || ''), rest = l.slice(1); if (!raw || !rest.length) return null
@@ -25,7 +25,8 @@ function fromCells(cells, cols) {
     const m = SETS.exec(c)
     if (m && !x.sets) { x.sets = m[1]; x.reps = m[2] } else if (/^\d{1,2}$/.test(c) && !x.sets) x.sets = c
     else if (new RegExp(`^(${NUM}|max|amrap)$`, 'i').test(c) && !x.reps) x.reps = c
-    else if (/^\d+([.,]\d+)?\s*(s|sek\.?|min\.?|'|")$/i.test(c) && x.rest === undefined) { const [, n, u] = c.match(/^([\d.,]+)\s*(\S+)$/); x.rest = seconds(n, u) } else if (REST.test(c)) { const m = c.match(REST); x.rest = seconds(m[1], m[2]) } else if (effort(c)) x.rir = effort(c)
+    else if (/^\d+([.,]\d+)?\s*(s|sek\.?|min\.?|'|")$/i.test(c) && x.rest === undefined) { const [, n, u] = c.match(/^([\d.,]+)\s*(\S+)$/); x.rest = seconds(n, u) } else if (REST.test(c)) { const m = c.match(REST); x.rest = seconds(m[1], m[2]) } else if (TEMPO.test(c)) x.tempo = c.match(TEMPO)[1]
+    else if (effort(c)) x.rir = effort(c)
     else note.push(c)
   }
   return x.sets || x.reps ? row({ ...x, note: note.join(', ') }) : null
@@ -33,7 +34,7 @@ function fromCells(cells, cols) {
 function fromLine(t) {
   const m = SETS.exec(t); if (!m) return null
   const raw = tidy(t.slice(0, m.index)), tail = t.slice(m.index + m[0].length), rest = tail.match(REST); if (!raw) return null
-  return row({ raw, sets: m[1], reps: m[2], rir: effort(tail), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: tidy(tail.replace(REST, '').replace(RIR, '').replace(RPE, '').replace(/\(\s*\)/g, '').replace(/\s*,\s*(?=,|$)/g, '')).replace(/^\((.*)\)$/, '$1') })
+  return row({ raw, sets: m[1], reps: m[2], rir: effort(tail), rest: rest ? seconds(rest[1], rest[2]) : undefined, tempo: tail.match(TEMPO)?.[1], note: tidy(tail.replace(REST, '').replace(TEMPO, '').replace(RIR, '').replace(RPE, '').replace(/\(\s*\)/g, '').replace(/\s*,\s*(?=,|$)/g, '')).replace(/^\((.*)\)$/, '$1') })
 }
 // known(tekst) mówi, czy linia bez serii jest nazwą ćwiczenia, a nie dnia
 export function readPlan(text, known = () => false) {
