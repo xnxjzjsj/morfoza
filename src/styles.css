@@ -365,4 +365,5 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .cboard { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px } .cboard li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px } .cboard li.me { background: var(--well) } .cboard li > span:not(.num) { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere } .cboard i { height: 5px } .cboard small { color: var(--mute) }
 .centry { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 14px } [data-text] .centry { grid-template-columns: 1fr }
 .under { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 18px }
-.pasted select { max-width: 46% } @media (max-width: 480px) { .pasted > li { flex-wrap: wrap } .pasted > li > span { flex: 1 1 100% } .pasted select { max-width: none; flex: 1 } }
+.pasted select { max-width: 46% } @media (max-width: 480px) { .rows.pasted > li { flex-wrap: wrap } .rows.pasted > li > span { flex: 1 1 100% } .pasted select { max-width: none; flex: 1 } }
+.amount { text-align: right } .amount small, .shop b small { display: block; text-align: right; font-weight: 400; color: var(--mute) } .amount small:empty { display: none } .shop label:has(:checked) small { color: inherit }
