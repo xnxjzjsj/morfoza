@@ -166,6 +166,12 @@ const MIGRATIONS = [
   `ALTER TABLE plans ADD COLUMN moves TEXT NOT NULL DEFAULT '[]';`,
   // Dział materiałów, np. „Żywienie”; pusty to po prostu bez działu
   `ALTER TABLE materials ADD COLUMN topic TEXT NOT NULL DEFAULT '';`,
+  // Wyzwanie: kind to „workouts” (dni z treningiem) albo „own” (własny licznik w unit). Uczestnik dołącza sam i wybiera podpis.
+  `CREATE TABLE challenges (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, about TEXT NOT NULL, kind TEXT NOT NULL, unit TEXT NOT NULL, goal REAL, tag TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL);
+   CREATE INDEX challenges_trainer ON challenges (trainer_id);
+   CREATE TABLE challenge_members (challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, nick TEXT NOT NULL, joined TEXT NOT NULL, PRIMARY KEY (challenge_id, client_id));
+   CREATE INDEX challenge_members_client ON challenge_members (client_id);
+   CREATE TABLE challenge_logs (challenge_id INTEGER NOT NULL, client_id INTEGER NOT NULL, date TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (challenge_id, client_id, date), FOREIGN KEY (challenge_id, client_id) REFERENCES challenge_members (challenge_id, client_id) ON DELETE CASCADE);`,
 ]
 
 export function openDb(path) {

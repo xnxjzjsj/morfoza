@@ -806,3 +806,24 @@ test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => 
   assert.equal((await t.get(`/plans/${p1}`)).updated, before); assert.equal((await other.t.get(`/plans/${foreign}`)).data.days[0].items[0].exerciseId, a.id)
   await t.post(`/exercises/999999/swap`, { to: b.id, plans: [p1] }, 404); await c.get(`/exercises/${a.id}/uses`, 403)
 })
+
+test('wyzwania: dołącza chętny, widać tylko podpis i wynik', async () => {
+  const { t, c, id } = await pair(), other = await pair(), id2 = (await t.post('/clients', { name: 'Druga Osoba', tag: 'Rano' })).id, d = agent(); await d.post('/join', { code: (await t.get(`/clients/${id2}`)).invite, email: `druga${Math.random()}@x.pl`, password: 'haslo1234', consent: 'on' }, 200)
+  const x = { name: 'Kroki', kind: 'own', unit: 'kroków', start: back(3), end: back(-10), goal: 1000 }
+  for (const bad of [{ name: '' }, { unit: '' }, { end: back(4) }, { start: back(3), end: back(-400) }, { goal: 0.5 }, { start: back(30), end: back(1) }]) await t.post('/challenges', { ...x, ...bad }, 400)
+  const { id: ch } = await t.post('/challenges', x), home = async (a) => (await a.get('/my/home')).challenges
+  let [w] = await home(c); assert.deepEqual([w.joined, w.count, w.rows, w.tag], [false, 0, [], undefined]); assert.deepEqual(await home(other.c), [])
+  await c.put(`/my/challenges/${ch}/log`, { date: back(0), value: 5 }, 404); await other.c.put(`/my/challenges/${ch}`, { on: true, nick: 'X' }, 404); await c.put(`/my/challenges/${ch}`, { on: true, nick: ' ' }, 400)
+  await c.put(`/my/challenges/${ch}`, { on: true, nick: 'Błyskawica' }); await d.put(`/my/challenges/${ch}`, { on: true, nick: 'błyskawica' }, 409); await d.put(`/my/challenges/${ch}`, { on: true, nick: 'Druga' })
+  await c.put(`/my/challenges/${ch}/log`, { date: back(0), value: 500 }); await c.put(`/my/challenges/${ch}/log`, { date: back(1), value: 300 }); await c.put(`/my/challenges/${ch}/log`, { date: back(1), value: 0 }); await c.put(`/my/challenges/${ch}/log`, { date: back(5), value: 9 }, 400); await c.put(`/my/challenges/${ch}/log`, { date: back(-2), value: 9 }, 400)
+  ;[w] = await home(d); assert.deepEqual(w.rows, [{ nick: 'Błyskawica', value: 500 }, { nick: 'Druga', value: 0, me: true }]); assert.deepEqual(w.logs, {})
+  assert.equal((await t.get('/challenges'))[0].rows[0].id, id); await t.put(`/challenges/${ch}`, { ...x, kind: 'workouts' }, 409); await t.put(`/challenges/${ch}`, { ...x, name: 'Kroki 2' })
+  // Wyjście usuwa wpisy; wycofana zgoda chowa osobę przed innymi
+  await c.put(`/my/challenges/${ch}`, { on: false }); await c.put(`/my/challenges/${ch}`, { on: true, nick: 'Znowu' }); assert.equal((await home(c))[0].rows.find((r) => r.me).value, 0)
+  await c.put('/my/consent', { given: false }); assert.deepEqual((await home(d))[0].rows.map((r) => r.nick), ['Druga']); await c.put('/my/consent', { given: true })
+  // Treningi liczą się same, dwa jednego dnia to jeden; grupa ogranicza, kto widzi
+  const { id: tr } = await t.post('/challenges', { name: 'Treningi', kind: 'workouts', start: back(3), end: back(0), tag: 'Rano' }); assert.equal((await home(c)).length, 1); assert.equal((await home(d)).length, 2); assert.equal((await t.post(`/challenges/${tr}/tell`, {}, 200)).count, 1)
+  await d.put(`/my/challenges/${tr}`, { on: true, nick: 'Druga' }); for (const [uid, n] of [['wyzw000001', 0], ['wyzw000002', 0], ['wyzw000003', 1], ['wyzw000004', 4]]) await d.post('/my/workouts', { uid, date: back(n), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w: 1, r: 1 }] }] })
+  assert.equal((await home(d)).find((y) => y.id === tr).rows[0].value, 2); await d.put(`/my/challenges/${tr}/log`, { date: back(0), value: 5 }, 404)
+  await t.del(`/challenges/${ch}`); assert.equal((await home(c)).length, 0)
+})

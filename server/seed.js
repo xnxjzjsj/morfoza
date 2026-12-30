@@ -67,6 +67,9 @@ db.tx(() => {
     if (k === 0) for (const [title, text, url] of [['Jak zacząć', 'Raport wysyłaj w dniu terminu, najlepiej rano.\nWagę zapisuj po przebudzeniu, przed śniadaniem.\nGdy coś boli, przerwij ćwiczenie i napisz na czacie.', ''], ['Zakupy na redukcji', 'Połowa wózka to warzywa i owoce. Do tego chude mięso, ryby, nabiał i produkty zbożowe z pełnego ziarna. Gotową listę zakupów masz w zakładce Dieta.', '']]) db.insert('materials', { trainer_id: t, title, text, url, updated: at(-20) })
     if (k === 0) db.insert('notes', { client_id: id, text: 'Pracuje zmianowo, treningi najlepiej planować na rano.', created: at(-30) })
   })
+  // Wyzwanie z trzema osobami; Anna jeszcze nie dołączyła, żeby było co pokazać
+  const ch = db.insert('challenges', { trainer_id: t, name: 'Aktywny miesiąc', about: 'Liczy się każdy zapisany trening.', kind: 'workouts', unit: '', goal: 30, tag: '', start: day(-20), end: day(7) })
+  for (const [i, u] of db.all("SELECT id, name FROM users WHERE trainer_id = ? AND name NOT LIKE 'Anna%' ORDER BY id", t).entries()) db.insert('challenge_members', { challenge_id: ch, client_id: u.id, nick: [u.name.split(' ')[0], 'Żelazna Ola', 'Piotrek'][i] || u.name.split(' ')[0], joined: at(-19) })
   db.insert('users', { role: 'client', name: 'Ewa Lis', goal: 'Powrót do formy po przerwie', trainer_id: t, start_date: day(), invite: inviteCode(), invite_until: Date.now() + INVITE_MS })
 })
 console.log('Gotowe. Hasło do obu kont: demo1234\n  trener:       trener@demo.pl\n  podopieczny:  klient@demo.pl')

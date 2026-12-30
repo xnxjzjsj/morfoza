@@ -5,6 +5,7 @@ import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head,
 import { Art, Ring } from '../look.jsx'
 import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
+import { Challenges } from '../Challenge.jsx'
 import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
@@ -42,6 +43,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
+      <Route path="wyzwania" element={wrap((d) => <Challenges d={d} user={user} reload={q.reload} />)} />
       <Route path="materialy" element={<Guides />} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}></Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
@@ -51,7 +53,7 @@ export default function Client({ user, setUser, onLogout }) {
     {menu && <Modal title="Menu" onClose={() => setMenu(false)}><nav className="menu" aria-label="Menu">{MENU.map(([to, i, l]) => <Link key={to} to={to} onClick={() => setMenu(false)}><Art n={i} size={30} /><b>{l}</b><Icon n="right" size={16} /></Link>)}</nav></Modal>}
   </div></MenuCtx.Provider></SaveCtx.Provider>
 }
-const MENU = [['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suplementy'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy'], ['/spotkania', 'cal', 'Spotkania'], ['/platnosci', 'money', 'Płatności'], ['/materialy', 'book', 'Materiały'], ['/konto', 'user', 'Konto i ustawienia']]
+const MENU = [['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suplementy'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy'], ['/wyzwania', 'cup', 'Wyzwania'], ['/spotkania', 'cal', 'Spotkania'], ['/platnosci', 'money', 'Płatności'], ['/materialy', 'book', 'Materiały'], ['/konto', 'user', 'Konto i ustawienia']]
 
 function Remove({ title, action, path, reload, children }) {
   const ask = useAsk(), [run, busy] = useAction()

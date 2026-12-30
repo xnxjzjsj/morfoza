@@ -6,10 +6,11 @@ import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Hea
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
+import { TrainerChallenges } from '../Challenge.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
 
 const GROUPS = [
-  ['Praca', [['/', 'home', 'Główna'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności'], ['/statystyki', 'chart', 'Statystyki']]],
+  ['Praca', [['/', 'home', 'Główna'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności'], ['/wyzwania', 'cup', 'Wyzwania'], ['/statystyki', 'chart', 'Statystyki']]],
   ['Szablony', [['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]],
 ]
 const PAGES = [...GROUPS.flatMap(([, l]) => l), ['/konto', 'user', 'Konto']]
@@ -39,6 +40,7 @@ export default function Trainer({ user, setUser, onLogout }) {
       {['plany', 'diety'].map((k) => <Route key={k} path={k} element={<Templates key={k} kind={k} />} />)}
       {['plany', 'diety'].map((k) => <Route key={k + 'id'} path={k + '/:id'} element={<Editor key={k} kind={k} />} />)}
       <Route path="baza" element={<Library />} />
+      <Route path="wyzwania" element={<TrainerChallenges />} />
       <Route path="platnosci" element={<Payments />} />
       <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} />} />
       {/* skróty pod ikoną aplikacji są wspólne dla obu ról */}

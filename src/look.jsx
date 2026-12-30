@@ -22,6 +22,7 @@ const ART = {
   cal: <>{R(5, 9, 38, 35, 7, K)}<path d="M12 9h24a7 7 0 017 7v4H5v-4a7 7 0 017-7z" fill={A} />{R(13, 4, 5, 10, 2.500, B)}{R(30, 4, 5, 10, 2.500, B)}{[[12, 25], [21, 25], [30, 25], [12, 33.500], [21, 33.500]].map(([x, y]) => <g key={x + '-' + y}>{R(x, y, 6, 5.500, 1.600, '#ffffff55')}</g>)}{R(30, 33.500, 6, 5.500, 1.600, A)}</>,
   book: <><path d="M24 11C19 6.500 12 5.500 4 6.500V38c8-1 15 0 20 4.500z" fill={A} /><path d="M24 11c5-4.500 12-5.500 20-4.500V38c-8-1-15 0-20 4.500z" fill={K} />{L('M10 15c3.500 0 6 .6 8.500 2M10 22c3.500 0 6 .6 8.500 2', '#fff', 2.200)}</>,
   chat: <><path d="M19 15h18a7 7 0 017 7v10a7 7 0 01-7 7v6l-8-6H19a7 7 0 01-7-7V22a7 7 0 017-7z" fill={K} /><path d="M11 4h18a7 7 0 017 7v10a7 7 0 01-7 7H19l-8 6v-6a7 7 0 01-7-7V11a7 7 0 017-7z" fill={A} /><circle cx="13" cy="16" r="2.200" fill="#fff" /><circle cx="20" cy="16" r="2.200" fill="#fff" /><circle cx="27" cy="16" r="2.200" fill="#fff" /></>,
+  cup: <><path d="M13 9H4c0 8 4 12 11 13M35 9h9c0 8-4 12-11 13" fill="none" stroke={B} strokeWidth="4" strokeLinecap="round" /><path d="M11 4h26v14c0 8-5.500 13-13 13S11 26 11 18z" fill={A} />{R(21, 29, 6, 9, 2, B)}{R(12, 36, 24, 8, 3, K)}{R(15, 8, 3, 14, 1.500, W)}</>,
   user: <><circle cx="24" cy="15" r="11" fill={A} /><path d="M4 44c0-10 7.500-16 20-16s20 6 20 16z" fill={K} /><path d="M17 13a7.500 7.500 0 014.500-5.500" fill="none" stroke="#ffffff99" strokeWidth="2.200" strokeLinecap="round" /></>,
 }
 export const Paints = () => <svg className="paints" width="0" height="0" aria-hidden="true"><defs>
