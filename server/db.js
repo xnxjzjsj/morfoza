@@ -172,6 +172,10 @@ const MIGRATIONS = [
    CREATE TABLE challenge_members (challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, nick TEXT NOT NULL, joined TEXT NOT NULL, PRIMARY KEY (challenge_id, client_id));
    CREATE INDEX challenge_members_client ON challenge_members (client_id);
    CREATE TABLE challenge_logs (challenge_id INTEGER NOT NULL, client_id INTEGER NOT NULL, date TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (challenge_id, client_id, date), FOREIGN KEY (challenge_id, client_id) REFERENCES challenge_members (challenge_id, client_id) ON DELETE CASCADE);`,
+  // Wiadomość trenera czekająca na swoją porę; po wysłaniu przechodzi do messages
+  `CREATE TABLE later (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, at TEXT NOT NULL);
+   CREATE INDEX later_at ON later (at);
+   CREATE INDEX later_client ON later (client_id);`,
 ]
 
 export function openDb(path) {

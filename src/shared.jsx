@@ -17,6 +17,19 @@ export function Phrases({ text, onPick }) {
   const [open, setOpen] = useState(false)
   return <><button type="button" className="link phr" onClick={() => setOpen(true)}>Gotowe odpowiedzi</button>{open && <PhraseList text={text()} onPick={(x) => { onPick(x); setOpen(false) }} onClose={() => setOpen(false)} />}</>
 }
+// Kiedy wysłać; godzina jest czasem polskim, tak jak spotkania
+export function WhenFields() {
+  const [date, setDate] = useState(addDays(iso(), 1)), [time, setTime] = useState('08:00')
+  return <><div className="grid2"><Field label="Dzień" name="date" type="date" required min={iso()} max={addDays(iso(), 90)} value={date} onChange={(e) => setDate(e.target.value)} /><Field label="Godzina" name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} /></div><p className="muted">Powiadomienie może przyjść trochę później, jeśli nikt akurat nie używa aplikacji.</p></>
+}
+function Later({ clientId, text, onSent, tick }) {
+  const q = useApi(`/later/${clientId}`), [open, setOpen] = useState(false), [run, busy] = useAction(), list = q.data || []
+  useEffect(() => { if (tick) q.reload() }, [tick])
+  const add = async (e) => { const b = formData(e); if (await run(() => post('/broadcast', { ids: [clientId], ...b }).then(q.reload), 'Wiadomość zaplanowana')) { setOpen(false); onSent() } }
+  return <><button type="button" className="link phr" onClick={() => setOpen(true)}>{list.length ? `Zaplanowane: ${list.length}` : 'Wyślij później'}</button>{open && <Modal title="Wyślij później" onClose={() => setOpen(false)}>
+    {list.length > 0 && <ul className="rows phrases">{list.map((l) => <li key={l.id}><span><b>{dLong(iso(new Date(l.at)))}, {dTime(l.at)}</b><small className="clip">{l.text}</small></span><IconBtn n="trash" label={`Usuń zaplanowaną: ${l.text.slice(0, 40)}`} disabled={busy} onClick={() => run(() => del(`/later/${l.id}`).then(q.reload), 'Usunięto')} /></li>)}</ul>}
+    <form className="form" onSubmit={add}><Field textarea rows={4} label="Wiadomość" name="text" required maxLength={4000} defaultValue={text()} /><WhenFields /><div className="actions"><button className="btn primary" disabled={busy}>Zaplanuj</button></div></form></Modal>}</>
+}
 function PhraseList({ text, onPick, onClose }) {
   const q = useApi('/phrases'), [neu, setNeu] = useState(text.trim()), [run, busy] = useAction()
   const save = (phrases, ok) => run(async () => { await put('/phrases', { phrases }); await q.reload() }, ok)
@@ -64,7 +77,7 @@ export function Chat({ clientId, onRead, trainer }) {
       <div ref={end} /></> }}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
     {film && <ClipDialog file={film} clientId={clientId} about={text} onSent={() => { setText(''); q.reload() }} onClose={() => setFilm(null)} />}
-    {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
+    {trainer && <div className="under"><Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} /><Later clientId={clientId} text={() => text} onSent={() => setText('')} tick={n} /></div>}
     {rec.on ? <RecordRow rec={rec} busy={busy} onSend={say} /> : <form className="compose" onSubmit={send}><label className="btn" title={canClip ? 'Dodaj zdjęcie lub film' : 'Dodaj zdjęcie'}><Icon n="image" /><input className="sr" type="file" accept={canClip ? 'image/*,video/*' : 'image/*'} aria-label={canClip ? 'Dodaj zdjęcie lub film' : 'Dodaj zdjęcie'} disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
       {canRecord && !text.trim() && !pic ? <button type="button" className="btn primary" disabled={busy} aria-label="Nagraj wiadomość głosową" title="Nagraj wiadomość głosową" onClick={rec.start}><Icon n="mic" /></button> : <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij" onMouseDown={(e) => e.preventDefault()}><Icon n="send" /></button>}</form>}

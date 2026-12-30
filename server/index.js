@@ -12,6 +12,7 @@ const server = app.listen(port, () => console.log(`Morfoza działa: http://local
 // Darmowy serwer zasypia, więc sprawdzamy też od razu po starcie
 app.remind()
 setInterval(app.remind, 10 * 60e3).unref()
+setInterval(app.deliver, 60e3).unref()
 if (files) { files.sync(); setInterval(() => files.sync(), 10 * 60e3).unref() }
 // Codzienna kopia w osobnym procesie, gdy ustawiono BACKUP_DIR
 if (process.env.BACKUP_DIR) {

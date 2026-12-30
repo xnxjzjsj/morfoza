@@ -4,7 +4,7 @@ import { store } from '../offline.js'
 import { EFFORT, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
-import { Account, Chat, DownloadLink, PushNotice } from '../shared.jsx'
+import { Account, Chat, DownloadLink, PushNotice, WhenFields } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
@@ -129,13 +129,13 @@ function Messages({ onRead }) {
 
 export const TaskFields = ({ t = {} }) => <><Field textarea rows={2} label="Co zrobić" name="text" required maxLength={300} defaultValue={t.text} placeholder="Na przykład: kup wagę kuchenną" /><Field label="Termin" suffix="opcjonalnie" name="due" type="date" defaultValue={t.due || ''} /></>
 function Broadcast({ list, onClose, onDone }) {
-  const [ids, setIds] = useState(list.map((c) => c.id)), [task, setTask] = useState(false), [run, busy] = useAction()
+  const [ids, setIds] = useState(list.map((c) => c.id)), [task, setTask] = useState(false), [late, setLate] = useState(false), [run, busy] = useAction()
   if (!list.length) return <Modal title="Napisz do wielu" onClose={onClose}><p>Nikt nie ma jeszcze konta. Najpierw wyślij podopiecznym zaproszenia.</p></Modal>
-  return <Modal title="Napisz do wielu" onClose={onClose}><form className="form" onSubmit={async (e) => { const b = formData(e); if (await run(() => post(task ? '/tasks' : '/broadcast', { ids, ...b }), task ? 'Dodano zadanie' : 'Wysłano')) { onClose(); onDone() } }}>
+  return <Modal title="Napisz do wielu" onClose={onClose}><form className="form" onSubmit={async (e) => { const b = formData(e); if (await run(() => post(task ? '/tasks' : '/broadcast', { ids, ...b }), task ? 'Dodano zadanie' : late ? 'Wiadomość zaplanowana' : 'Wysłano')) { onClose(); onDone() } }}>
     <div className="seg kind" role="group" aria-label="Co wysłać">{[[false, 'Wiadomość'], [true, 'Zadanie']].map(([k, l]) => <button type="button" key={l} aria-pressed={task === k} onClick={() => setTask(k)}>{l}</button>)}</div>
     <p className="muted">{task ? 'Każda osoba dostanie to zadanie do odhaczenia w zakładce Nawyki.' : 'Każda osoba dostanie wiadomość w swojej rozmowie i nie zobaczy pozostałych.'}</p>
     <Whom list={list} ids={ids} onChange={setIds} />
-    {task ? <TaskFields /> : <Field textarea rows={5} label="Wiadomość" name="text" required maxLength={4000} />}<div className="actions"><button className="btn primary" disabled={busy || !ids.length}>Wyślij ({ids.length})</button></div></form></Modal>
+    {task ? <TaskFields /> : <Field textarea rows={5} label="Wiadomość" name="text" required maxLength={4000} />}{!task && <><label className="check"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /><span>Wyślij później</span></label>{late && <WhenFields />}</>}<div className="actions"><button className="btn primary" disabled={busy || !ids.length}>{late && !task ? 'Zaplanuj' : 'Wyślij'} ({ids.length})</button></div></form></Modal>
 }
 
 const Answer = ({ e }) => e.answer ? <small className={'answer ' + e.answer}><Icon n={{ yes: 'check', no: 'x', ask: 'alert' }[e.answer]} size={13} /> {{ yes: 'potwierdzone', no: 'nie może przyjść', ask: 'propozycja' }[e.answer]}</small> : null

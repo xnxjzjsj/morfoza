@@ -827,3 +827,13 @@ test('wyzwania: dołącza chętny, widać tylko podpis i wynik', async () => {
   assert.equal((await home(d)).find((y) => y.id === tr).rows[0].value, 2); await d.put(`/my/challenges/${tr}/log`, { date: back(0), value: 5 }, 404)
   await t.del(`/challenges/${ch}`); assert.equal((await home(c)).length, 0)
 })
+
+test('wiadomość zaplanowana wychodzi o swojej porze', async () => {
+  const { t, c, id } = await pair(), other = await pair(), msgs = async () => (await c.get(`/messages/${id}`)).map((m) => m.text)
+  for (const bad of [{ date: back(1), time: '10:00' }, { date: back(-120), time: '10:00' }, { date: back(-1), time: '' }, { date: back(-1), time: '25:00' }, { date: 'x', time: '10:00' }]) await t.post('/broadcast', { ids: [id], text: 'Hej', ...bad }, 400)
+  assert.equal((await t.post('/broadcast', { ids: [id], text: 'Jutro rano', date: back(-1), time: '08:00' })).count, 1); await t.post('/broadcast', { ids: [id], text: 'Druga', date: back(-2), time: '08:00' })
+  const list = await t.get(`/later/${id}`); assert.deepEqual(list.map((l) => l.text), ['Jutro rano', 'Druga']); assert.deepEqual(await msgs(), [])
+  await other.t.get(`/later/${id}`, 404); await other.t.del(`/later/${list[0].id}`, 404); await c.get(`/later/${id}`, 403); await t.del(`/later/${list[1].id}`)
+  mem.run('UPDATE later SET at = ? WHERE id = ?', '2026-01-02T07:00:00.000Z', list[0].id); assert.equal((await c.get('/unread')).n, 1); assert.deepEqual(await msgs(), ['Jutro rano']); assert.equal((await c.get(`/messages/${id}`))[0].sent, '2026-01-02T07:00:00.000Z'); assert.deepEqual(await t.get(`/later/${id}`), [])
+  await t.post('/broadcast', { ids: [id], text: 'Nie wyjdzie', date: back(-1), time: '08:00' }); await t.patch(`/clients/${id}`, { name: 'Anna', start_date: back(0), report_every: 7, archived: true }); assert.equal(mem.all('SELECT * FROM later WHERE client_id = ?', id).length, 0)
+})

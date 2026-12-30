@@ -151,7 +151,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.use((req, res, next) => {
     req.user = currentUser(db, req)
     if (!req.user) throw new HttpError(401, 'Zaloguj się.')
-    if (!paused()) startDocs()
+    if (!paused()) { startDocs(); app.deliver() }
     next()
   })
   // Zaplanowane plany i diety włączają się przy pierwszym zapytaniu danego dnia, bo serwer może spać o północy
@@ -160,6 +160,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       turnOn(t, d.id, d.client_id)
   }
   const turnOn = (t, id, clientId) => { db.run(`UPDATE ${t} SET active = 0 WHERE client_id = ?`, clientId); db.run(`UPDATE ${t} SET active = 1, starts = NULL, since = ? WHERE id = ?`, day(), id) }
+  // Zaplanowane wiadomości wychodzą co minutę, a po uśpieniu serwera przy pierwszym wejściu kogokolwiek, z godziną ustawioną przez trenera
+  app.deliver = () => {
+    if (paused() || !db.get('SELECT 1 FROM later WHERE at <= ? LIMIT 1', now())) return
+    const list = db.tx(() => db.all('SELECT l.*, t.name AS trainer FROM later l JOIN users u ON u.id = l.client_id JOIN users t ON t.id = u.trainer_id WHERE l.at <= ? ORDER BY l.at, l.id', now()).map((l) => { db.run('DELETE FROM later WHERE id = ?', l.id); db.insert('messages', { client_id: l.client_id, from_trainer: 1, text: l.text, sent: l.at }); return l }))
+    for (const l of list) notify(l.client_id, 'Nowa wiadomość', `Od: ${l.trainer}`, '/czat', `czat-${l.client_id}`)
+  }
   const byUser = (req) => req.user.id
   const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
@@ -212,8 +218,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
   const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun' }
   const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
+  const hourOf = (x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(str(x)) ? x : v.bad('Podaj godzinę.')
   const eventRow = (b) => {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b.time))) v.bad('Podaj godzinę.')
+    hourOf(b.time)
     return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
   }
   const eventText = (e) => `${e.title}: ${longDate(e.date)}, ${e.time}`
@@ -611,9 +618,23 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Ta sama wiadomość do wielu osób; każda widzi ją we własnej rozmowie
   api.post('/broadcast', (req, res) => {
     const msg = v.text(req.body.text, 'wiadomość', { max: 4000 }), to = people(req)
+    if (req.body.date) {
+      const at = new Date(utc(v.date(req.body.date), hourOf(req.body.time))).toISOString()
+      if (at <= now()) v.bad('Ta godzina już minęła.')
+      if (req.body.date > day(90)) v.bad('Wiadomość można zaplanować najwyżej na 90 dni naprzód.')
+      if (db.get('SELECT COUNT(*) AS n FROM later l JOIN users u ON u.id = l.client_id WHERE u.trainer_id = ?', req.user.id).n + to.length > 1000) throw new HttpError(409, 'Czeka już za dużo zaplanowanych wiadomości.')
+      db.tx(() => { for (const c of to) db.insert('later', { client_id: c.id, text: msg, at }) })
+      return res.status(201).json({ count: to.length, at })
+    }
     db.tx(() => { for (const c of to) db.insert('messages', { client_id: c.id, from_trainer: 1, text: msg, sent: now() }) })
     for (const c of to) notify(c.id, 'Nowa wiadomość', `Od: ${req.user.name}`, '/czat', `czat-${c.id}`)
     res.status(201).json({ count: to.length })
+  })
+
+  api.get('/later/:client', (req, res) => res.json(db.all('SELECT id, text, at FROM later WHERE client_id = ? ORDER BY at, id', clientOf(req, req.params.client).id)))
+  api.delete('/later/:id', (req, res) => {
+    if (!db.run('DELETE FROM later WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)', idOf(req.params.id), req.user.id).changes) missing()
+    res.json({})
   })
 
   api.get('/dashboard', (req, res) => {
@@ -717,6 +738,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const f = clientFields({ ...c, ...req.body }, req.user.id, c.id)
     const archived = 'archived' in req.body ? (req.body.archived ? 1 : 0) : c.archived
     db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, tag=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
+    // Do osoby z archiwum nic już samo nie wychodzi
+    if (archived) db.run('DELETE FROM later WHERE client_id = ?', c.id)
     res.json({})
   })
   api.delete('/clients/:id', (req, res) => { db.run('DELETE FROM users WHERE id = ?', clientOf(req, req.params.id).id); res.json({}) })
