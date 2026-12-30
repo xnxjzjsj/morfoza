@@ -17,11 +17,12 @@ export function useApi(path, everyMs, keep) {
   const [state, set] = useState(() => { const data = keep?.get(); return data ? { path, data } : {} })
   const current = useRef(path), asked = useRef(0), shown = useRef(0)
   current.current = path
+  // reload() mówi, czy dane przyszły.
   // Odpowiedzi mogą dotrzeć nie po kolei: starsza nie może zastąpić nowszej
   const late = (n) => n < shown.current || !(shown.current = n)
   const reload = useCallback((n = 0) => path ? (n = ++asked.current, get(path)).then(
-    (data) => { if (late(n)) return; keep?.set(data); if (current.current === path) set({ path, data }) },
-    (error) => { if (!late(n) && current.current === path) set((s) => s.path === path && s.data ? { ...s, offline: !error.status || error.status >= 500 } : { path, error }) }) : Promise.resolve(), [path])
+    (data) => { if (late(n)) return true; keep?.set(data); if (current.current === path) set({ path, data }); return true },
+    (error) => { if (!late(n) && current.current === path) set((s) => s.path === path && s.data ? { ...s, offline: !error.status || error.status >= 500 } : { path, error }); return false }) : Promise.resolve(false), [path])
   useEffect(() => {
     reload()
     if (!everyMs) return

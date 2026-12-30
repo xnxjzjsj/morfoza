@@ -1,0 +1,77 @@
+// Plan wklejony z Excela, Worda albo wiadomości → dni i ćwiczenia. Czysty tekst na wejściu, bez zgadywania po cichu: trener widzi podgląd.
+import { fold } from './lib.js'
+
+const NUM = '\\d{1,3}(?:\\s*[-–/]\\s*\\d{1,3})?', TIME = '(?:sekund\\w*|sek\\.?|s|minut\\w*|min\\.?|metr\\w*|m)(?![\\p{L}])'
+const SETS = new RegExp(`(\\d{1,2})\\s*(?:seri[ei]?i?|s)?\\s*(?:[x×*]|\\bpo\\b)\\s*(${NUM}(?:\\s*${TIME})?|max|amrap|maks\\.?)(?:\\s*powt\\S*)?`, 'iu')
+const REST = /(?:przerw\w*|odpoczyn\w*|rest)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(min\w*|m|'|s\w*|")?/iu, RIR = /\brir\s*[:=]?\s*(\d(?:\s*[-–]\s*\d)?)/iu, RPE = /\brpe\s*[:=]?\s*(\d{1,2}(?:[.,]5)?)/iu
+const DAYS = [/^(pon|poniedzialek)\b/, /^(wt|wtorek)\b/, /^(sr|sroda)\b/, /^(czw|czwartek)\b/, /^(pt|piatek)\b/, /^(sob|sobota)\b/, /^(nd|niedz|niedziela)\b/]
+const HEADS = { name: /^(cwicz|nazwa|exercise)/, sets: /^(seri|sets?$)/, reps: /^(powt|reps|zakres|ilosc powt|liczba powt)/, rest: /^(przerw|odpocz|rest)/, rir: /^(rir|zapas)/, rpe: /^rpe/, note: /^(uwag|notat|opis|komentarz|wskaz)/, kg: /^(ciezar|obciaz|kg)/, tempo: /^tempo/ }
+const tidy = (t) => t.replace(/^\s*(?:[-–•*·▪]+|\d{1,2}[a-z]?[.)]|[a-z]\d?[.)])\s*/iu, '').replace(/[\s:;,.|–-]+$/u, '').replace(/^[\s:;,|–-]+/u, '').replace(/\s+/g, ' ').trim()
+const span = (t) => t.replace(/\s*[-–/]\s*/g, '-').trim()
+const seconds = (n, unit) => { const x = parseFloat(String(n).replace(',', '.')); return Math.min(900, Math.round(/^(m|')/i.test(unit || '') || (!unit && x <= 10) ? x * 60 : x)) }
+const effort = (t) => t.match(RIR)?.[1].replace(/\s/g, '') ?? (t.match(RPE) ? String(Math.max(0, Math.floor(10 - parseFloat(t.match(RPE)[1].replace(',', '.'))))) : '')
+const row = (x) => { const sets = Math.min(20, Math.max(1, parseInt(x.sets, 10) || 3)); return { raw: x.raw.slice(0, 120), sets, reps: span(x.reps || '8-12').slice(0, 30), rir: (x.rir || '').slice(0, 10), rest: x.rest ?? 90, note: (x.note || '').slice(0, 500) } }
+
+function fromCells(cells, cols) {
+  if (cols) {
+    const g = (k) => cols[k] === undefined ? '' : cells[cols[k]] || '', both = SETS.exec(g('sets')), rest = g('rest').match(/(\d+(?:[.,]\d+)?)\s*(\S*)/), raw = tidy(g('name'))
+    if (!raw) return null
+    return row({ raw, sets: both ? both[1] : g('sets'), reps: g('reps') || both?.[2], rir: g('rir') || (g('rpe') ? effort('rpe ' + g('rpe')) : ''), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: [g('kg') && (/[a-z]/i.test(g('kg')) ? g('kg') : g('kg') + ' kg'), g('tempo') && `tempo ${g('tempo')}`, g('note')].filter(Boolean).join(', ') })
+  }
+  const l = cells.filter(Boolean); while (l.length > 1 && /^\d{1,2}[a-z]?[.)]?$/i.test(l[0])) l.shift()
+  const raw = tidy(l[0] || ''), rest = l.slice(1); if (!raw || !rest.length) return null
+  const x = { raw }, note = []
+  for (const c of rest) {
+    const m = SETS.exec(c)
+    if (m && !x.sets) { x.sets = m[1]; x.reps = m[2] } else if (/^\d{1,2}$/.test(c) && !x.sets) x.sets = c
+    else if (new RegExp(`^(${NUM}|max|amrap)$`, 'i').test(c) && !x.reps) x.reps = c
+    else if (/^\d+([.,]\d+)?\s*(s|sek\.?|min\.?|'|")$/i.test(c) && x.rest === undefined) { const [, n, u] = c.match(/^([\d.,]+)\s*(\S+)$/); x.rest = seconds(n, u) } else if (REST.test(c)) { const m = c.match(REST); x.rest = seconds(m[1], m[2]) } else if (effort(c)) x.rir = effort(c)
+    else note.push(c)
+  }
+  return x.sets || x.reps ? row({ ...x, note: note.join(', ') }) : null
+}
+function fromLine(t) {
+  const m = SETS.exec(t); if (!m) return null
+  const raw = tidy(t.slice(0, m.index)), tail = t.slice(m.index + m[0].length), rest = tail.match(REST); if (!raw) return null
+  return row({ raw, sets: m[1], reps: m[2], rir: effort(tail), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: tidy(tail.replace(REST, '').replace(RIR, '').replace(RPE, '').replace(/\(\s*\)/g, '').replace(/\s*,\s*(?=,|$)/g, '')).replace(/^\((.*)\)$/, '$1') })
+}
+// known(tekst) mówi, czy linia bez serii jest nazwą ćwiczenia, a nie dnia
+export function readPlan(text, known = () => false) {
+  const days = []; let day = null, title = '', cols = null
+  const put = (x) => { if (!day) { const name = title || `Trening ${String.fromCharCode(65 + days.length)}`, k = DAYS.findIndex((re) => re.test(fold(name))); days.push(day = { name: name.slice(0, 200), ...(k >= 0 && { dow: [k + 1] }), items: [] }); title = '' } if (day.items.length < 40) day.items.push(x) }
+  for (const long of text.slice(0, 5e4).split(/\r?\n/).slice(0, 800)) {
+    const line = long.slice(0, 400); if (!line.trim()) continue
+    const cells = (line.includes('\t') ? line.split('\t') : line.split(/\s*[;|]\s*/)).map((c) => c.trim().replace(/^"|"$/g, '')), table = cells.filter(Boolean).length > 1
+    if (table) {
+      const found = {}; cells.forEach((c, i) => { const k = Object.keys(HEADS).find((k) => HEADS[k].test(fold(c))); if (k && found[k] === undefined) found[k] = i })
+      if (found.name !== undefined && (found.sets !== undefined || found.reps !== undefined)) { cols = found; continue }
+      const x = fromCells(cells, cols) || fromCells(cells) || fromLine(cells.join(' ')); if (x && !(cols && !cells[cols.sets] && !cells[cols.reps])) { put(x); continue }
+    }
+    const plain = cells.filter(Boolean).join(' '), x = fromLine(plain); if (x) { put(x); continue }
+    const name = tidy(plain.replace(/^#+/, '')); if (!name) continue
+    if (known(name) && !/:\s*$/.test(plain)) { put(row({ raw: name })); continue }
+    title = name; day = null
+  }
+  return days.slice(0, 14)
+}
+
+// Potoczne nazwy z siłowni i angielskie skróty
+const ALIAS = { 'Przysiad ze sztangą': ['przysiad', 'przysiady', 'siady', 'squat', 'back squat'], 'Przysiad przedni': ['front squat'], 'Martwy ciąg klasyczny': ['martwy ciag', 'martwy', 'mc', 'deadlift'], 'Martwy ciąg rumuński': ['rdl', 'mc rumunski', 'martwy ciag na prostych nogach', 'rumunski martwy ciag'], 'Wyciskanie sztangi leżąc': ['lawka', 'lawka plaska', 'bench', 'bench press', 'wyciskanie', 'wyciskanie lezac', 'wyciskanie na lawce plaskiej', 'wyciskanie sztangi', 'wyciskanie sztangi na lawce plaskiej'], 'Wyciskanie hantli na skosie': ['skos hantle', 'wyciskanie hantli skos'], 'Wyciskanie żołnierskie': ['ohp', 'military press', 'zolnierskie', 'wyciskanie nad glowe'], 'Podciąganie nachwytem': ['podciaganie', 'podciaganie na drazku', 'pull up', 'pull ups'], 'Podciąganie podchwytem': ['chin up', 'chin ups'], 'Pompki na poręczach': ['dipy', 'dips', 'porecze'], 'Ściąganie drążka do klatki': ['sciaganie drazka', 'sciaganie wyciagu gornego', 'lat pulldown', 'wyciag gorny'], 'Wiosłowanie na wyciągu siedząc': ['wioslowanie na wyciagu', 'przyciaganie drazka do brzucha', 'wyciag dolny'], 'Wiosłowanie sztangą': ['wioslowanie', 'wioslo', 'barbell row'], 'Wypychanie na suwnicy': ['suwnica', 'leg press'], 'Prostowanie nóg na maszynie': ['prostowanie nog', 'wyprosty nog', 'leg extension'], 'Uginanie nóg leżąc': ['uginanie nog', 'leg curl'], 'Wznosy bokiem': ['wznosy', 'wznosy hantli bokiem', 'boki', 'lateral raise', 'unoszenie hantli bokiem'], 'Face pull': ['facepull', 'face pulls', 'facepulle'], 'Uginanie ramion z hantlami': ['biceps hantle', 'uginanie hantli', 'uginanie ramion'], 'Uginanie ramion ze sztangą': ['uginanie sztangi', 'biceps sztanga'], 'Uginanie młotkowe': ['mlotki', 'hammer curl'], 'Prostowanie ramion na wyciągu': ['triceps wyciag', 'prostowanie ramion', 'pushdown'], 'Wyciskanie francuskie': ['francuz', 'francuskie'], 'Brzuszki na wyciągu': ['allahy', 'allachy'], 'Plank': ['deska'], 'Plank bokiem': ['deska bokiem'], 'Hip thrust': ['hip thrusty', 'hip thrust ze sztanga'], 'Przysiad bułgarski': ['bulgary', 'bulgarski', 'bulgarian split squat'], 'Wykrok chodzony': ['wykroki', 'wykroki chodzone', 'lunges'], 'Wspięcia na palce': ['lydki', 'lydki stojac', 'wspiecia'], 'Wspięcia na palce siedząc': ['lydki siedzac'], 'Szrugsy z hantlami': ['szrugsy', 'shrugs'], 'Unoszenie nóg w zwisie': ['unoszenie nog', 'podciaganie nog w zwisie'], 'Rolowanie na kółku': ['kolko', 'ab wheel'], 'Bieżnia, marsz pod górę': ['bieznia', 'marsz na biezni'], 'Rower stacjonarny': ['rowerek stacjonarny', 'rower'], 'Rozpiętki z hantlami': ['rozpietki'], 'Rozpiętki na wyciągu': ['brama'], 'Rozpiętki na maszynie': ['butterfly', 'pec deck'] }
+const words = (t) => fold(t).replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !['na', 'ze', 'do', 'od', 'po', 'za', 'nad', 'przy', 'oraz'].includes(w))
+// Odmiana: skosie i skośnej, ławka i ławce, leżąc i leżeniu to to samo
+const SAME = [[/^skos/, 'skos'], [/^law/, 'lawka'], [/^lez/, 'lez'], [/^siedz/, 'siedz'], [/^wznos|^unosz/, 'wznos']]
+const root = (w) => SAME.find(([re]) => re.test(w))?.[1] || (w.length > 5 ? w.slice(0, 5) : w.length > 4 ? w.slice(0, 4) : w)
+const flat = (t) => words(t).join(' ')
+// Do pięciu najbliższych ćwiczeń z bazy; score 1 to pewność
+export function closest(raw, lib) {
+  const w = [...new Set(words(raw).map(root))], key = flat(raw), hit = Object.keys(ALIAS).find((n) => ALIAS[n].some((a) => flat(a) === key))
+  if (!w.length) return []
+  return lib.map((x) => {
+    if (flat(x.name) === key) return { x, score: x.own ? 1.2 : 1.1 }
+    if (x.name === hit && !x.own) return { x, score: 1 }
+    const y = [...new Set(words(x.name).map(root))], same = w.filter((a) => y.includes(a)).length
+    // Pierwsze słowo to zwykle ruch (wyciskanie, uginanie), więc waży więcej
+    return { x, score: same ? 2 * same / (w.length + y.length) * (w[0] === y[0] ? 1 : 0.7) : 0 }
+  }).filter((m) => m.score > 0.3).sort((a, b) => b.score - a.score).slice(0, 5)
+}
+export const SURE = 0.62

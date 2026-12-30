@@ -85,9 +85,9 @@ export function useEdits(userId, reload, onReject) {
       }
       setStuck(false)
     } finally { busy.current = false }
-    // Wysłane znikają z listy dopiero po odświeżeniu danych, żeby stara wartość nie mignęła
+    // Wysłane znikają z listy dopiero po odświeżeniu danych, żeby stara wartość nie mignęła; nieudane odświeżenie (np. zamykana aplikacja) zostawia je do następnego
     const done = mem.current.filter((y) => y.sent).map((y) => y.t)
-    if (done.length) { await reload(); change((l) => l.filter((y) => !done.includes(y.t))) }
+    if (done.length && await reload()) change((l) => l.filter((y) => !done.includes(y.t)))
   }, [change, reload, onReject])
   useEffect(() => {
     flush()
