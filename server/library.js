@@ -115,6 +115,27 @@ export const EXERCISES = [
   ['Rozciąganie zginaczy biodra', 'Inne', 'Masa ciała', 'Napnij pośladek nogi z tyłu. Powtórzenia to sekundy.'],
   ['Mobilizacja odcinka piersiowego', 'Inne', 'Roller', 'Roller pod łopatkami, dłonie za głową.'],
   ['Krążenia bioder', 'Inne', 'Masa ciała', 'Duże, wolne koła w obie strony.'],
+  // Maszyny i wyciągi
+  ['Wypychanie jednonóż na suwnicy', 'Nogi', 'Maszyna', 'Miednica przylega do oparcia, kolano w linii ze stopą.'],
+  ['Wykrok na maszynie Smitha', 'Nogi', 'Maszyna', 'Przednia stopa daleko, kolano schodzi pionowo w dół.'],
+  ['Wyprost nogi w tył na maszynie', 'Pośladki', 'Maszyna', 'Biodra nieruchomo, bez wyginania pleców.'],
+  ['Wspięcia na palce na maszynie Smitha', 'Łydki', 'Maszyna', 'Palce na podwyższeniu, pełne opuszczenie pięty.'],
+  ['Podciąganie na maszynie z odciążeniem', 'Plecy', 'Maszyna', 'Im większy ciężar na stosie, tym łatwiej.'],
+  ['Wiosłowanie jednorącz na wyciągu', 'Plecy', 'Wyciąg', 'Łokieć blisko tułowia, bez skręcania.'],
+  ['Pullover na maszynie', 'Plecy', 'Maszyna', 'Ruch prowadzą łokcie, plecy przy oparciu.'],
+  ['Szrugsy na maszynie Smitha', 'Plecy', 'Maszyna', 'Barki prosto w górę, bez krążenia.'],
+  ['Wyciskanie na maszynie Smitha leżąc', 'Klatka', 'Maszyna', 'Sztanga schodzi do dolnej części klatki.'],
+  ['Wyciskanie na skosie na maszynie', 'Klatka', 'Maszyna', 'Łopatki ściągnięte, plecy przy oparciu.'],
+  ['Rozpiętki na wyciągu od dołu', 'Klatka', 'Wyciąg', 'Dłonie idą łukiem w górę i do środka.'],
+  ['Wznosy bokiem na maszynie', 'Barki', 'Maszyna', 'Pchaj łokciami, nie unoś barków.'],
+  ['Wznosy przodem na wyciągu', 'Barki', 'Wyciąg', 'Linka między nogami, bez kołysania tułowiem.'],
+  ['Odwrotne rozpiętki na wyciągu', 'Barki', 'Wyciąg', 'Linki na krzyż, łokcie lekko ugięte.'],
+  ['Uginanie na modlitewniku na maszynie', 'Biceps', 'Maszyna', 'Ramiona przylegają do podparcia.'],
+  ['Uginanie młotkowe z liną', 'Biceps', 'Wyciąg', 'Kciuki do góry, łokcie przy tułowiu.'],
+  ['Prostowanie ramion na maszynie', 'Triceps', 'Maszyna', 'Łokcie za sobą, barki nisko.'],
+  ['Pompki na poręczach z odciążeniem', 'Triceps', 'Maszyna', 'Im większy ciężar na stosie, tym łatwiej.'],
+  ['Brzuszki na maszynie', 'Brzuch', 'Maszyna', 'Zwijaj tułów, nie ciągnij rękami.'],
+  ['Drwal na wyciągu', 'Brzuch', 'Wyciąg', 'Obracaj tułów i biodra razem, ramiona prawie proste.'],
 ]
 const KINDS = { X: 'Na mieście i słodycze', M: 'Mięso i ryby', N: 'Nabiał i jajka', S: 'Strączki i zamienniki mięsa', Z: 'Zboża i ziemniaki', W: 'Warzywa', O: 'Owoce', T: 'Tłuszcze i orzechy', B: 'Odżywki białkowe', I: 'Inne' }
 // [nazwa, kcal, białko, tłuszcz, węglowodany, rodzaj] na 100 g; wartości przybliżone
