@@ -41,8 +41,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin',
       ...(process.env.COOKIE_SECURE === '1' && { 'Strict-Transport-Security': 'max-age=31536000' }),
     })
     next()
@@ -250,15 +250,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
       FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
   api.get('/photos/:id', async (req, res) => {
-    const p = db.get('SELECT p.jpeg, p.file, p.user_id, COALESCE(r.client_id, m.client_id, p.user_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
+    const p = db.get('SELECT p.jpeg, p.file, p.audio, p.user_id, COALESCE(r.client_id, m.client_id, p.user_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     if (!p.user_id || ![req.user.id, req.user.trainer_id].includes(p.user_id)) clientOf(req, p.client_id)
     // Przeglądarka zachowuje zdjęcie, ale przed pokazaniem pyta nas o dostęp; bez zmian nie pobieramy go drugi raz z magazynu
     const tag = `"${sha(p.file || Buffer.from(p.jpeg)).slice(0, 32)}"`
     res.set({ 'Cache-Control': p.user_id ? 'private, max-age=86400' : 'private, no-cache', ETag: tag })
     if (req.headers['if-none-match'] === tag) return res.status(304).end()
     let jpeg = p.jpeg
-    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia. Spróbuj ponownie.') }
-    res.type('jpeg').send(Buffer.from(jpeg))
+    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, `Nie udało się pobrać ${p.audio ? 'nagrania' : 'zdjęcia'}. Spróbuj ponownie.`) }
+    res.type(p.audio || 'jpeg').send(Buffer.from(jpeg))
   })
   const watching = new Map() // kto ma teraz otwarty czat, tego nie powiadamiamy o każdej wiadomości
   api.get('/messages/:client', (req, res) => {
@@ -266,7 +266,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (push) watching.set(`${req.user.id}/${c.id}`, Date.now())
     const mine = req.user.role === 'trainer' ? 1 : 0
     db.run('UPDATE messages SET read = 1 WHERE client_id = ? AND from_trainer = ? AND read = 0', c.id, 1 - mine)
-    res.json(db.all('SELECT * FROM (SELECT id, text, sent, read, from_trainer = ? AS mine, (SELECT p.id FROM photos p WHERE p.message_id = messages.id) AS photo FROM messages WHERE client_id = ? AND id < ? ORDER BY id DESC LIMIT 200) ORDER BY id', mine, c.id, req.query.before ? idOf(req.query.before) : Number.MAX_SAFE_INTEGER))
+    res.json(db.all('SELECT * FROM (SELECT m.id, text, sent, read, from_trainer = ? AS mine, CASE WHEN p.audio IS NULL THEN p.id END AS photo, CASE WHEN p.audio IS NOT NULL THEN p.id END AS voice, p.seconds FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT 200) ORDER BY id', mine, c.id, req.query.before ? idOf(req.query.before) : Number.MAX_SAFE_INTEGER))
   })
   // SQLite nie rozróżnia wielkości liter tylko w ASCII, więc polskie znaki porównujemy tutaj
   const plain = (s) => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -274,17 +274,19 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.client), t = plain(v.text(req.query.q, 'szukany tekst', { max: 100 })), mine = req.user.role === 'trainer' ? 1 : 0
     res.json(db.all("SELECT id, text, sent, from_trainer = ? AS mine FROM messages WHERE client_id = ? AND text != '' ORDER BY id DESC", mine, c.id).filter((m) => plain(m.text).includes(t)).slice(0, 50))
   })
-  api.post('/messages/:client', (req, res, next) => req.body.photo ? chatPhotos(req, res, next) : next(), (req, res) => {
+  api.post('/messages/:client', (req, res, next) => req.body.photo || req.body.audio ? chatPhotos(req, res, next) : next(), (req, res) => {
     const c = clientOf(req, req.params.client), jpeg = req.body.photo ? v.photo(req.body.photo) : null
-    if (jpeg && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
+    const voice = !jpeg && req.body.audio ? { ...v.voice(req.body.audio), seconds: v.num(req.body.seconds, 'czas', { min: 1, max: 125, int: true }) } : null
+    if ((jpeg || voice) && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
     const id = db.tx(() => {
-      const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!jpeg }), sent: now() })
+      const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!(jpeg || voice) }), sent: now() })
       if (jpeg) db.insert('photos', { message_id: mid, jpeg })
+      if (voice) db.insert('photos', { message_id: mid, jpeg: voice.data, audio: voice.audio, seconds: voice.seconds })
       return mid
     })
-    if (jpeg) files?.sync()
+    if (jpeg || voice) files?.sync()
     const toClient = req.user.role === 'trainer', to = toClient ? c.id : c.trainer_id
-    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
+    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, voice ? 'Nowa wiadomość głosowa' : jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
     res.status(201).json({ id })
   })
   // Spotkanie jako plik do kalendarza w telefonie
@@ -371,7 +373,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
-    wiadomosci: db.all('SELECT sent, from_trainer, text FROM messages WHERE client_id = ? ORDER BY id', u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
+    wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   const attach = (res, name, type, text) => { res.set({ 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Type': type }); res.send(text) }
 
@@ -640,7 +642,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
     COALESCE(NULLIF(u.weekly, 0), (SELECT ${perWeek} FROM plans p WHERE p.client_id = u.id AND p.active = 1), 0) AS week_goal,
     (SELECT COUNT(*) FROM messages m WHERE m.client_id = u.id AND m.from_trainer = 0 AND m.read = 0) AS unread,
-    (SELECT CASE m.text WHEN '' THEN 'Zdjęcie' ELSE m.text END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
+    (SELECT CASE WHEN m.text != '' THEN m.text WHEN EXISTS (SELECT 1 FROM photos p WHERE p.message_id = m.id AND p.audio IS NOT NULL) THEN 'Wiadomość głosowa' ELSE 'Zdjęcie' END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, day(), day(), monday(), req.user.id)))
   api.post('/clients', (req, res) => {

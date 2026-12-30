@@ -159,6 +159,9 @@ const MIGRATIONS = [
   // Jednorazowe zadanie od trenera; done to chwila odhaczenia
   `CREATE TABLE tasks (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, due TEXT, done TEXT, reminded INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
    CREATE INDEX tasks_client ON tasks (client_id);`,
+  // Wiadomość głosowa leży tam, gdzie zdjęcia (kolumna jpeg to po prostu treść pliku); audio to jej rodzaj, np. audio/mp4
+  `ALTER TABLE photos ADD COLUMN audio TEXT;
+   ALTER TABLE photos ADD COLUMN seconds INTEGER;`,
 ]
 
 export function openDb(path) {

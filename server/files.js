@@ -17,9 +17,9 @@ export function sign({ method, url, body = '', region, keyId, key, at = new Date
 
 export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
   const base = `${endpoint.replace(/\/+$/, '')}/${bucket}/`
-  async function call(method, name, body) {
+  async function call(method, name, body, type = 'image/jpeg') {
     const url = base + name
-    const r = await fetch(url, { method, body, headers: { ...sign({ method, url, body, region, keyId, key }), ...(body && { 'content-type': 'image/jpeg' }) }, signal: AbortSignal.timeout(30e3) })
+    const r = await fetch(url, { method, body, headers: { ...sign({ method, url, body, region, keyId, key }), ...(body && { 'content-type': type }) }, signal: AbortSignal.timeout(30e3) })
     if (r.ok || (method === 'DELETE' && r.status === 404)) return r
     throw new Error(`Magazyn zdjęć: ${method} ${r.status} ${(await r.text()).match(/<Code>([^<]*)/)?.[1] || ''}`)
   }
@@ -29,11 +29,11 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
   }
   async function move() {
     // Po jednym, żeby nie trzymać wielu zdjęć w pamięci małego serwera
-    for (let p; (p = db.get("SELECT id, jpeg FROM photos WHERE file IS NULL AND user_id IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
-      const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.jpg`
+    for (let p; (p = db.get("SELECT id, jpeg, audio FROM photos WHERE file IS NULL AND user_id IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
+      const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.${p.audio ? p.audio.split('/')[1] : 'jpg'}`
       // Nazwę zapisujemy przed wysłaniem: gdy serwer padnie w połowie, plik bez właściciela zostanie skasowany
       db.run('INSERT INTO file_trash VALUES (?)', name)
-      const v = (await call('PUT', name, Buffer.from(p.jpeg))).headers.get('x-amz-version-id')
+      const v = (await call('PUT', name, Buffer.from(p.jpeg), p.audio || undefined)).headers.get('x-amz-version-id')
       // Wersja jest potrzebna, żeby później usunąć plik naprawdę, a nie tylko go ukryć
       const file = v && v !== 'null' ? `${name}?versionId=${encodeURIComponent(v)}` : name
       // Zdjęcie mogło zniknąć w trakcie wysyłania: wtedy plik od razu idzie do usunięcia

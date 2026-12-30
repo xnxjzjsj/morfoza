@@ -376,6 +376,9 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
     down = true; await t.get(`/photos/${ids[0]}`, 502)
     const url = `${base}/photos/${ids[0]}`, hdr = { cookie: t.cookie() }; down = false; const tag = (await fetch(url, { headers: hdr })).headers.get('etag'); down = true
     assert.equal((await fetch(url, { headers: { ...hdr, 'if-none-match': tag } })).status, 304); assert.equal((await fetch(url, { headers: { 'if-none-match': tag } })).status, 401)
+    down = false; const mid = (await c.post(`/messages/${id}`, { text: '', audio: 'data:audio/mp4;base64,' + Buffer.from('0000ftypisom').toString('base64'), seconds: 3 })).id; await files.sync(); assert.equal(store.size, 3); assert.ok([...store.keys()].some((k) => k.endsWith('.mp4')))
+    const note = (await t.get(`/messages/${id}`))[0], r = await fetch(`${base}/photos/${note.voice}`, { headers: hdr }); assert.equal(r.headers.get('content-type'), 'audio/mp4'); assert.equal(await r.text(), '0000ftypisom'); await other.t.get(`/photos/${note.voice}`, 404)
+    await c.del(`/messages/${id}/${mid}`); await files.sync(); assert.equal(store.size, 2); down = true
     await t.del(`/clients/${id}`); await files.sync(); assert.equal(store.size, 2) // nie udało się skasować: ponowimy
     down = false; await files.sync(); assert.equal(store.size, 0); assert.equal(db.get('SELECT COUNT(*) AS n FROM file_trash').n, 0)
   } finally { console.error = err; s.close(); s3.close(); base = old }
@@ -751,4 +754,14 @@ test('rodzaje serii: rozgrzewka nie bije rekordu, zapas i podział planu zostaj�
   assert.deepEqual((await c.post('/my/workouts', one([{ w: 90, r: 5, t: 'w' }]))).records, []); await c.post('/my/workouts', one([{ w: 1, r: 1, rir: 11 }]), 400)
   const item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '5', rir: '', rest: 90, note: '' }, p = await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', items: [{ ...item, part: 'warm', last: 'f' }, { ...item, part: 'inna', last: 'w' }] }] } })
   const [x, y] = (await t.get(`/plans/${p.id}`)).data.days[0].items; assert.deepEqual([x.part, x.last, 'part' in y, 'last' in y], ['warm', 'f', false, false])
+})
+
+test('wiadomości głosowe: format z treści, limit, dostęp i podpis na liście', async () => {
+  const { t, c, id } = await pair(), rec = (type, body) => `data:audio/${type};base64,` + Buffer.from(body, 'latin1').toString('base64'), webm = '\x1a\x45\xdf\xa3abc'
+  await c.post(`/messages/${id}`, { text: '', audio: rec('webm;codecs=opus', webm), seconds: 12 })
+  const [m] = await t.get(`/messages/${id}`); assert.deepEqual([m.photo, m.seconds, m.text, m.mine], [null, 12, '', 0]); assert.ok(m.voice)
+  assert.equal((await t.get('/clients')).find((x) => x.id === id).last_message, 'Wiadomość głosowa')
+  for (const audio of ['x', 5, {}, rec('webm', '<html>'), rec('mpeg', webm), rec('webm', webm + 'a'.repeat(1.5e6))]) await c.post(`/messages/${id}`, { text: '', audio, seconds: 5 }, 400)
+  for (const seconds of [0, 500, undefined]) await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds }, 400)
+  assert.equal((await c.get('/my/export')).wiadomosci[0].zalacznik, 'nagranie'); await c.put('/my/consent', { given: false }); await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds: 5 }, 403)
 })

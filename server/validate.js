@@ -133,6 +133,14 @@ export function photos(v) {
     return [side, photo(s)]
   })
 }
+// Nagranie z czatu: rodzaj sprawdzamy po treści, nie po deklaracji
+export function voice(s) {
+  const m = typeof s === 'string' && s.match(/^data:audio\/(mp4|webm|ogg)(?:;[\w=.,"+ -]{0,60})*;base64,([A-Za-z0-9+/=]+)$/), data = m && Buffer.from(m[2], 'base64')
+  const kind = data && (data.toString('latin1', 4, 8) === 'ftyp' ? 'mp4' : data.toString('hex', 0, 4) === '1a45dfa3' ? 'webm' : data.toString('latin1', 0, 4) === 'OggS' ? 'ogg' : '')
+  if (!kind) bad('Nagranie ma nieznany format.')
+  if (data.length > 1.5e6) bad('Nagranie jest za długie.')
+  return { audio: `audio/${kind}`, data }
+}
 export function photo(s, max = 2e6) {
   const m = typeof s === 'string' && s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)
   const buf = m && Buffer.from(m[1], 'base64')
