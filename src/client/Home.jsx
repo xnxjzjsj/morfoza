@@ -5,20 +5,23 @@ import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, 
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { Away, DownloadLink, goalWay, KindPick, MealCheck, PushNotice, useKind } from '../shared.jsx'
+import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PushNotice, useKind } from '../shared.jsx'
 
 export const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
 export const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (dr.planId === d.plan?.id && dr.updated === d.plan.updated))
 
+const openTasks = (d) => (d.tasks || []).filter((t) => !t.done)
+const taskWhen = (t) => t.done ? `Zrobione ${dLong(t.done)}` : !t.due ? 'Bez terminu' : t.due < iso() ? `Po terminie: ${dLong(t.due)}` : t.due === iso() ? 'Termin mija dzisiaj' : `Do: ${dWeek(t.due)}`
 // Rzeczy, które czekają na podopiecznego: najważniejsza na stronie głównej, wszystkie pod dzwonkiem
 export function waitingFor(d) {
-  const today = iso()
+  const today = iso(), left = openTasks(d)
   return [d.privacy && !d.consent && ['/konto', 'alert', d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu', d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'],
     d.nextReport <= today && ['/raport', 'report', 'Czas na raport', d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`],
     d.consent && !d.intake && d.workouts.length < 5 && ['/ankieta', 'edit', 'Wypełnij ankietę startową', 'Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.'],
     ...d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3)).map((p) => ['/platnosci', 'money', `${p.title}: ${zl(p.amount)}`, `Termin: ${dLong(p.due)}`]),
-    ...d.events.filter((e) => e.answer !== 'ask' && !e.answer).slice(0, 3).map((e) => ['/spotkania', 'cal', `Potwierdź: ${e.title}`, `${dWeek(e.date)}, ${e.time}`])].filter(Boolean)
+    ...d.events.filter((e) => e.answer !== 'ask' && !e.answer).slice(0, 3).map((e) => ['/spotkania', 'cal', `Potwierdź: ${e.title}`, `${dWeek(e.date)}, ${e.time}`]),
+    left.length > 0 && ['/nawyki', 'check', left.length > 1 ? `Zadania od trenera: ${left.length}` : left[0].text, left.length > 1 ? left[0].text : taskWhen(left[0])]].filter(Boolean)
 }
 const Strip = ({ x: [to, icon, title, sub] }) => <Link className="notice dark" to={to}><Icon n={icon} /><span><b>{title}</b><small>{sub}</small></span><Icon n="right" /></Link>
 
@@ -27,7 +30,7 @@ export function Today({ d, user, draftKey, unread }) {
   const [bell, setBell] = useState(false), todo = waitingFor(d), first = user.name.split(' ')[0]
   return <><Top name={first} photo={user.photo} line="to Twój dzień!"><Key n="bell" label="Powiadomienia" count={todo.length + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Spotkania" count={d.events.length} to="/spotkania" /></Top>
     <Reel label="Dzisiaj">{[<TrainCard key="t" d={d} draftKey={draftKey} />, d.diet && <DietCard key="d" d={d} />, d.habits.length > 0 && <HabitsCard key="h" all={d.habits} />, <WeightCard key="w" d={d} />]}</Reel>
-    <Tiles label="Na skróty" list={[['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suple', suppsLeft(d)], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy']]} />
+    <Tiles label="Na skróty" list={[['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suple', suppsLeft(d)], ['/nawyki', 'flame', 'Nawyki', openTasks(d).length], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy']]} />
     {isAway(d.away) && <Strip x={['/trener', 'cal', `Przerwa do ${dLong(d.away.to)}`, 'Bez przypomnień o treningu i raporcie.']} />}{todo.slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<PushNotice user={user} />
     {bell && <Modal title="Powiadomienia" onClose={() => setBell(false)}><div className="stack tight">{unread > 0 && <Strip x={['/czat', 'chat', 'Nowa wiadomość od trenera', `Nieprzeczytane: ${unread}`]} />}{todo.map((x) => <Strip key={x[0] + x[2]} x={x} />)}{!todo.length && !unread && <Empty title="Nic nie czeka">Wszystko na dziś masz ogarnięte.</Empty>}<PushNotice user={user} /><Link className="link center" to="/konto">Ustawienia powiadomień</Link></div></Modal>}</>
 }
@@ -83,10 +86,15 @@ const KINDS = [[/krok|spacer|chod|bieg|rower/i, 'walk'], [/wod|płyn|nawod|napoj
 const habitIcon = (name) => KINDS.find(([re]) => re.test(name))?.[1] || 'heart'
 export function Habits({ d }) {
   const today = iso(), week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)), [at, setAt] = useState(today), due = (x) => d.habits.filter((h) => habitOn(h, x) || h.logs[x] > 0), list = due(at)
-  return <><Head title="Nawyki" />{!d.habits.length ? <Empty title="Nie masz jeszcze nawyków">Trener może dodać na przykład kroki, wodę albo sen.</Empty> : <>
+  return <><Head title="Nawyki" /><Tasks list={d.tasks || []} />{!d.habits.length ? d.tasks?.length ? null : <Empty title="Nie masz jeszcze nawyków">Trener może dodać na przykład kroki, wodę albo sen.</Empty> : <>
     <div className="days" role="group" aria-label="Dzień">{week.map((x) => <button type="button" key={x} aria-pressed={x === at} aria-label={x === today ? 'Dzisiaj' : dWeek(x)} onClick={() => setAt(x)}><small>{toDate(x).toLocaleDateString('pl-PL', { weekday: 'short' }).replace('.', '')}</small><b className="num">{Number(x.slice(8))}</b><i className={due(x).length && due(x).every((h) => (h.logs[x] ?? 0) >= h.target) ? 'on' : ''} /></button>)}</div>
     <div className="stack tight">{list.map((h) => <Habit away={d.away} key={h.id + at} h={h} date={at} from={week[0]} tone={TONES[d.habits.indexOf(h) % TONES.length]} />)}{!list.length && <Empty title="Na ten dzień nie ma nawyków" />}</div>
     <h2 className="sec">Ostatnie 30 dni</h2><section className="panel"><ul className="rows">{d.habits.map((h, i) => { const x = habitScore(h, addDays(today, -29), today, d.away); return <li key={h.id} style={{ '--tone': TONES[i % TONES.length] }}><span><b>{h.name}</b><small>{h.dow?.length ? dowText(h) : 'codziennie'}</small></span><span className="num">{x.hit} z {x.of}</span><Ring value={x.of ? x.hit / x.of : 0} size={50}><small className="num">{x.of ? Math.round(x.hit / x.of * 100) : 0}%</small></Ring></li> })}</ul></section></>}</>
+}
+// Jednorazowe rzeczy od trenera; odhaczenie działa też bez zasięgu
+function Tasks({ list }) {
+  const send = useContext(SaveCtx)
+  return list.length > 0 && <section className="panel jobs"><h2>Zadania od trenera</h2>{list.map((t) => <label className={'check' + (t.done ? ' off' : '')} key={t.id}><input type="checkbox" checked={!!t.done} onChange={(e) => send(`/my/tasks/${t.id}`, { on: e.target.checked })} /><span><span className="pre">{linkify(t.text)}</span><small className={!t.done && t.due < iso() && t.due ? 'late' : ''}>{taskWhen(t)}</small></span></label>)}</section>
 }
 function Habit({ h, date, from, tone, away }) {
   const v = h.logs[date] ?? 0, [val, setVal] = useState(v), send = useContext(SaveCtx), x = habitScore(h, from, iso(), away)

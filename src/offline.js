@@ -94,6 +94,7 @@ export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
     const all = [...new Set((d.diet?.data.supps || []).map(suppKey))], done = (d.supps?.find((x) => x.date === date)?.done || []).filter((x) => x !== body.supp && all.includes(x))
     return all.includes(body.supp) ? { ...d, supps: put(d.supps, { date, total: all.length, done: body.on ? [...done, body.supp] : done }) } : d
   }
+  if (path.startsWith('/my/tasks/')) return { ...d, tasks: d.tasks?.map((t) => path === `/my/tasks/${t.id}` ? { ...t, done: body.on ? t.done || new Date().toISOString() : null } : t) }
   if (path === '/my/meals') {
     if (d.diet?.id !== body.diet) return d
     const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), valid = mealsOn(d.diet.data, body.kind).map((m) => m.k), done = (row?.done || []).filter((k) => k !== body.meal && valid.includes(k))

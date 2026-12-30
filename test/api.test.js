@@ -272,6 +272,9 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     // nowy termin płatności przypomina się od nowa
     const pay = (await t.get('/payments'))[0]; await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(-1) }); await t.put(`/payments/${pay.id}`, { clientId: id, title: 'Miesiąc', amount: 349, due: back(0) }); app.remind(12); assert.deepEqual(sent(), ['klient: Dzisiaj mija termin płatności'])
     assert.equal('reminded' in await t.get(`/clients/${id}`), false)
+    // Zadanie: od razu po dodaniu i raz w dniu terminu, a po zmianie samej treści bez powtórki
+    sent(); const job = (await t.post(`/clients/${id}/tasks`, { text: 'Badania', due: back(0) })).id; assert.deepEqual(sent(), ['klient: Nowe zadanie od trenera']); app.remind(12); await t.put(`/tasks/${job}`, { text: 'Badania krwi', due: back(0) }); app.remind(12); assert.deepEqual(sent(), ['klient: Dzisiaj mija termin zadania'])
+    await t.put(`/tasks/${job}`, { text: 'Badania', due: back(-1) }); await t.put(`/tasks/${job}`, { text: 'Badania', due: back(0) }); await c.put(`/my/tasks/${job}`, { on: true }); app.remind(12); assert.deepEqual(sent(), [])
     await c.post('/push/test', {}, 200); assert.deepEqual(sent(), ['klient: Powiadomienia działają'])
     // wyciszone rodzaje; trener nie wyciszy tego, czego nie dostaje, a wycofanie zgody przychodzi zawsze
     await c.put('/push/kinds', { muted: 'x' }, 400); assert.deepEqual(await c.put('/push/kinds', { muted: ['chat', 'obcy'] }), ['chat']); assert.deepEqual((await c.get('/me')).muted, ['chat'])
@@ -723,4 +726,16 @@ test('obiekt zamiast liczby, numeru albo hasła to zwykła odmowa, nie błąd se
   await c.post('/my/workouts', { date: back(0), day: 'A', items: set('  ', ' ') }, 400); await c.post('/my/workouts', { date: back(0), day: 'A', items: set('', ' 5 ') })
   await t.post('/events', { clientId: odd, title: 'x', date: back(-1), time: '10:00', minutes: 30 }, 404)
   await agent().post('/login', { email: odd, password: odd }, 401); await agent().post('/recover', { email: odd, code: odd, password: 'haslo1234' }, 401)
+})
+
+test('zadania: trener zleca, podopieczny odhacza, po terminie widać je na pulpicie', async () => {
+  const { t, c, id } = await pair(), home = async () => (await c.get('/my/home')).tasks, late = async () => (await t.get('/dashboard')).alerts.filter((a) => a.kind === 'task')
+  const a = (await t.post(`/clients/${id}/tasks`, { text: ' Kup wagę ', due: back(1) })).id, b = (await t.post(`/clients/${id}/tasks`, { text: 'Badania', due: '' })).id
+  assert.deepEqual(await home(), [{ id: a, text: 'Kup wagę', due: back(1), done: null }, { id: b, text: 'Badania', due: null, done: null }]); assert.deepEqual((await late()).map((x) => [x.clientId, x.detail, x.tab]), [[id, back(1), 'nawyki']])
+  await t.post(`/clients/${id}/tasks`, { text: '' }, 400); await t.post(`/clients/${id}/tasks`, { text: 'x', due: 'jutro' }, 400)
+  await c.put(`/my/tasks/${a}`, { on: true }); const done = (await home())[1].done; assert.ok(done); await c.put(`/my/tasks/${a}`, { on: true }); assert.equal((await home())[1].done, done); assert.equal((await late()).length, 0)
+  await c.put(`/my/tasks/${a}`, { on: false }); assert.equal((await home())[0].done, null)
+  await t.put(`/tasks/${a}`, { text: 'Kup wagę kuchenną', due: back(-2) }); assert.deepEqual((await t.get(`/clients/${id}`)).tasks[0], { id: a, text: 'Kup wagę kuchenną', due: back(-2), done: null }); assert.equal((await late()).length, 0)
+  const o = await pair(); await o.t.put(`/tasks/${a}`, { text: 'x' }, 404); await o.t.del(`/tasks/${a}`, 404); await o.c.put(`/my/tasks/${a}`, { on: true }, 404); await o.t.post(`/clients/${id}/tasks`, { text: 'x' }, 404)
+  await t.del(`/tasks/${a}`); assert.deepEqual((await home()).map((x) => x.id), [b])
 })

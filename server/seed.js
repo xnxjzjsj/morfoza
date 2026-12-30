@@ -59,6 +59,7 @@ db.tx(() => {
       const h = db.insert('habits', { client_id: id, name: hn, target, unit })
       for (let i = 1; i < 21; i++) db.insert('habit_logs', { habit_id: h, date: day(-i), value: +(target * (.75 + ((i * 3 + k) % 5) * .1)).toFixed(target < 100 ? 1 : 0) })
     }
+    if (k === 0) for (const [text, due, done] of [['Kup wagę kuchenną i zważ posiłki z jednego dnia', day(2), null], ['Zapisz się na badanie krwi: morfologia i ferrytyna', null, null], ['Nagraj przysiad z boku i wyślij na czacie', day(-3), at(-4)]]) db.insert('tasks', { client_id: id, text, due, done, created: at(-6) })
     for (let m = 2; m >= 0; m--) if (m * 30 < ago) db.insert('payments', { trainer_id: t, client_id: id, title: 'Prowadzenie online, miesiąc', amount: 34900 + k * 5000, due: day(-m * 30 - 3 + (m ? 0 : k * 3)), paid: m || k === 1 ? day(-m * 30 - 3) : null })
     db.insert('messages', { client_id: id, from_trainer: 1, text: 'Hej! Plan jest już w aplikacji. Daj znać, jeśli coś będzie niejasne.', sent: at(-6), read: 1 })
     db.insert('messages', { client_id: id, from_trainer: 0, text: ['Czy w piątek mogę zamienić wykroki na suwnicę?', 'Dzięki, wszystko jasne.', 'Przepraszam za ciszę, wracam w poniedziałek.', 'Super, dziękuję!'][k], sent: at(-1, 16 + k % 3), read: k === 0 || k === 2 ? 0 : 1 })

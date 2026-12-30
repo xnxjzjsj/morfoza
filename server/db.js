@@ -156,6 +156,9 @@ const MIGRATIONS = [
   `CREATE TABLE supp_logs (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, done TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
   // Przerwa we współpracy (urlop, choroba): ostatnia ustalona, także już zakończona
   `ALTER TABLE users ADD COLUMN away_from TEXT; ALTER TABLE users ADD COLUMN away_to TEXT;`,
+  // Jednorazowe zadanie od trenera; done to chwila odhaczenia
+  `CREATE TABLE tasks (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, due TEXT, done TEXT, reminded INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
+   CREATE INDEX tasks_client ON tasks (client_id);`,
 ]
 
 export function openDb(path) {
