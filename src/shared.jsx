@@ -1,3 +1,4 @@
+import { canClip, Clip, ClipDialog } from './Clip.jsx'
 import { canRecord, RecordRow, useRecorder, VoiceNote } from './Voice.jsx'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -48,7 +49,8 @@ export function Chat({ clientId, onRead, trainer }) {
   // Gdy wysunie się klawiatura, rozmowa zostaje na ostatniej wiadomości; wysłanie nie chowa klawiatury
   useEffect(() => { const b = box.current; if (!b || !window.ResizeObserver) return; let h = b.clientHeight; const o = new ResizeObserver(() => { if (b.scrollHeight - b.scrollTop - h < 60) b.scrollTop = b.scrollHeight; h = b.clientHeight }); o.observe(b); return () => o.disconnect() }, [])
   const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
-  const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setPic(await toJpeg(f))) }
+  const [film, setFilm] = useState(null)
+  const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f?.type.startsWith('video/')) setFilm(f); else if (f) run(async () => setPic(await toJpeg(f))) }
   const rec = useRecorder(), say = () => run(async () => { const voice = await rec.finish(); await post(`/messages/${clientId}`, { text: '', ...voice }, { timeout: 120e3 }); rec.cancel(); q.reload() })
   const drop = async (m) => { if (await ask('Usunąć tę wiadomość? Zniknie po obu stronach.', 'Usuń wiadomość')) run(() => del(`/messages/${clientId}/${m.id}`).then(() => { setOld((o) => ({ ...o, list: o.list.filter((x) => x.id !== m.id) })); return q.reload() }), 'Usunięto') }
   return <div className="chat">
@@ -58,11 +60,12 @@ export function Chat({ clientId, onRead, trainer }) {
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
-        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <Photo id={m.photo} label={`Zdjęcie, ${dTime(m.sent)}`} onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} />}{m.voice && <VoiceNote id={m.voice} seconds={m.seconds} />}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
+        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <Photo id={m.photo} label={`Zdjęcie, ${dTime(m.sent)}`} onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} />}{m.video && <Clip id={m.video} seconds={m.seconds} />}{m.voice && <VoiceNote id={m.voice} seconds={m.seconds} />}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
       <div ref={end} /></> }}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
+    {film && <ClipDialog file={film} clientId={clientId} about={text} onSent={() => { setText(''); q.reload() }} onClose={() => setFilm(null)} />}
     {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
-    {rec.on ? <RecordRow rec={rec} busy={busy} onSend={say} /> : <form className="compose" onSubmit={send}><label className="btn" title="Dodaj zdjęcie"><Icon n="image" /><input className="sr" type="file" accept="image/*" aria-label="Dodaj zdjęcie" disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
+    {rec.on ? <RecordRow rec={rec} busy={busy} onSend={say} /> : <form className="compose" onSubmit={send}><label className="btn" title={canClip ? 'Dodaj zdjęcie lub film' : 'Dodaj zdjęcie'}><Icon n="image" /><input className="sr" type="file" accept={canClip ? 'image/*,video/*' : 'image/*'} aria-label={canClip ? 'Dodaj zdjęcie lub film' : 'Dodaj zdjęcie'} disabled={busy} onChange={pick} /></label><textarea rows={1} aria-label="Treść wiadomości" placeholder="Napisz wiadomość" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
       {canRecord && !text.trim() && !pic ? <button type="button" className="btn primary" disabled={busy} aria-label="Nagraj wiadomość głosową" title="Nagraj wiadomość głosową" onClick={rec.start}><Icon n="mic" /></button> : <button className="btn primary" disabled={busy || !(text.trim() || pic)} aria-label="Wyślij" onMouseDown={(e) => e.preventDefault()}><Icon n="send" /></button>}</form>}
   </div>

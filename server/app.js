@@ -161,12 +161,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   }
   const turnOn = (t, id, clientId) => { db.run(`UPDATE ${t} SET active = 0 WHERE client_id = ?`, clientId); db.run(`UPDATE ${t} SET active = 1, starts = NULL, since = ? WHERE id = ?`, day(), id) }
   const byUser = (req) => req.user.id
-  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser)
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
   // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
   if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
   api.use('/my/reports', json('9mb'))
-  api.use('/messages', json('3mb'))
+  api.use('/messages', json('13mb'))
   api.use(json('1mb'), body)
   const confirmed = async (req) => { if (!await checkPassword(str(req.body.password).slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
   api.get('/me', (req, res) => { extendSession(db, req, res); res.json(me(req.user)) })
@@ -257,7 +257,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.set({ 'Cache-Control': p.user_id ? 'private, max-age=86400' : 'private, no-cache', ETag: tag })
     if (req.headers['if-none-match'] === tag) return res.status(304).end()
     let jpeg = p.jpeg
-    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, `Nie udało się pobrać ${p.audio ? 'nagrania' : 'zdjęcia'}. Spróbuj ponownie.`) }
+    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, `Nie udało się pobrać ${p.audio?.startsWith('video') ? 'filmu' : p.audio ? 'nagrania' : 'zdjęcia'}. Spróbuj ponownie.`) }
     res.type(p.audio || 'jpeg').send(Buffer.from(jpeg))
   })
   const watching = new Map() // kto ma teraz otwarty czat, tego nie powiadamiamy o każdej wiadomości
@@ -266,7 +266,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (push) watching.set(`${req.user.id}/${c.id}`, Date.now())
     const mine = req.user.role === 'trainer' ? 1 : 0
     db.run('UPDATE messages SET read = 1 WHERE client_id = ? AND from_trainer = ? AND read = 0', c.id, 1 - mine)
-    res.json(db.all('SELECT * FROM (SELECT m.id, text, sent, read, from_trainer = ? AS mine, CASE WHEN p.audio IS NULL THEN p.id END AS photo, CASE WHEN p.audio IS NOT NULL THEN p.id END AS voice, p.seconds FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT 200) ORDER BY id', mine, c.id, req.query.before ? idOf(req.query.before) : Number.MAX_SAFE_INTEGER))
+    res.json(db.all(`SELECT * FROM (SELECT m.id, text, sent, read, from_trainer = ? AS mine, CASE WHEN p.audio IS NULL THEN p.id END AS photo, CASE WHEN p.audio LIKE 'audio/%' THEN p.id END AS voice, CASE WHEN p.audio LIKE 'video/%' THEN p.id END AS video, p.seconds FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT 200) ORDER BY id`, mine, c.id, req.query.before ? idOf(req.query.before) : Number.MAX_SAFE_INTEGER))
   })
   // SQLite nie rozróżnia wielkości liter tylko w ASCII, więc polskie znaki porównujemy tutaj
   const plain = (s) => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -274,19 +274,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.client), t = plain(v.text(req.query.q, 'szukany tekst', { max: 100 })), mine = req.user.role === 'trainer' ? 1 : 0
     res.json(db.all("SELECT id, text, sent, from_trainer = ? AS mine FROM messages WHERE client_id = ? AND text != '' ORDER BY id DESC", mine, c.id).filter((m) => plain(m.text).includes(t)).slice(0, 50))
   })
-  api.post('/messages/:client', (req, res, next) => req.body.photo || req.body.audio ? chatPhotos(req, res, next) : next(), (req, res) => {
+  api.post('/messages/:client', (req, res, next) => req.body.video ? clips(req, res, next) : req.body.photo || req.body.audio ? chatPhotos(req, res, next) : next(), async (req, res) => {
     const c = clientOf(req, req.params.client), jpeg = req.body.photo ? v.photo(req.body.photo) : null
     const voice = !jpeg && req.body.audio ? { ...v.voice(req.body.audio), seconds: v.num(req.body.seconds, 'czas', { min: 1, max: 125, int: true }) } : null
-    if ((jpeg || voice) && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
-    const id = db.tx(() => {
-      const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text: v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!(jpeg || voice) }), sent: now() })
+    const film = !jpeg && !voice && req.body.video ? { ...v.clip(req.body.video), seconds: v.num(req.body.seconds, 'czas', { min: 1, max: 35, int: true }) } : null, clip = voice || film
+    if ((jpeg || clip) && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
+    const text = v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!(jpeg || clip) })
+    const save = (file) => {
+      const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text, sent: now() })
       if (jpeg) db.insert('photos', { message_id: mid, jpeg })
-      if (voice) db.insert('photos', { message_id: mid, jpeg: voice.data, audio: voice.audio, seconds: voice.seconds })
+      if (clip) db.insert('photos', { message_id: mid, jpeg: file ? Buffer.alloc(0) : clip.data, audio: clip.audio, seconds: clip.seconds, ...(file && { file }) })
       return mid
-    })
+    }
+    let id
+    if (film && files) try { id = await files.direct(film.data, film.audio, save) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się zapisać filmu. Spróbuj ponownie.') }
+    else id = db.tx(() => save())
     if (jpeg || voice) files?.sync()
     const toClient = req.user.role === 'trainer', to = toClient ? c.id : c.trainer_id
-    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, voice ? 'Nowa wiadomość głosowa' : jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
+    if (Date.now() - (watching.get(`${to}/${c.id}`) || 0) > 8e3) notify(to, film ? 'Nowy film' : voice ? 'Nowa wiadomość głosowa' : jpeg ? 'Nowe zdjęcie' : 'Nowa wiadomość', `Od: ${req.user.name}`, toClient ? '/czat' : `/wiadomosci/${c.id}`, `czat-${c.id}`)
     res.status(201).json({ id })
   })
   // Spotkanie jako plik do kalendarza w telefonie
@@ -327,7 +332,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       .map((h) => ({ ...h, dow: JSON.parse(h.dow), logs: Object.fromEntries(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l.value])) }))
   }
   // Ważenia między raportami; waga z raportu dokłada się dopiero w przeglądarce
-  const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
+  const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, topic, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
   const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => parse(r, 'items'))
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
@@ -373,7 +378,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
-    wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
+    wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
   const cell = (x) => `"${String(x ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`, pl = (n) => n == null ? '' : String(n).replace('.', ',')
@@ -661,7 +666,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
     COALESCE(NULLIF(u.weekly, 0), (SELECT ${perWeek} FROM plans p WHERE p.client_id = u.id AND p.active = 1), 0) AS week_goal,
     (SELECT COUNT(*) FROM messages m WHERE m.client_id = u.id AND m.from_trainer = 0 AND m.read = 0) AS unread,
-    (SELECT CASE WHEN m.text != '' THEN m.text WHEN EXISTS (SELECT 1 FROM photos p WHERE p.message_id = m.id AND p.audio IS NOT NULL) THEN 'Wiadomość głosowa' ELSE 'Zdjęcie' END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
+    (SELECT CASE WHEN m.text != '' THEN m.text ELSE (SELECT CASE WHEN p.audio LIKE 'video/%' THEN 'Film' WHEN p.audio IS NOT NULL THEN 'Wiadomość głosowa' ELSE 'Zdjęcie' END FROM photos p WHERE p.message_id = m.id) END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, day(), day(), monday(), req.user.id)))
   api.post('/clients', (req, res) => {
@@ -794,10 +799,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({ count: to.length })
   })
   editable('materials', (b) => {
-    const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), updated: now() }
+    const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), topic: v.text(b.topic, 'dział', { max: 60, optional: true }), updated: now() }
     return row.text || row.url ? row : v.bad('Dodaj treść albo link.')
   })
   editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), figure: EXERCISES.some(([n]) => n === b.figure) ? b.figure : '', unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
+  // Zamiana jednego ćwiczenia w wielu planach: najpierw lista, gdzie jest, potem podmiana w zaznaczonych
+  const mine = (req, id) => db.get('SELECT id, name, unit FROM exercises WHERE id = ? AND (trainer_id IS NULL OR trainer_id = ?)', idOf(id), req.user.id) || missing()
+  const plansWith = (req, id) => db.all('SELECT p.id, p.name, p.data, p.active, p.starts, u.name AS client FROM plans p LEFT JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? AND COALESCE(u.archived, 0) = 0 ORDER BY p.client_id IS NOT NULL, u.name COLLATE NOCASE, p.active DESC, p.name COLLATE NOCASE', req.user.id)
+    .map((p) => parse(p)).map((p) => ({ ...p, days: p.data.days.filter((d) => d.items.some((i) => i.exerciseId === id)).map((d) => d.name) })).filter((p) => p.days.length)
+  api.get('/exercises/:id/uses', (req, res) => res.json(plansWith(req, mine(req, req.params.id).id).map(({ data, ...p }) => p)))
+  api.post('/exercises/:id/swap', (req, res) => {
+    const x = mine(req, req.params.id), to = mine(req, req.body.to), pick = Array.isArray(req.body.plans) ? req.body.plans : []
+    if (x.id === to.id) v.bad('Wybierz inne ćwiczenie.')
+    if (x.unit !== to.unit) v.bad('Te ćwiczenia liczy się inaczej (powtórzenia, czas albo metry), więc zamień je w planie ręcznie.')
+    const list = plansWith(req, x.id).filter((p) => pick.includes(p.id))
+    if (!list.length) v.bad('Zaznacz co najmniej jeden plan.')
+    db.tx(() => { for (const p of list) db.run('UPDATE plans SET data = ?, updated = ? WHERE id = ?', JSON.stringify({ ...p.data, days: p.data.days.map((d) => ({ ...d, items: d.items.map((i) => i.exerciseId === x.id ? { ...i, exerciseId: to.id, name: to.name } : i) })) }), now(), p.id) })
+    res.json({ count: list.length })
+  })
   // Dwa puste pola przywracają wskazówkę ze wspólnej bazy
   api.put('/exercises/:id/tip', (req, res) => {
     const e = db.get('SELECT id FROM exercises WHERE id = ? AND trainer_id IS NULL', idOf(req.params.id)) || missing()

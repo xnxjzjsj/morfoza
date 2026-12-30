@@ -68,8 +68,9 @@ export function useQueue(userId, onSent) {
 // Drobne wpisy (nawyk, posiłek, waga, jedzenie spoza planu): widać je od razu, a wysyłają się w tle, także po powrocie zasięgu.
 // Każdy wpis podaje pełny stan, więc nowszy zastępuje starszy, a powtórka niczego nie psuje.
 export const SaveCtx = createContext(() => {})
+// Wpis wysłany tuż przed zamknięciem aplikacji też zostaje do pierwszego odświeżenia: kopia w telefonie jeszcze go nie zna
 export function useEdits(userId, reload, onReject) {
-  const key = `morfoza-wpisy-${userId}`, mem = useRef(null), busy = useRef(false), [list, setList] = useState(() => (store.get(key) || []).filter((x) => !x.sent)), [stuck, setStuck] = useState(false)
+  const key = `morfoza-wpisy-${userId}`, mem = useRef(null), busy = useRef(false), [list, setList] = useState(() => store.get(key) || []), [stuck, setStuck] = useState(false)
   mem.current ??= list
   const change = useCallback((fn) => { const l = mem.current = fn(mem.current); store.set(key, l.length ? l : null); setList(l) }, [key])
   const flush = useCallback(async () => {

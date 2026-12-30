@@ -164,6 +164,8 @@ const MIGRATIONS = [
    ALTER TABLE photos ADD COLUMN seconds INTEGER;`,
   // Treningi przełożone przez podopiecznego: [{ day, from, to }]; nowy plan zaczyna z pustą listą
   `ALTER TABLE plans ADD COLUMN moves TEXT NOT NULL DEFAULT '[]';`,
+  // Dział materiałów, np. „Żywienie”; pusty to po prostu bez działu
+  `ALTER TABLE materials ADD COLUMN topic TEXT NOT NULL DEFAULT '';`,
 ]
 
 export function openDb(path) {

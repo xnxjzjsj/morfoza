@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
 
 import { Thumb } from '../Figure.jsx'
@@ -92,7 +92,7 @@ function AddFood({ food, onPick, onClose }) {
 const KEEP = { get: () => copy.get('materialy'), set: (d) => copy.set('materialy', d) }
 export function Guides() {
   const q = useApi('/my/materials', 0, KEEP)
-  return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(list) => list.length ? <div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b></summary>{x.text && <p className="pre">{linkify(x.text)}</p>}{x.url && <div className="actions start"><a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a></div>}</details>)}</div> : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
+  return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(all) => all.length ? byTopic(all).map(({ topic, list }, k, groups) => <section key={topic}>{groups.length > 1 && <h2 className="sec">{topic || 'Pozostałe'}</h2>}<div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b></summary>{x.text && <p className="pre">{linkify(x.text)}</p>}{x.url && <div className="actions start"><a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a></div>}</details>)}</div></section>) : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
 }
 
 // Przełożenie treningu ze stałym dniem; kalendarz, karta na Dziś i przypomnienia idą za nową datą

@@ -379,6 +379,9 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
     down = false; const mid = (await c.post(`/messages/${id}`, { text: '', audio: 'data:audio/mp4;base64,' + Buffer.from('0000ftypisom').toString('base64'), seconds: 3 })).id; await files.sync(); assert.equal(store.size, 3); assert.ok([...store.keys()].some((k) => k.endsWith('.mp4')))
     const note = (await t.get(`/messages/${id}`))[0], r = await fetch(`${base}/photos/${note.voice}`, { headers: hdr }); assert.equal(r.headers.get('content-type'), 'audio/mp4'); assert.equal(await r.text(), '0000ftypisom'); await other.t.get(`/photos/${note.voice}`, 404)
     await c.del(`/messages/${id}/${mid}`); await files.sync(); assert.equal(store.size, 2); down = true
+    down = false; const film = { text: 'Przysiad', video: 'data:video/mp4;codecs=avc1.42E01E;base64,' + Buffer.from('0000ftypfilm').toString('base64'), seconds: 9 }; await c.post(`/messages/${id}`, film); assert.equal(store.size, 3); assert.equal(inDb(), 0) // prosto do magazynu
+    const clip = (await t.get(`/messages/${id}`)).at(-1); assert.deepEqual([clip.text, clip.seconds, clip.photo, clip.voice], ['Przysiad', 9, null, null]); assert.equal((await t.get(`/photos/${clip.video}`)).byteLength, 12); await other.c.get(`/photos/${clip.video}`, 404)
+    await c.del(`/messages/${id}/${clip.id}`); await files.sync(); assert.equal(store.size, 2); down = true; await c.post(`/messages/${id}`, film, 502); assert.equal((await t.get(`/messages/${id}`)).length, 0); assert.equal(db.get('SELECT COUNT(*) AS n FROM file_trash').n, 1)
     await t.del(`/clients/${id}`); await files.sync(); assert.equal(store.size, 2) // nie udało się skasować: ponowimy
     down = false; await files.sync(); assert.equal(store.size, 0); assert.equal(db.get('SELECT COUNT(*) AS n FROM file_trash').n, 0)
   } finally { console.error = err; s.close(); s3.close(); base = old }
@@ -762,6 +765,8 @@ test('wiadomości głosowe: format z treści, limit, dostęp i podpis na liście
   const [m] = await t.get(`/messages/${id}`); assert.deepEqual([m.photo, m.seconds, m.text, m.mine], [null, 12, '', 0]); assert.ok(m.voice)
   assert.equal((await t.get('/clients')).find((x) => x.id === id).last_message, 'Wiadomość głosowa')
   for (const audio of ['x', 5, {}, rec('webm', '<html>'), rec('mpeg', webm), rec('webm', webm + 'a'.repeat(1.5e6))]) await c.post(`/messages/${id}`, { text: '', audio, seconds: 5 }, 400)
+  for (const video of [rec('webm', webm), 'x', 'data:video/mp4;base64,AAAA', 'data:video/webm;base64,' + 'GkXfow' + 'A'.repeat(12.2e6)]) await c.post(`/messages/${id}`, { text: '', video, seconds: 5 }, 400)
+  await c.post(`/messages/${id}`, { text: '', video: 'data:video/webm;base64,GkXfowAA', seconds: 5 }); assert.equal((await t.get('/clients')).find((x) => x.id === id).last_message, 'Film'); await c.del(`/messages/${id}/${(await c.get(`/messages/${id}`)).at(-1).id}`)
   for (const seconds of [0, 500, undefined]) await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds }, 400)
   assert.equal((await c.get('/my/export')).wiadomosci[0].zalacznik, 'nagranie'); await c.put('/my/consent', { given: false }); await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds: 5 }, 403)
 })
@@ -786,4 +791,18 @@ test('arkusze: treningi seria po serii i pomiary dzień po dniu', async () => {
   await c.put('/my/weight', { date: back(2), value: 80.4 }); await t.put(`/clients/${id}/measures`, { date: back(2), data: { waist: 90 } }); await c.post('/my/reports', { date: back(0), data: { weight: 79, ...scores } })
   assert.deepEqual((await csv('pomiary')).slice(1), [`"${back(2)}";"80,4";"90";"";"";"";""`, `"${back(0)}";"79";"";"";"";"";""`])
   await other.t.get(`/clients/${id}/treningi.csv`, 404); await c.get(`/clients/${id}/pomiary.csv`, 403)
+})
+
+test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => {
+  const { t, c, id } = await pair(), other = await pair(), ex = await t.get('/exercises'), a = ex.find((x) => !x.unit), b = ex.find((x) => !x.unit && x.id !== a.id), plank = ex.find((x) => x.unit === 's')
+  await t.post('/materials', { title: 'A', text: 'x', topic: 'Żywienie' }); assert.equal((await c.get('/my/materials'))[0].topic, 'Żywienie'); await t.post('/materials', { title: 'A', text: 'x', topic: 'x'.repeat(61) }, 400)
+  const item = (e) => ({ exerciseId: e.id, name: e.name, sets: 4, reps: '6', rir: '1', rest: 90, note: 'uwaga' }), data = { note: '', days: [{ name: 'A', items: [item(a), item(plank)] }, { name: 'B', items: [item(plank)] }] }
+  const p1 = (await t.post('/plans', { name: 'Szablon', data })).id, p2 = (await t.post('/plans', { name: 'Anny', clientId: id, data })).id, foreign = (await other.t.post('/plans', { name: 'Obcy', data })).id
+  const uses = await t.get(`/exercises/${a.id}/uses`); assert.deepEqual(uses.map((p) => [p.name, p.client, p.days, 'data' in p]), [['Szablon', null, ['A'], false], ['Anny', uses[1].client, ['A'], false]]); assert.ok(uses[1].client)
+  const before = (await t.get(`/plans/${p1}`)).updated
+  for (const body of [{ to: b.id }, { to: b.id, plans: [] }, { to: b.id, plans: [foreign] }, { to: a.id, plans: [p1] }, { to: plank.id, plans: [p1] }]) await t.post(`/exercises/${a.id}/swap`, body, 400)
+  await new Promise((r) => setTimeout(r, 5)); assert.equal((await t.post(`/exercises/${a.id}/swap`, { to: b.id, plans: [p2, foreign] }, 200)).count, 1)
+  const got = await t.get(`/plans/${p2}`); assert.deepEqual([got.data.days[0].items[0].exerciseId, got.data.days[0].items[0].name, got.data.days[0].items[0].note, got.data.days[0].items[1].exerciseId], [b.id, b.name, 'uwaga', plank.id])
+  assert.equal((await t.get(`/plans/${p1}`)).updated, before); assert.equal((await other.t.get(`/plans/${foreign}`)).data.days[0].items[0].exerciseId, a.id)
+  await t.post(`/exercises/999999/swap`, { to: b.id, plans: [p1] }, 404); await c.get(`/exercises/${a.id}/uses`, 403)
 })

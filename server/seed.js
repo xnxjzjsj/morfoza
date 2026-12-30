@@ -13,7 +13,7 @@ if (db.get('SELECT 1 FROM users WHERE email = ?', TRAINER)) {
   console.log('Dane demo już istnieją.')
   process.exit(0)
 }
-const day = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+const day = (n = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now() + n * 864e5)
 const at = (n, h = 9) => `${day(n)}T${String(h).padStart(2, '0')}:15:00.000Z`
 const pass = await hashPassword('demo1234')
 const ex = Object.fromEntries(db.all('SELECT id, name FROM exercises').map((e) => [e.name, e.id]))

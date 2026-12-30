@@ -226,6 +226,8 @@ export const nextDay = (days, workouts, today) => {
   for (let n = 1; n <= days.length; n++) if (days[(i + n) % days.length].items.length) return (i + n) % days.length
   return 0
 }
+// Materiały w działach; bez działu na końcu
+export const byTopic = (list) => [...new Set(list.map((x) => x.topic || ''))].sort((a, b) => !a - !b || a.localeCompare(b, 'pl')).map((topic) => ({ topic, list: list.filter((x) => (x.topic || '') === topic) }))
 // Grupy podopiecznych, alfabetycznie
 export const groupsOf = (list) => [...new Set(list.map((c) => c.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'))
 

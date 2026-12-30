@@ -18,7 +18,7 @@ const freePort = () => new Promise((ok) => { const s = createServer().listen(0, 
 const globals = [process.env.NODE_PATH, execSync('npm root -g').toString().trim()].filter(Boolean).join(':')
 
 async function one([name, extra], i) {
-  const port = await freePort(), dir = join(out, `${name}-${i}`), env = { NODE_PATH: globals, DB_PATH: join(dir, 'test.db'), URL_APP: `http://localhost:${port}`, OUT: dir + '/', PORT: String(port), NODE_NO_WARNINGS: '1', ...extra }
+  const port = await freePort(), dir = join(out, `${name}-${i}`), env = { NODE_PATH: globals, DB_PATH: join(dir, 'test.db'), URL_APP: `http://localhost:${port}`, OUT: dir + '/', PORT: String(port), NODE_NO_WARNINGS: '1', TZ: 'Europe/Warsaw', ...extra }
   mkdirSync(dir, { recursive: true })
   // Zawsze czysta baza, także gdy OUT wskazuje katalog z poprzedniego uruchomienia
   for (const f of ['test.db', 'test.db-wal', 'test.db-shm', 'app']) rmSync(join(dir, f), { recursive: true, force: true })

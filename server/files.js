@@ -24,6 +24,13 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
     throw new Error(`Magazyn zdjęć: ${method} ${r.status} ${(await r.text()).match(/<Code>([^<]*)/)?.[1] || ''}`)
   }
   let busy = null, again = false
+  // Nazwę zapisujemy przed wysłaniem: gdy serwer padnie w połowie, plik bez właściciela zostanie skasowany. Zwraca nazwę z wersją.
+  async function send(name, body, type) {
+    db.run('INSERT INTO file_trash VALUES (?)', name)
+    const v = (await call('PUT', name, body, type)).headers.get('x-amz-version-id')
+    // Wersja jest potrzebna, żeby później usunąć plik naprawdę, a nie tylko go ukryć
+    return v && v !== 'null' ? `${name}?versionId=${encodeURIComponent(v)}` : name
+  }
   async function clean() {
     for (const { file } of db.all('SELECT file FROM file_trash')) { await call('DELETE', file); db.run('DELETE FROM file_trash WHERE file = ?', file) }
   }
@@ -31,11 +38,7 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
     // Po jednym, żeby nie trzymać wielu zdjęć w pamięci małego serwera
     for (let p; (p = db.get("SELECT id, jpeg, audio FROM photos WHERE file IS NULL AND user_id IS NULL AND length(jpeg) > 0 ORDER BY id LIMIT 1"));) {
       const name = `zdjecia/${p.id}-${randomBytes(9).toString('hex')}.${p.audio ? p.audio.split('/')[1] : 'jpg'}`
-      // Nazwę zapisujemy przed wysłaniem: gdy serwer padnie w połowie, plik bez właściciela zostanie skasowany
-      db.run('INSERT INTO file_trash VALUES (?)', name)
-      const v = (await call('PUT', name, Buffer.from(p.jpeg), p.audio || undefined)).headers.get('x-amz-version-id')
-      // Wersja jest potrzebna, żeby później usunąć plik naprawdę, a nie tylko go ukryć
-      const file = v && v !== 'null' ? `${name}?versionId=${encodeURIComponent(v)}` : name
+      const file = await send(name, Buffer.from(p.jpeg), p.audio || undefined)
       // Zdjęcie mogło zniknąć w trakcie wysyłania: wtedy plik od razu idzie do usunięcia
       db.tx(() => {
         db.run('DELETE FROM file_trash WHERE file = ?', name)
@@ -46,6 +49,11 @@ export function createFiles(db, { endpoint, region, bucket, keyId, key }) {
   // Osobno, bo kłopot z wysłaniem jednego zdjęcia nie może wstrzymać usuwania danych
   const pass = async () => { for (const step of [move, clean]) await step().catch((e) => console.error(e.message)) }
   return {
+    // Duży plik (film) idzie prosto do magazynu, z pominięciem bazy; row zapisuje go w tej samej chwili, w której przestaje być śmieciem
+    async direct(body, type, row) {
+      const name = `zdjecia/film-${randomBytes(12).toString('hex')}.${type.split('/')[1]}`, file = await send(name, body, type)
+      return db.tx(() => { db.run('DELETE FROM file_trash WHERE file = ?', name); return row(file) })
+    },
     get: async (file) => Buffer.from(await (await call('GET', file.split('?')[0])).arrayBuffer()),
     // Przenosi nowe zdjęcia i kasuje usunięte. Po błędzie nic nie ginie: zostają w bazie do następnej próby.
     sync() {
