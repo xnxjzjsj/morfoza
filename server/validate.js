@@ -10,8 +10,9 @@ export function text(v, label, { max = 200, optional = false } = {}) {
   return s
 }
 export function num(v, label, { min = 0, max = 1e6, optional = false, int = false } = {}) {
+  if (typeof v === 'string') v = v.trim().replace(',', '.')
   if (v === '' || v === null || v === undefined) return optional ? null : bad(`Uzupełnij pole: ${label}.`)
-  const n = Number(typeof v === 'string' ? v.replace(',', '.') : v)
+  const n = ['string', 'number'].includes(typeof v) ? Number(v) : NaN
   if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) bad(`Pole „${label}” musi być liczbą od ${min} do ${max}.`)
   return n
 }

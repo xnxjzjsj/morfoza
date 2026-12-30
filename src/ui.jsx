@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { groupsOf, nf, dShort, dLong } from './lib.js'
 
 const P = {
+  share: 'M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 6.500M18 14.500c2.100.700 3.500 2.700 3.500 5.500',
   chat: 'M4 5h16v11H10l-5 4v-4H4z', clock: 'M12 21a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM12 8v5l3 2M9.500 2h5', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', lift: 'M3 12h18M6 7v10M18 7v10M3 9.500v5M21 9.500v5', food: 'M6 3v7a2.500 2.500 0 005 0V3M8.500 3v18M17 21v-8M17 13c-2 0-3-1.500-3-5s1.500-5 3-5z',
   book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', money: 'M3 7h18v11H3zM12 15a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-6.500 8-6.500s8 2.500 8 6.500',

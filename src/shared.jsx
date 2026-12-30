@@ -4,6 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
 import { copy, SaveCtx, showText, store, textSize } from './offline.js'
 import { Avatar, Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { Photo } from './Photos.jsx'
+import { sharePoster } from './poster.js'
 import { pushState, pushOn, pushOff } from './push.js'
 import { install, installWay, watchInstall } from './install.js'
 
@@ -54,7 +56,7 @@ export function Chat({ clientId, onRead, trainer }) {
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
-        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <a href={`/api/photos/${m.photo}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${m.photo}`} alt="Zdjęcie z rozmowy" onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} /></a>}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
+        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <Photo id={m.photo} label={`Zdjęcie, ${dTime(m.sent)}`} onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} />}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : ''}</small></div></div> })}
       <div ref={end} /></> }}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
     {trainer && <Phrases text={() => text} onPick={(x) => setText((t) => (t.trim() ? t.trimEnd() + ' ' : '') + x)} />}
@@ -123,11 +125,13 @@ function Compare({ reports }) {
   const [a, setA] = useState(), [b, setB] = useState()
   if (reports.length < 2) return null
   const first = reports.find((r) => r.id === Number(a)) || base.at(-1), last = reports.find((r) => r.id === Number(b)) || base[0]
+  // W podglądzie to samo ujęcie z obu dat jest obok siebie, więc widać zmianę po jednym przesunięciu
+  const pairOf = (side) => [first, last].flatMap((r) => r.photos.filter((x) => x.side === side).map((x) => ({ id: x.id, label: `${SIDES[side]}, ${dLong(r.date)}` })))
   const rows = Object.entries(MEASURES).filter(([k]) => first.data[k] != null && last.data[k] != null)
   const opts = reports.map((r) => <option key={r.id} value={r.id}>{toDate(r.date).toLocaleDateString('pl-PL')}</option>)
   return <section className="panel"><h2>Porównaj raporty</h2><div className="cmp">
     {[[first, setA, 'Pierwsza data'], [last, setB, 'Druga data']].map(([r, set, l]) => <div key={l}><select aria-label={l} value={r.id} onChange={(e) => set(e.target.value)}>{opts}</select>
-      {Object.keys(SIDES).map((s) => { const p = r.photos.find((x) => x.side === s); return p && <figure key={s}><img src={`/api/photos/${p.id}`} alt={`${SIDES[s]}, ${dLong(r.date)}`} loading="lazy" /><figcaption>{SIDES[s]}</figcaption></figure> })}</div>)}
+      {Object.keys(SIDES).map((s) => { const p = r.photos.find((x) => x.side === s); return p && <figure key={s}><Photo id={p.id} label={`${SIDES[s]}, ${dLong(r.date)}`} list={pairOf(s)} loading="lazy" /><figcaption>{SIDES[s]}</figcaption></figure> })}</div>)}
   </div>{rows.length > 0 && <dl className="versus">{rows.map(([k, [l, u]]) => { const x = last.data[k] - first.data[k]; return <div key={k}><dt>{l}</dt><dd><span className="num">{nf(first.data[k])}</span><b className="num">{Math.abs(x) < 0.05 ? 'bez zmian' : `${x > 0 ? '+' : '−'}${nf(Math.abs(x))} ${u}`}</b><span className="num">{nf(last.data[k])}</span></dd></div> })}</dl>}</section>
 }
 
@@ -138,7 +142,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     <dl className="scores">{Object.entries(SCORES).map(([k, l]) => <div key={k}><dt>{l}</dt><dd><span className="pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= r.data[k] ? 'on' : ''} />)}</span>{r.data[k]}/5</dd></div>)}</dl>
     {r.data.answers?.map((x, i) => <div className="answer" key={i}><small>{x.q}</small><p className="pre">{x.a}</p></div>)}
     {r.note && <p className="quote">{r.note}</p>}
-    {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/photos/${p.id}`} alt={SIDES[p.side]} loading="lazy" /></a>)}</div>}
+    {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
 export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
@@ -154,6 +158,11 @@ export function Away({ at, path, reload, trainer }) {
       <div className="grid2"><Field label="Od" name="from" type="date" required min={addDays(iso(), -60)} max={addDays(iso(), 365)} value={from} onChange={(e) => setFrom(e.target.value)} /><Field label="Do" name="to" type="date" required min={from > iso() ? from : iso()} max={from ? addDays(from, 180) : undefined} defaultValue={on ? at.to : ''} /></div>
       <p className="muted">Termin raportu przejdzie na dzień po powrocie, a seria tygodni się nie przerwie.{!trainer && ' Trener dostanie wiadomość na czacie.'}</p>
       <div className="actions">{on && <button type="button" className="btn" disabled={busy} onClick={() => save({ from: null }, now ? 'Przerwa zakończona' : 'Odwołano przerwę')}>{now ? 'Zakończ teraz' : 'Odwołaj przerwę'}</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>}</section>
+}
+
+export function ShareWorkout({ w, className = 'btn small' }) {
+  const [run, busy] = useAction(), toast = useToast()
+  return <button type="button" className={className} disabled={busy} onClick={() => run(async () => { const ok = await sharePoster(w); if (ok) toast(ok) })}><Icon n="share" size={16} /> Udostępnij</button>
 }
 
 // Miesiąc z zaznaczonymi treningami; dotknięcie dnia zawęża listę pod spodem (children) do tego dnia. days: plan ze stałymi dniami tygodnia.

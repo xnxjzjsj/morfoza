@@ -13,7 +13,9 @@ const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toI
 const day = (offset = 0) => addDays(new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now()), offset)
 const missing = () => { throw new HttpError(404, 'Nie znaleziono.') }
 const parse = (row, key = 'data') => row && ({ ...row, [key]: JSON.parse(row[key]) })
-const idOf = (x) => /^\d{1,15}$/.test(String(x)) ? Number(x) : missing()
+const idOf = (x) => ['string', 'number'].includes(typeof x) && /^\d{1,15}$/.test(x) ? Number(x) : missing()
+// Pole z treści żądania: cokolwiek innego niż tekst to brak
+const str = (x) => typeof x === 'string' ? x : ''
 
 const addMonths = (d, n) => {
   const [y, m, dd] = d.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate()
@@ -79,7 +81,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- konto ---
   const slow = limiter(authLimit, 10 * 60e3)
   // Drugi limit na konto: zmiana adresu IP nie daje nowych prób
-  const perAccount = limiter(authLimit, 10 * 60e3, (req) => String(req.body.email || '').trim().toLowerCase())
+  const perAccount = limiter(authLimit, 10 * 60e3, (req) => str(req.body.email).trim().toLowerCase())
   const faceOf = (id) => db.get('SELECT id FROM photos WHERE user_id = ?', id)?.id
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
@@ -127,8 +129,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Odzyskanie konta trenera jednorazowym kodem, bez wysyłania e-maili
   api.post('/recover', slow, perAccount, async (req, res) => {
     const pass = await hashPassword(v.password(req.body.password))
-    const code = String(req.body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-    const u = db.get("SELECT * FROM users WHERE email = ? AND recovery = ? AND role = 'trainer'", String(req.body.email || '').trim().toLowerCase(), sha(code))
+    const code = str(req.body.code).toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const u = db.get("SELECT * FROM users WHERE email = ? AND recovery = ? AND role = 'trainer'", str(req.body.email).trim().toLowerCase(), sha(code))
     if (!u) throw new HttpError(401, 'Nieprawidłowy e-mail lub kod odzyskiwania.')
     db.tx(() => {
       db.run('UPDATE users SET pass = ?, recovery = NULL WHERE id = ?', pass, u.id)
@@ -138,8 +140,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json(me({ ...u, recovery: null }))
   })
   api.post('/login', slow, perAccount, async (req, res) => {
-    const u = db.get('SELECT * FROM users WHERE email = ?', String(req.body.email || '').trim().toLowerCase())
-    const ok = await checkPassword(String(req.body.password || '').slice(0, 200), u?.pass)
+    const u = db.get('SELECT * FROM users WHERE email = ?', str(req.body.email).trim().toLowerCase())
+    const ok = await checkPassword(str(req.body.password).slice(0, 200), u?.pass)
     if (!ok || u.archived) throw new HttpError(401, 'Nieprawidłowy e-mail lub hasło.')
     startSession(db, res, u.id)
     res.json(me(u))
@@ -166,7 +168,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.use('/my/reports', json('9mb'))
   api.use('/messages', json('3mb'))
   api.use(json('1mb'), body)
-  const confirmed = async (req) => { if (!await checkPassword(String(req.body.password || '').slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
+  const confirmed = async (req) => { if (!await checkPassword(str(req.body.password).slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
   api.get('/me', (req, res) => { extendSession(db, req, res); res.json(me(req.user)) })
   api.patch('/me', slow, async (req, res) => {
     const u = req.user
@@ -211,7 +213,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train' }
   const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide'] }
   const eventRow = (b) => {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) v.bad('Podaj godzinę.')
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b.time))) v.bad('Podaj godzinę.')
     return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
   }
   const eventText = (e) => `${e.title}: ${longDate(e.date)}, ${e.time}`
@@ -229,7 +231,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       db.run('DELETE FROM push_subs WHERE user_id = ? AND rowid NOT IN (SELECT rowid FROM push_subs WHERE user_id = ? ORDER BY rowid DESC LIMIT 10)', u, u)
       res.json({})
     })
-    api.delete('/push', (req, res) => { db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', String(req.body.endpoint || ''), req.user.id); res.json({}) })
+    api.delete('/push', (req, res) => { db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', str(req.body.endpoint), req.user.id); res.json({}) })
     api.put('/push/kinds', (req, res) => { const m = v.muted(req.body.muted, KINDS[req.user.role]); db.run('UPDATE users SET muted = ? WHERE id = ?', JSON.stringify(m), req.user.id); res.json(m) })
     api.post('/push/test', limiter(10, 10 * 60e3, byUser), async (req, res) => {
       if (!await push.notify(req.user.id, { title: 'Powiadomienia działają', body: 'Tak będą wyglądać na tym urządzeniu.', url: '/konto', tag: 'test' }, sessionOf(req))) throw new HttpError(502, 'Nie udało się wysłać powiadomienia. Wyłącz je i włącz ponownie.')

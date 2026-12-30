@@ -716,3 +716,11 @@ test('przerwa: raport przechodzi na powrót, alarmy milkną, trener dostaje wiad
   await t.put(`/clients/${id}/away`, { from: back(-3), to: back(-9) }); assert.equal((await home()).away.from, back(-3)); assert.equal((await t.get('/clients'))[0].away, null); await t.put(`/clients/${id}/away`, { from: null }); assert.equal((await home()).away, null)
   await (await pair()).t.put(`/clients/${id}/away`, { from: back(0), to: back(-3) }, 404); assert.equal((await chat()).length, 2)
 })
+
+test('obiekt zamiast liczby, numeru albo hasła to zwykła odmowa, nie błąd serwera', async () => {
+  const { t, c } = await pair(), odd = { toString: 1 }, set = (w, r = 5) => [{ exerciseId: 1, name: 'x', sets: [{ w, r }] }]
+  for (const w of [odd, [], true, [5]]) await c.post('/my/workouts', { date: back(0), day: 'A', items: set(w) }, 400)
+  await c.post('/my/workouts', { date: back(0), day: 'A', items: set('  ', ' ') }, 400); await c.post('/my/workouts', { date: back(0), day: 'A', items: set('', ' 5 ') })
+  await t.post('/events', { clientId: odd, title: 'x', date: back(-1), time: '10:00', minutes: 30 }, 404)
+  await agent().post('/login', { email: odd, password: odd }, 401); await agent().post('/recover', { email: odd, code: odd, password: 'haslo1234' }, 401)
+})
