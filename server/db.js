@@ -162,6 +162,8 @@ const MIGRATIONS = [
   // Wiadomość głosowa leży tam, gdzie zdjęcia (kolumna jpeg to po prostu treść pliku); audio to jej rodzaj, np. audio/mp4
   `ALTER TABLE photos ADD COLUMN audio TEXT;
    ALTER TABLE photos ADD COLUMN seconds INTEGER;`,
+  // Treningi przełożone przez podopiecznego: [{ day, from, to }]; nowy plan zaczyna z pustą listą
+  `ALTER TABLE plans ADD COLUMN moves TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

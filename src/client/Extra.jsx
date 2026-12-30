@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
 
 import { Thumb } from '../Figure.jsx'
@@ -93,4 +93,12 @@ const KEEP = { get: () => copy.get('materialy'), set: (d) => copy.set('materialy
 export function Guides() {
   const q = useApi('/my/materials', 0, KEEP)
   return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(list) => list.length ? <div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b></summary>{x.text && <p className="pre">{linkify(x.text)}</p>}{x.url && <div className="actions start"><a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a></div>}</details>)}</div> : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
+}
+
+// Przełożenie treningu ze stałym dniem; kalendarz, karta na Dziś i przypomnienia idą za nową datą
+export function MoveDay({ x, from, days, reload, onClose }) {
+  const [run, busy] = useAction(), today = iso(), origin = x.moved?.find((m) => m.to === from)?.from
+  const go = async (to) => { if (await run(async () => { await put('/my/plan/move', { day: x.name, from, to }); await reload() }, to === origin ? 'Wraca na swój dzień' : 'Przełożono')) onClose() }
+  return <Modal title={`Przełóż: ${x.name}`} onClose={onClose}><p className="muted">{origin ? `Przełożony z ${dShort(origin)}, teraz wypada: ${dWeek(from)}.` : from < today ? `Miał być: ${dWeek(from)}.` : `Wypada: ${dWeek(from)}.`} Trener zobaczy zmianę.</p>
+    <ul className="rows moves">{Array.from({ length: 10 }, (_, i) => addDays(today, i)).filter((d) => d !== from).map((d) => { const own = on(x, d) && d !== origin, busyDay = days.filter((y) => y !== x && on(y, d)).map((y) => y.name).join(', '); return <li key={d}><button type="button" className="phrase" disabled={busy || own} onClick={() => go(d)}><b>{d === today ? 'Dzisiaj' : d === addDays(today, 1) ? 'Jutro' : dWeek(d)}</b><small>{d === origin ? 'pierwotny dzień' : own ? 'ten trening i tak tu wypada' : busyDay ? `jest już: ${busyDay}` : 'wolne'}</small></button></li> })}</ul></Modal>
 }

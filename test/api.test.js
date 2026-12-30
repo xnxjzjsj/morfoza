@@ -765,3 +765,25 @@ test('wiadomości głosowe: format z treści, limit, dostęp i podpis na liście
   for (const seconds of [0, 500, undefined]) await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds }, 400)
   assert.equal((await c.get('/my/export')).wiadomosci[0].zalacznik, 'nagranie'); await c.put('/my/consent', { given: false }); await c.post(`/messages/${id}`, { text: '', audio: rec('webm', webm), seconds: 5 }, 403)
 })
+
+test('przełożenie treningu: zasady, powrót na swój dzień, widok trenera i przypomnienie', async () => {
+  const { t, c, id } = await pair(), dowAt = (n) => (new Date(back(-n) + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '5', rir: '', rest: 90, note: '' }
+  const mv = (from, to, code = 200, day = 'A') => c.put('/my/plan/move', { day, from: back(-from), to: back(-to) }, code), home = async () => (await c.get('/my/home')).plan.data.days[0].moved
+  await mv(0, 1, 404)
+  const p = await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', dow: [dowAt(0), dowAt(3)], items: [item] }, { name: 'B', items: [item] }] } }); await t.post(`/plans/${p.id}/activate`, {}, 200)
+  await mv(0, 1, 404, 'B'); await mv(1, 2, 400); await mv(0, 3, 400); await mv(0, -1, 400); await mv(0, 40, 400); await c.put('/my/plan/move', { day: 'A', from: {}, to: null }, 400); assert.equal(await home(), undefined)
+  await mv(0, 1); assert.deepEqual(await home(), [{ day: 'A', from: back(0), to: back(-1) }]); await mv(0, 2, 400) // dzisiaj już nie wypada
+  await mv(1, 2); assert.deepEqual((await t.get(`/clients/${id}`)).moves, [{ day: 'A', from: back(0), to: back(-2) }]) // pamięta pierwotny dzień
+  await mv(2, 0); assert.equal(await home(), undefined); await mv(-4, 1); assert.deepEqual(await home(), [{ day: 'A', from: back(4), to: back(-1) }]) // nadrabianie opuszczonego
+  await t.put('/my/plan/move', {}, 403)
+})
+
+test('arkusze: treningi seria po serii i pomiary dzień po dniu', async () => {
+  const { t, c, id } = await pair(), other = await pair(), csv = async (x) => new TextDecoder().decode(await t.get(`/clients/${id}/${x}.csv`)).replace('\ufeff', '').split('\r\n')
+  assert.equal((await csv('treningi')).length, 1); assert.equal((await csv('pomiary')).length, 1)
+  await c.post('/my/workouts', { date: back(1), day: '=HACK()', minutes: 50, items: [{ exerciseId: 1, name: 'Przysiad "low"', note: 'ok', sets: [{ w: 40, r: 5, t: 'w' }, { w: 62.5, r: 5, rir: 0 }] }] })
+  const l = await csv('treningi'); assert.equal(l.length, 3); assert.equal(l[2], `"${back(1)}";"'=HACK()";"Przysiad ""low""";"2";"";"62,5";"5";"powtórzenia";"0";"50";"";"ok";""`); assert.match(l[1], /"rozgrzewkowa";"40"/)
+  await c.put('/my/weight', { date: back(2), value: 80.4 }); await t.put(`/clients/${id}/measures`, { date: back(2), data: { waist: 90 } }); await c.post('/my/reports', { date: back(0), data: { weight: 79, ...scores } })
+  assert.deepEqual((await csv('pomiary')).slice(1), [`"${back(2)}";"80,4";"90";"";"";"";""`, `"${back(0)}";"79";"";"";"";"";""`])
+  await other.t.get(`/clients/${id}/treningi.csv`, 404); await c.get(`/clients/${id}/pomiary.csv`, 403)
+})

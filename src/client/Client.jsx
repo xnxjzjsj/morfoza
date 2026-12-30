@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { blankSets, PARTS, partAt, real, SET_KINDS, active, seen, perWeek, dowText, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekOf } from '../lib.js'
+import { missedOn, nextOn, blankSets, PARTS, partAt, real, SET_KINDS, active, seen, perWeek, dowText, alike, setLoad, repText, setText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, weekOf } from '../lib.js'
 import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useTitle, useToast } from '../ui.jsx'
 import { Art, Ring } from '../look.jsx'
 import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
 import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
-import { SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
+import { MoveDay, SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
 import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, ShareWorkout, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -98,13 +98,14 @@ function DietPage({ d }) {
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
-  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB)
+  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB), [move, setMove] = useState(null)
   const about = (i) => ({ name: i.name, ...lib.data?.find((x) => x.id === i.exerciseId) })
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${weekOf(d.plan.since) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}{dowText(x) && <small className="dows">{dowText(x)}</small>}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
+      {(() => { const lost = missedOn(x, d.workouts, d.away, d.plan.since), next = nextOn(x, d.workouts), was = x.moved?.find((m) => m.to === next); return next && <div className="when-row"><span className="muted">{lost ? `Opuszczony: ${dWeek(lost)}` : `${next === iso() ? 'Dzisiaj' : `Najbliżej: ${dWeek(next)}`}${was ? ' (przełożony)' : ''}`}</span><button type="button" className="link" aria-label={`${lost ? 'Nadrób' : 'Przełóż'}: ${x.name}`} onClick={() => setMove({ x, from: lost || next })}>{lost ? 'Nadrób' : 'Przełóż'}</button></div> })()}
       <ul className="ingredients">{x.items.map((i, j) => <li key={j} className={partAt(x.items, j) ? 'parted' : ''}>{partAt(x.items, j) && <small className="parthead">{partAt(x.items, j)}</small>}<button type="button" className="exrow" aria-label={`Pokaż ruch: ${i.name}`} onClick={() => setDemo(about(i))}><Thumb x={about(i)} /><span><span className="exno num">{marks(x.items)[j]}</span><span className="exname">{i.name}</span></span></button><b>{i.sets} × {repText(i.reps, i.u)}</b></li>)}</ul></section>)}</div>}
-    {demo && <Demo x={demo} onClose={() => setDemo(null)} />}
+    {demo && <Demo x={demo} onClose={() => setDemo(null)} />}{move && <MoveDay {...move} days={days} reload={reload} onClose={() => setMove(null)} />}
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
     {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}

@@ -195,7 +195,13 @@ export const newId = () => Date.now().toString(36) + '-' + Array.from(crypto.get
 // Kolejny dzień planu po ostatnio wykonanym
 // Dni tygodnia przypisane do treningów planu; fixed: ten trening ma stały dzień
 export const DOW = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'], DOW2 = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
-const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, on = (x, date) => fixed(x) && x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
+const fixed = (x) => x.items.length > 0 && x.dow?.length > 0, byDow = (x, date) => x.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
+// moved: przełożone przez podopiecznego na inny dzień
+export const on = (x, date) => fixed(x) && (!!x.moved?.some((m) => m.to === date) || (byDow(x, date) && !x.moved?.some((m) => m.from === date)))
+const did = (workouts, x, date) => workouts.some((w) => w.date === date && w.day === x.name)
+// Najbliższy raz jednego treningu oraz niedawno opuszczony (z trzech ostatnich dni, jeśli od tamtej pory go nie było)
+export function nextOn(x, workouts, today = iso()) { for (let n = 0; n <= 21; n++) { const d = addDays(today, n); if (on(x, d) && !(n === 0 && did(workouts, x, d))) return d } return null }
+export function missedOn(x, workouts, away, since, today = iso()) { for (let n = 1; n <= 3; n++) { const d = addDays(today, -n); if (on(x, d)) return d > (since || '') && !inBreak(away, d) && !workouts.some((w) => w.day === x.name && w.date >= d) ? d : null } return null }
 // Nawyk bez wybranych dni obowiązuje codziennie
 export const habitOn = (h, date) => !h.dow?.length || h.dow.includes((toDate(date).getDay() + 6) % 7 + 1)
 // W ilu z zaplanowanych dni cel był wykonany. Liczy najwcześniej od pierwszego wpisu, a dzisiaj i dni przerwy tylko po wykonaniu.
@@ -210,7 +216,7 @@ export const planned = (days, date) => days.some((x) => on(x, date))
 export const perWeek = (days = []) => days.filter(fixed).reduce((s, x) => s + x.dow.length, 0) || days.length
 // Najbliższy trening ze stałym dniem: { k, date }; dzisiejszy, dopóki nie jest zrobiony. Bez stałych dni null.
 export function upcoming(days, workouts, today = iso()) {
-  for (let n = 0; n <= 7; n++) { const date = addDays(today, n), k = days.findIndex((x) => on(x, date) && !(n === 0 && workouts.some((w) => w.date === date && w.day === x.name))); if (k >= 0) return { k, date } }
+  for (let n = 0; n <= 21; n++) { const date = addDays(today, n), k = days.findIndex((x) => on(x, date) && !(n === 0 && did(workouts, x, date))); if (k >= 0) return { k, date } }
   return null
 }
 export const nextDay = (days, workouts, today) => {

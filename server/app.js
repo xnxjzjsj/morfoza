@@ -375,6 +375,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
+  // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
+  const cell = (x) => `"${String(x ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`, pl = (n) => n == null ? '' : String(n).replace('.', ',')
+  const sheet = (res, name, head, rows) => attach(res, name, 'text/csv; charset=utf-8', '\ufeff' + [head, ...rows].map((r) => r.map(cell).join(';')).join('\r\n'))
   const attach = (res, name, type, text) => { res.set({ 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Type': type }); res.send(text) }
 
   // --- podopieczny ---
@@ -406,14 +409,30 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     notify(u.trainer_id, u.intake ? 'Zmieniona ankieta' : 'Ankieta startowa', `Od: ${u.name}`, `/podopieczni/${u.id}`, `ankieta-${u.id}`)
     res.json({})
   })
+  // Trening ze stałym dniem wypada danego dnia, chyba że podopieczny go przełożył
+  const dowOf = (date) => (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
+  const movesOf = (p) => p ? JSON.parse(p.moves) : [], onDay = (x, date, moves) => x.items.length > 0 && !!x.dow?.length && (moves.some((m) => m.day === x.name && m.to === date) || (x.dow.includes(dowOf(date)) && !moves.some((m) => m.day === x.name && m.from === date)))
+  my.put('/plan/move', (req, res) => {
+    const p = db.get('SELECT id, data, moves FROM plans WHERE client_id = ? AND active = 1', req.user.id) || missing(), x = parse(p).data.days.find((d) => d.name === req.body.day && d.items.length && d.dow?.length) || missing()
+    const from = v.date(req.body.from), to = v.date(req.body.to), old = movesOf(p).filter((m) => m.to >= day(-14)), had = old.find((m) => m.day === x.name && m.to === from)
+    if (from < day(-7) || from > day(21) || to < day() || to > day(21)) v.bad('Wybierz dzień z najbliższych trzech tygodni.')
+    if (!onDay(x, from, old)) v.bad('Ten trening nie wypada w tym dniu. Odśwież ekran.')
+    // Przełożony drugi raz pamięta pierwotny dzień, a powrót na niego kasuje zmianę
+    const origin = had ? had.from : from, rest = old.filter((m) => m !== had)
+    if (to !== from && onDay(x, to, [...rest, { day: x.name, from: origin, to: '' }]) && to !== origin) v.bad('Ten trening i tak wypada w tym dniu.')
+    const moves = to === origin ? rest : [...rest, { day: x.name, from: origin, to }]
+    db.run('UPDATE plans SET moves = ? WHERE id = ?', JSON.stringify(moves), p.id)
+    res.json({ moves })
+  })
   my.get('/home', (req, res) => {
     const u = req.user
     const timed = (p) => { if (p) { const unit = units(); p.data.days = p.data.days.map((x) => ({ ...x, items: x.items.map(unit) })) } return p }
     const soon = (t) => db.get(`SELECT name, starts FROM ${t} WHERE client_id = ? AND starts IS NOT NULL ORDER BY starts, id`, u.id) || null
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
+    const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
     res.json({
-      plan: timed(active('plans')), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
+      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
@@ -655,7 +674,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
+      ...c, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
@@ -678,6 +697,20 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.get('/clients/:id/export', (req, res) => {
     const c = clientOf(req, req.params.id)
     attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { zdrowie: c.health, grupa: c.tag, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
+  })
+  // Arkusze dla trenera: jeden wiersz to jedna seria albo jeden dzień pomiarów
+  api.get('/clients/:id/treningi.csv', (req, res) => {
+    const c = clientOf(req, req.params.id), kinds = { w: 'rozgrzewkowa', d: 'drop set', f: 'do upadku' }, rows = []
+    for (const w of db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date, id', c.id)) for (const i of JSON.parse(w.items)) i.sets.forEach((s, n) => rows.push([w.date, w.day, i.name, n + 1, kinds[s.t] || '', pl(s.w), pl(s.r), { s: 'sekundy', min: 'minuty', m: 'metry' }[i.u] || 'powtórzenia', s.rir, w.minutes, w.effort, i.note, w.note]))
+    sheet(res, `treningi-${c.id}.csv`, ['Data', 'Trening', 'Ćwiczenie', 'Seria', 'Rodzaj serii', 'Ciężar, kg', 'Wynik', 'Jednostka', 'Zapas (RIR)', 'Czas treningu, min', 'Wysiłek 1–5', 'Uwaga do ćwiczenia', 'Uwaga do treningu'], rows)
+  })
+  api.get('/clients/:id/pomiary.csv', (req, res) => {
+    const c = clientOf(req, req.params.id), by = {}, cols = [['weight', 'Waga, kg'], ['waist', 'Talia, cm'], ['hips', 'Biodra, cm'], ['chest', 'Klatka, cm'], ['arm', 'Ramię, cm'], ['thigh', 'Udo, cm']]
+    const add = (date, x) => { by[date] = { ...by[date], ...x } }
+    for (const r of reportsOf(c.id)) add(r.date, r.data)
+    for (const { date, ...x } of sizesOf(c.id)) add(date, x)
+    for (const { date, value } of weightsOf(c.id)) add(date, { weight: value })
+    sheet(res, `pomiary-${c.id}.csv`, ['Data', ...cols.map(([, l]) => l)], Object.keys(by).sort().map((d) => [d, ...cols.map(([k]) => pl(by[d][k]))]).filter((r) => r.slice(1).some(Boolean)))
   })
   api.get('/questions', (req, res) => res.json(JSON.parse(req.user.questions)))
   api.put('/questions', (req, res) => { db.run('UPDATE users SET questions = ? WHERE id = ?', JSON.stringify(v.questions(req.body.questions)), req.user.id); res.json({}) })
@@ -894,10 +927,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.put('/pay-info', (req, res) => { db.run('UPDATE users SET pay_info = ? WHERE id = ?', v.text(req.body.text, 'dane do wpłat', { max: 500, optional: true }), req.user.id); res.json({}) })
   api.get('/payments', (req, res) => res.json(db.all('SELECT p.*, u.name AS client FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due DESC, p.id DESC', req.user.id)))
   api.get('/payments/export', (req, res) => {
-    // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły
-    const cell = (x) => `"${String(x ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`
     const rows = db.all('SELECT u.name, p.title, p.amount, p.due, p.paid FROM payments p JOIN users u ON u.id = p.client_id WHERE p.trainer_id = ? ORDER BY p.due, p.id', req.user.id)
-    attach(res, 'platnosci.csv', 'text/csv; charset=utf-8', '\ufeff' + [['Podopieczny', 'Tytuł', 'Kwota', 'Termin', 'Opłacono'], ...rows.map((r) => [r.name, r.title, (r.amount / 100).toFixed(2).replace('.', ','), r.due, r.paid])].map((r) => r.map(cell).join(';')).join('\r\n'))
+    sheet(res, 'platnosci.csv', ['Podopieczny', 'Tytuł', 'Kwota', 'Termin', 'Opłacono'], rows.map((r) => [r.name, r.title, (r.amount / 100).toFixed(2).replace('.', ','), r.due, r.paid]))
   })
   const paymentRow = (req) => ({ client_id: clientOf(req, req.body.clientId).id, title: v.text(req.body.title, 'tytuł', { max: 120 }), amount: Math.round(v.num(req.body.amount, 'kwota', { min: 0.01, max: 1e6 }) * 100), due: v.date(req.body.due, 'termin') })
   api.post('/payments', (req, res) => {
@@ -947,9 +978,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!push || paused() || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
       // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma
-      const today = day(), dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
+      const today = day(), plan = db.get('SELECT data, moves FROM plans WHERE client_id = ? AND active = 1', u.id)
       if (hour < 18 && !isAway(u) && u.trained !== today && !u.consent_off && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date = ?', u.id, today)
-        && parse(db.get('SELECT data FROM plans WHERE client_id = ? AND active = 1', u.id))?.data.days.some((x) => x.items.length && x.dow?.includes(dow))) {
+        && plan && JSON.parse(plan.data).days.some((x) => onDay(x, today, movesOf(plan)))) {
         db.run('UPDATE users SET trained = ? WHERE id = ?', today, u.id)
         notify(u.id, 'Masz dziś trening', 'Otwórz, żeby zobaczyć ćwiczenia.', '/trening', 'trening')
       }
