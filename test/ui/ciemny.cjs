@@ -1,0 +1,10 @@
+// Ciemny wygląd: jak telefon, na stałe jasny albo ciemny, wydruk zawsze na białym.
+const {chromium,devices}=require('playwright');const S=process.env.OUT,U=process.env.URL_APP
+;(async()=>{const b=await chromium.launch(),errs=[];const step=async(n,f)=>{try{await f();console.log('ok  ',n)}catch(e){console.log('FAIL',n,e.message.split('\n')[0])}}
+const c=await b.newContext({...devices['iPhone 13'],defaultBrowserType:undefined,locale:'pl-PL',colorScheme:'dark'}),p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(e.message))
+const bg=()=>p.evaluate(()=>getComputedStyle(document.body).backgroundColor),bar=()=>p.getAttribute('meta[name=theme-color]','content'),want=async(x,y)=>{const g=await bg();if(g!==x)throw Error(y+' '+g)},D='rgb(11, 12, 15)',L='rgb(244, 245, 249)'
+await p.goto(U);await p.fill('[name=email]','klient@demo.pl');await p.fill('[name=password]','demo1234');await p.click('form .primary');await p.waitForSelector('.hello')
+await step('idzie za telefonem i zmienia się na żywo',async()=>{await want(D,'ciemny telefon');if(await bar()!=='#0b0c0f')throw Error('pasek '+await bar());await p.emulateMedia({colorScheme:'light'});await p.waitForTimeout(100);await want(L,'jasny telefon');await p.emulateMedia({colorScheme:'dark'})})
+await step('wybór w Koncie zostaje po odświeżeniu',async()=>{await p.goto(U+'/konto');await p.click('.looks >> text=Jasny');await want(L,'jasny z wyboru');await p.reload();await p.waitForSelector('.looks');await want(L,'po odświeżeniu');await p.click('.looks >> text=Ciemny');await p.emulateMedia({colorScheme:'light'});await want(D,'ciemny z wyboru');await p.locator('.looks').scrollIntoViewIfNeeded();await p.screenshot({path:S+'ciemny.png'})})
+await step('wydruk na białym, potem powrót',async()=>{const x=await p.evaluate(()=>{dispatchEvent(new Event('beforeprint'));const a=document.documentElement.dataset.theme;dispatchEvent(new Event('afterprint'));return a+document.documentElement.dataset.theme});if(x!=='lightdark')throw Error(x)})
+await b.close();console.log('błędy JS',errs)})().catch(e=>{console.log('FAIL',e.message);process.exit(1)})

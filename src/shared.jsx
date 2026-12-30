@@ -1,8 +1,8 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
-import { copy, SaveCtx, showText, store, textSize } from './offline.js'
+import { partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
+import { copy, SaveCtx, showText, showTheme, store, textSize, themeAt } from './offline.js'
 import { Avatar, Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { Photo } from './Photos.jsx'
 import { sharePoster } from './poster.js'
@@ -92,8 +92,8 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
   const lifts = new Map(), way = m === 'weight' && goalWay(pts, goal_kg), best = new Map(oldBest.map((x) => [x.id, x]))
   for (const w of [...workouts].reverse()) for (const i of w.items) {
-    const top = LIFT[how][2](i.sets)
-    for (const s of i.sets) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date, u: i.u })
+    const done = real(i.sets), top = LIFT[how][2](done)
+    for (const s of done) if (s.w > 0 && (s.w > (best.get(i.exerciseId)?.w || 0) || (s.w === best.get(i.exerciseId).w && s.r > best.get(i.exerciseId).r))) best.set(i.exerciseId, { ...s, name: i.name, date: w.date, u: i.u })
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
   const moves = strides(workouts)
@@ -145,7 +145,7 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
-export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + i.sets.length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
+export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + real(i.sets).length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
   <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{children}</details>
 
 // Urlop albo choroba: na ten czas znikają przypomnienia i alarmy, a termin raportu przesuwa się na powrót
@@ -208,7 +208,7 @@ function Results({ name, all, workouts }) {
   const diff = (a, b, u) => a === b ? 'bez zmian' : `${b > a ? '+' : '−'}${nf(Math.abs(b - a))} ${u}`
   const sizes = Object.entries(MEASURES).map(([k, [l, u]]) => { const p = measured(k, all); return p.length > 1 && { l, u, a: p[0], b: p.at(-1) } }).filter(Boolean)
   const lifts = new Map(), top = (sets) => sets.reduce((a, x) => x.w > a.w || (x.w === a.w && x.r > a.r) ? x : a)
-  for (const w of [...workouts].reverse()) for (const i of w.items) { if (!i.sets.some((x) => x.w > 0)) continue; const t = top(i.sets), o = lifts.get(i.exerciseId); lifts.set(i.exerciseId, o ? { ...o, n: o.n + 1, b: top([o.b, t]) } : { name: i.name, u: i.u, n: 1, a: t, b: t }) }
+  for (const w of [...workouts].reverse()) for (const i of w.items) { const done = real(i.sets); if (!done.some((x) => x.w > 0)) continue; const t = top(done), o = lifts.get(i.exerciseId); lifts.set(i.exerciseId, o ? { ...o, n: o.n + 1, b: top([o.b, t]) } : { name: i.name, u: i.u, n: 1, a: t, b: t }) }
   const strong = [...lifts.values()].filter((x) => x.n > 1).sort((x, y) => y.n - x.n).slice(0, 15), from = [sizes[0]?.a.date, workouts.at(-1)?.date].filter(Boolean).sort()[0]
   if (!sizes.length && !strong.length) return null
   return <div className="actions start"><Paper title={`Postępy: ${name}`} label="Drukuj postępy lub PDF"><p>Od {dLong(from)} do {dLong(iso())}. Zapisane treningi: {workouts.length}{workouts.length === 200 && ' ostatnich'}.</p>
@@ -218,7 +218,7 @@ function Results({ name, all, workouts }) {
 export function PrintBtn({ doc, plan, className }) {
   const d = doc.data, m = (items) => { const s = macros(items); return `${nf(s.kcal, 0)} kcal · B ${nf(s.p, 0)} · T ${nf(s.f, 0)} · W ${nf(s.c, 0)} g` }
   return <Paper title={doc.name} className={className}>{!plan && (d.rest ? Object.entries(DAY_KINDS).map(([k, l]) => <p key={k}>{l}: {m(mealsOn(d, k).flatMap((x) => x.items))}</p>) : <p>{m(d.meals.flatMap((x) => x.items))}</p>)}{d.note && <p className="pre">{d.note}</p>}
-    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}{dowText(x) && `, ${dowText(x)}`}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{marks(x.items)[j]}. {i.name}{i.weeks?.length > 0 && <small>{i.weeks.map((w, n) => `${n + 2}. tydzień: ${w.sets} × ${repText(w.reps, i.u)}${w.rir && `, RIR ${w.rir}`}`).join('; ')}</small>}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
+    {plan ? d.days.map((x, k) => <section key={k}><h2>{x.name}{dowText(x) && `, ${dowText(x)}`}</h2><table><thead><tr><th>Ćwiczenie</th><th>Serie × powt.</th><th>RIR</th><th>Przerwa</th><th className="w">Ciężar i powtórzenia</th></tr></thead><tbody>{x.items.map((i, j) => <tr key={j}><td>{partAt(x.items, j) && <small><b>{partAt(x.items, j)}</b></small>}{marks(x.items)[j]}. {i.name}{i.last && <small>Ostatnia seria: {SET_KINDS[i.last][3]}</small>}{i.weeks?.length > 0 && <small>{i.weeks.map((w, n) => `${n + 2}. tydzień: ${w.sets} × ${repText(w.reps, i.u)}${w.rir && `, RIR ${w.rir}`}`).join('; ')}</small>}{i.note && <small>{i.note}</small>}</td><td>{i.sets} × {repText(i.reps, i.u)}</td><td>{i.rir || '–'}</td><td>{Number(i.rest) ? `${i.rest} s` : '–'}</td><td /></tr>)}</tbody></table></section>)
       : d.meals.map((x, k) => <section key={k}><h2>{x.name}{d.rest && x.on && ` (${DAY_KINDS[x.on].toLowerCase()})`}</h2><table><tbody>{x.items.map((i, j) => <tr key={j}><td>{i.name}</td><td className="r">{nf(i.grams)} g</td></tr>)}</tbody></table><p>{m(x.items)}</p>{x.recipe && <p className="pre">{x.recipe}</p>}</section>)}{d.supps?.length > 0 && <section><h2>Suplementy</h2><table><tbody>{d.supps.map((x, i) => <tr key={i}><td>{x.name}</td><td>{x.dose}</td><td>{x.when}</td></tr>)}</tbody></table></section>}</Paper>
 }
 // Posiłek zjedzony dzisiaj: podopieczny zaznacza go na Dziś i w Diecie, trener widzi wynik w Przeglądzie
@@ -286,7 +286,8 @@ function PushPanel({ user, setUser }) {
 }
 function TextPanel() {
   const [at, setAt] = useState(textSize), pick = (k) => { store.set('morfoza-tekst', k || null); showText(k); setAt(k) }
-  return <section className="panel"><h2>Wielkość tekstu</h2><p className="muted">Dotyczy tylko tego urządzenia.</p><div className="seg" role="group" aria-label="Wielkość tekstu">{[['', 'Zwykły'], ['l', 'Większy'], ['xl', 'Duży']].map(([k, l]) => <button key={k} type="button" aria-pressed={at === k} onClick={() => pick(k)}>{l}</button>)}</div></section>
+  const [look, setLook] = useState(themeAt), wear = (k) => { store.set('morfoza-wyglad', k || null); showTheme(k); setLook(k) }
+  return <section className="panel"><h2>Wygląd</h2><p className="muted">Dotyczy tylko tego urządzenia.</p><div className="seg looks" role="group" aria-label="Kolory">{[['', 'Jak telefon'], ['light', 'Jasny'], ['dark', 'Ciemny']].map(([k, l]) => <button key={k} type="button" aria-pressed={look === k} onClick={() => wear(k)}>{l}</button>)}</div><h3>Wielkość tekstu</h3><div className="seg" role="group" aria-label="Wielkość tekstu">{[['', 'Zwykły'], ['l', 'Większy'], ['xl', 'Duży']].map(([k, l]) => <button key={k} type="button" aria-pressed={at === k} onClick={() => pick(k)}>{l}</button>)}</div></section>
 }
 export function Account({ user, setUser, onLogout, children, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'

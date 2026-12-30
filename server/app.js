@@ -313,7 +313,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Najlepsze serie z treningów starszych niż te, które oddaje workoutsOf; bez nich rekordy zapominałyby o początkach
   const oldBest = (id) => {
     const best = new Map()
-    for (const w of db.all('SELECT date, items FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200', id).reverse()) for (const i of JSON.parse(w.items)) for (const s of i.sets) {
+    for (const w of db.all('SELECT date, items FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET 200', id).reverse()) for (const i of JSON.parse(w.items)) for (const s of v.real(i.sets)) {
       const b = best.get(i.exerciseId); if (s.w > 0 && (!b || s.w > b.w || (s.w === b.w && s.r > b.r))) best.set(i.exerciseId, { id: i.exerciseId, name: i.name, date: w.date, w: s.w, r: s.r })
     }
     return [...best.values()].map((x) => { const u = units(x.id); return u ? { ...x, u } : x })
@@ -427,8 +427,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const uid = v.uid(b.uid), again = uid && db.get('SELECT id FROM workouts WHERE client_id = ? AND uid = ?', clientId, uid)
     if (again) return { ...again, records: [] }
     const best = {}
-    for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', clientId)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...i.sets.map((s) => s.w))
-    const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...i.sets.map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
+    for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', clientId)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...v.real(i.sets).map((s) => s.w))
+    const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...v.real(i.sets).map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
     return { records, id: db.insert('workouts', {
       client_id: clientId, uid, by_trainer, records: JSON.stringify(records.map(({ name, w }) => ({ name, w }))), date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) }) }
@@ -437,7 +437,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const items = v.workoutItems(b.items), date = v.date(b.date)
     if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
     // Poprawiony ciężar: rekord zostaje tylko wtedy, gdy nadal jest w tym treningu
-    const records = JSON.parse(old.records).filter((r) => items.some((i) => i.name === r.name && Math.max(...i.sets.map((s) => s.w)) === r.w))
+    const records = JSON.parse(old.records).filter((r) => items.some((i) => i.name === r.name && Math.max(...v.real(i.sets).map((s) => s.w)) === r.w))
     db.run('UPDATE workouts SET records = ?, date = ?, items = ?, minutes = ?, note = ?, effort = ? WHERE id = ?', JSON.stringify(records), date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
       v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), 'effort' in b ? effortOf(b) : old.effort, old.id)
     return {}

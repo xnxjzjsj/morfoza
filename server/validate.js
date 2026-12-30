@@ -63,6 +63,8 @@ export const planData = (d) => ({
       note: text(i.note, 'uwaga', opt(500)),
       // Drugi, trzeci… tydzień; po ostatnim zostają jego wartości
       ...(i.weeks?.length && { weeks: list(i.weeks, 'tygodnie', 11).map((w) => ({ sets: num(w.sets, 'serie', { min: 1, max: 20, int: true }), reps: text(w.reps, 'powtórzenia', { max: 30 }), rir: text(w.rir, 'RIR', opt(10)) })) }),
+      ...(['warm', 'cool'].includes(i.part) && { part: i.part }), // rozgrzewka albo zakończenie; bez pola część główna
+      ...(['d', 'f'].includes(i.last) && { last: i.last }), // ostatnia seria: drop set albo do upadku
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
     })),
   })),
@@ -92,6 +94,8 @@ export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({
   name: text(i.name, 'produkt', { max: 120 }), grams: i.own ? 100 : num(i.grams, 'gramatura', { min: 1, max: 5000 }),
   ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k] ?? 0, 'makroskładniki', { max: i.own ? 10000 : 1000 })])), ...(i.own && { own: true }),
 }))
+// Serie robocze: rozgrzewkowe nie liczą się do rekordów
+export const real = (sets) => sets.filter((s) => s.t !== 'w')
 export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
   name: text(i.name, 'ćwiczenie'),
@@ -100,6 +104,8 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   sets: list(i.sets, 'serie', 30).map((s) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),
+    ...(['w', 'd', 'f'].includes(s.t) && { t: s.t }), // rozgrzewkowa, drop set, do upadku
+    ...(s.rir != null && s.rir !== '' && { rir: num(s.rir, 'zapas', { max: 10, int: true }) }),
   })),
 })).filter((i) => i.sets.length)
 

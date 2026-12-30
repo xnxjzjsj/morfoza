@@ -742,3 +742,13 @@ test('zadania: trener zleca, podopieczny odhacza, po terminie widać je na pulpi
   const x = (await t.post('/clients', { name: 'Drugi' })).id; assert.equal((await t.post('/tasks', { ids: [id, x, id], text: 'Badania 2' })).count, 2); assert.deepEqual((await t.get(`/clients/${x}`)).tasks.map((y) => y.text), ['Badania 2'])
   await t.post('/tasks', { ids: [id, o.id], text: 'x' }, 404); await t.post('/tasks', { ids: [], text: 'x' }, 400); await t.post('/tasks', { ids: [id], text: '' }, 400); assert.equal((await home()).length, 2)
 })
+
+test('rodzaje serii: rozgrzewka nie bije rekordu, zapas i podział planu zostają zapisane', async () => {
+  const { t, c, id } = await pair(), one = (sets) => ({ date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets }] })
+  await c.post('/my/workouts', one([{ w: 100, r: 1, t: 'w' }, { w: 60, r: 5, rir: 2 }, { w: 50, r: 8, t: 'd', rir: '' }, { w: 50, r: 9, t: 'x' }]))
+  assert.deepEqual((await c.get('/my/home')).workouts[0].items[0].sets, [{ w: 100, r: 1, t: 'w' }, { w: 60, r: 5, rir: 2 }, { w: 50, r: 8, t: 'd' }, { w: 50, r: 9 }])
+  assert.deepEqual((await c.post('/my/workouts', one([{ w: 70, r: 5, t: 'f' }]))).records, [{ name: 'Przysiad', before: 60, w: 70 }]) // 100 z rozgrzewki się nie liczy
+  assert.deepEqual((await c.post('/my/workouts', one([{ w: 90, r: 5, t: 'w' }]))).records, []); await c.post('/my/workouts', one([{ w: 1, r: 1, rir: 11 }]), 400)
+  const item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '5', rir: '', rest: 90, note: '' }, p = await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', items: [{ ...item, part: 'warm', last: 'f' }, { ...item, part: 'inna', last: 'w' }] }] } })
+  const [x, y] = (await t.get(`/plans/${p.id}`)).data.days[0].items; assert.deepEqual([x.part, x.last, 'part' in y, 'last' in y], ['warm', 'f', false, false])
+})

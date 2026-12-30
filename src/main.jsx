@@ -6,7 +6,7 @@ import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, use
 import { appBadge, get, post, useApi } from './lib.js'
 import { AskProvider, Consent, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
-import { copy, outdated, showText } from './offline.js'
+import { barColor, copy, outdated, showText, showTheme } from './offline.js'
 import { Paints } from './look.jsx'
 import Trainer from './trainer/Trainer.jsx'
 import Client from './client/Client.jsx'
@@ -54,7 +54,7 @@ function App() {
   const check = () => { setErr(null); get('/me').then(setUser, (e) => e.status === 401 ? expired() : copy.get('konto') || setErr(e)) }
   // Barwa aplikacji zależy od roli: podopieczny na zielono, trener na niebiesko. Pasek stanu telefonu ma kolor góry ekranu.
   const { pathname } = useLocation(), role = user?.role || ''
-  useEffect(() => { document.documentElement.dataset.role = role; document.querySelector('meta[name=theme-color]')?.setAttribute('content', !role ? '#050607' : role === 'client' && pathname.startsWith('/trening/') ? '#3a4150' : pathname === '/' ? '#f4f5f9' : '#ffffff') }, [role, pathname])
+  useEffect(() => { document.documentElement.dataset.role = role; document.querySelector('meta[name=theme-color]')?.setAttribute('content', barColor(!role ? ['#050607', '#050607'] : role === 'client' && pathname.startsWith('/trening/') ? ['#3a4150', '#3a4150'] : pathname === '/' ? ['#f4f5f9', '#0b0c0f'] : ['#ffffff', '#1b1d23'])) }, [role, pathname])
   useEffect(() => { check(); const out = expired; window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
   // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
   useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user?.id, user?.push])
@@ -88,7 +88,7 @@ function Crash() {
   return <main className="auth"><div className="auth-box"><Brand /><h1>Coś poszło nie tak</h1><p className="muted">Zapisane dane są bezpieczne. Odśwież stronę, żeby wrócić do pracy.</p><button className="btn primary big-btn" onClick={() => location.reload()}>Odśwież</button></div></main>
 }
 export function mount() {
-  showText()
+  showText(); showTheme()
   const root = createRoot(document.getElementById('root'))
   root.render(<RouterProvider router={createBrowserRouter([{ path: '*', errorElement: <Crash />, element: <ToastProvider><AskProvider><App /></AskProvider></ToastProvider> }])} />)
   return () => root.unmount()

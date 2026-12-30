@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { daysIn, dLong, iso, newId, nextDay, post, put, repText, setText, useApi, weekOf } from '../lib.js'
+import { blankSets, real, daysIn, dLong, iso, newId, nextDay, post, put, repText, setText, useApi, weekOf } from '../lib.js'
 import { Field, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Demo, Thumb } from '../Figure.jsx'
 import { copy } from '../offline.js'
@@ -14,10 +14,10 @@ export function Live({ c, w, from, reload, onClose }) {
   return <Modal title={w ? `${w.day}, ${dLong(w.date)}` : 'Zapisz trening'} onClose={onClose}>{active ? <Load q={q}>{(p) => <LiveForm {...{ c, w, from, reload, onClose }} days={daysIn(p.data.days, weekOf(p.since, from?.date)).filter((d) => d.items.length)} />}</Load> : <LiveForm {...{ c, w, from, reload, onClose }} days={[]} />}</Modal>
 }
 function LiveForm({ c, w, from, days, reload, onClose }) {
-  const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i) return i.sets } return [] }
-  const rows = (id, n) => { const p = last(id); return Array.from({ length: n }, (_, k) => ({ w: String((p[k] || p.at(-1))?.w || ''), r: '' })) }
-  const begin = (k) => ({ uid: newId(), k, date: from?.date || iso(), minutes: from?.minutes || '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets) })) })
-  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts, from?.date)))
+  const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i && real(i.sets).length) return real(i.sets) } return [] }
+  const rows = (id, n, end) => blankSets(n, last(id), end)
+  const begin = (k) => ({ uid: newId(), k, date: from?.date || iso(), minutes: from?.minutes || '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets, i.last) })) })
+  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ ...x, w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts, from?.date)))
   const [more, setMore] = useState(false), [demo, setDemo] = useState(null), lib = useApi('/exercises'), [run, busy] = useAction()
   const done = s.items.flatMap((i) => i.sets).filter((x) => x.r !== '').length, field = (f) => (e) => setS((o) => ({ ...o, [f]: e.target.value }))
   useEffect(() => { if (!w && (done || s.note)) copy.set(key(c), s) }, [s])

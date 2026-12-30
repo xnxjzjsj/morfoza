@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, fold, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
 
 import { Thumb } from '../Figure.jsx'
@@ -27,23 +27,33 @@ export function AddExercise({ lib, used, onPick, onClose }) {
 // Serie jednego ćwiczenia do wpisania; need: puste powtórzenia to błąd, a nie seria do pominięcia
 const Side = ({ kg, bar }) => { const p = plates(kg, bar); return !p ? 'Mniej niż sam gryf' : [p.list.map(([n, x]) => (n > 1 ? `${n} × ` : '') + nf(x, 2)).join(' + ') || 'Sam gryf', p.left > 0 && `brakuje ${nf(p.left, 2)} kg na stronę`].filter(Boolean).join(', ') }
 // Co założyć na sztangę i jak się rozgrzać przed serią roboczą; wybrany gryf zostaje na tym telefonie
-export function Plates({ name, at, onClose }) {
+export function Plates({ name, at, onAdd, onClose }) {
   const [kg, setKg] = useState(at || ''), [bar, setBar] = useState(() => BARS.includes(store.get('morfoza-gryf')) ? store.get('morfoza-gryf') : BARS[0]), n = Number(kg) || 0, warm = warmup(n, bar)
   return <Modal title="Talerze na sztangę" onClose={onClose}><p className="muted">{name}</p><div className="form"><Field label="Ciężar razem z gryfem" suffix="kg" type="number" min="0" max="1000" step="any" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} />
     <div className="between"><span id="gryf">Gryf <span className="muted">(kg)</span></span><div className="seg" role="group" aria-labelledby="gryf">{BARS.map((b) => <button key={b} type="button" aria-pressed={bar === b} onClick={() => { setBar(b); store.set('morfoza-gryf', b) }}>{b}</button>)}</div></div>
     {n > 0 && <div className="reply" role="status"><strong>Na każdą stronę</strong><p><Side kg={n} bar={bar} /></p></div>}</div>
-    {warm.length > 0 && <><h3 className="warm">Rozgrzewka</h3><ul className="rows">{warm.map(([w, r]) => <li key={w}><span><b>{nf(w, 2)} kg × {r}</b><small><Side kg={w} bar={bar} /></small></span></li>)}</ul></>}</Modal>
+    {warm.length > 0 && <><h3 className="warm">Rozgrzewka</h3><ul className="rows">{warm.map(([w, r]) => <li key={w}><span><b>{nf(w, 2)} kg × {r}</b><small><Side kg={w} bar={bar} /></small></span></li>)}</ul>{onAdd && <button type="button" className="btn big-btn" onClick={() => onAdd(warm)}><Icon n="plus" size={16} /> Dodaj rozgrzewkę do serii</button>}</>}</Modal>
 }
 export const Effort = ({ at, ...p }) => <fieldset className="rate"><legend>Jak ciężko było? <span className="muted">1 lekko, 5 na maksa</span></legend><div>{[1, 2, 3, 4, 5].map((n) => <label key={n} title={EFFORT[n]}><input type="radio" name="effort" value={n} aria-label={`${n}, ${EFFORT[n]}`} {...(p.onChange ? { checked: at === n } : { defaultChecked: at === n })} {...p} /><span>{n}</span></label>)}</div></fieldset>
 const filled = (x) => x.r !== ''
-export const SetRows = ({ i, hint, need, foot, onChange, children }) => <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><div className="muted">{hint}</div>{children}</div>}{i.sets.map((s, n) => <div key={n}><span className="num">{n + 1}</span>
+// Numer serii jest przyciskiem: rodzaj serii i ile powtórzeń zostało w zapasie. Rozgrzewkowe nie mają numeru.
+export const SetNo = ({ sets, n, name, onClick }) => { const s = sets[n]; return <button type="button" className={'setno' + (s.t ? ' k-' + s.t : '')} aria-label={`${name}, seria ${n + 1}: rodzaj i zapas${setInfo(s) && `, teraz ${setInfo(s)}`}`} onClick={onClick}>{SET_KINDS[s.t]?.[0] || real(sets.slice(0, n)).length + 1}</button> }
+// Sama rozgrzewka nie potrzebuje podpisu, wystarczy litera R
+export const SetInfo = ({ s }) => setInfo(s) && (s.t !== 'w' || s.rir != null) && <small className="setinfo">{setInfo(s)}</small>
+export function SetKind({ sets, n, name, onChange, onDrop, onClose }) {
+  const s = sets[n], no = real(sets.slice(0, n)).length + 1
+  return <Modal title={s.t === 'w' ? 'Seria rozgrzewkowa' : `Seria ${no}`} onClose={onClose}><p className="muted">{name}</p><div className="kindlist" role="group" aria-label="Rodzaj serii">{[['', ['', 'Zwykła', '']], ...Object.entries(SET_KINDS)].map(([k, [l, t, about]]) => <button type="button" key={k} aria-pressed={(s.t || '') === k} onClick={() => onChange({ t: k || undefined })}><i className={'setno' + (k ? ' k-' + k : '')} aria-hidden="true">{l || no}</i><span><b>{t}</b>{about && <small>{about}</small>}</span></button>)}</div>
+    <div className="rate"><b id="zapas">Ile powtórzeń zostało w zapasie? <span className="muted">RIR</span></b><div role="group" aria-labelledby="zapas">{[0, 1, 2, 3, 4, 5].map((x) => <button type="button" key={x} aria-pressed={s.rir === x} onClick={() => onChange({ rir: s.rir === x ? undefined : x })}>{x}</button>)}</div></div>
+    <div className="actions gap">{onDrop && <button type="button" className="btn danger" onClick={onDrop}>Usuń serię</button>}<button type="button" className="btn primary" onClick={onClose}>Gotowe</button></div></Modal>
+}
+export const SetRows = ({ i, hint, need, foot, onChange, children }) => { const [kind, setKind] = useState(null); return <fieldset className="edsets"><legend>{i.name}</legend>{(hint || children) && <div className="edhint"><div className="muted">{hint}</div>{children}</div>}{i.sets.map((s, n) => <div key={n}><SetNo sets={i.sets} n={n} name={i.name} onClick={() => setKind(n)} />
   <input type="number" min="0" max="1000" step="any" inputMode="decimal" aria-label={`${i.name}, seria ${n + 1}, ciężar`} placeholder="0" value={s.w} onFocus={(e) => { e.target.dataset.more = alike(i.sets, n, filled) }} onChange={(e) => { const { value, dataset } = e.target; onChange((l) => setLoad(l, n, value, Number(dataset.more), filled)) }} /><span className="muted">kg ×</span>
   <input type="number" min="0" max="1000" step="any" inputMode="decimal" required={need} aria-label={`${i.name}, seria ${n + 1}, ${UNITS[i.u || ''].toLowerCase()}`} value={s.r} onChange={(e) => onChange((l) => l.map((x, k) => k === n ? { ...x, r: e.target.value } : x))} />
-  <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => onChange((l) => l.filter((_, k) => k !== n))} /></div>)}
-  <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => onChange((l) => [...l, need ? l.at(-1) || { w: '', r: '' } : { w: l.at(-1)?.w || '', r: '' }])}>Dodaj serię</button>{foot}</fieldset>
+  <IconBtn n="trash" type="button" label={`Usuń serię ${n + 1}: ${i.name}`} onClick={() => onChange((l) => l.filter((_, k) => k !== n))} /><SetInfo s={s} /></div>)}
+  <button type="button" className="link" disabled={i.sets.length >= 30} onClick={() => onChange((l) => [...l, need && l.length ? { w: l.at(-1).w, r: l.at(-1).r } : { w: l.at(-1)?.w || '', r: '' }])}>Dodaj serię</button>{foot}{i.sets[kind] && <SetKind sets={i.sets} n={kind} name={i.name} onChange={(p) => onChange((l) => l.map((x, k) => k === kind ? { ...x, ...p } : x))} onClose={() => setKind(null)} />}</fieldset> }
 // Poprawianie zapisanego treningu, na przykład literówki w ciężarze
 export function EditWorkout({ w, reload, onClose }) {
-  const [items, setItems] = useState(() => w.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ w: String(s.w || ''), r: String(s.r) })) }))), [run, busy] = useAction()
+  const [items, setItems] = useState(() => w.items.map((i) => ({ ...i, sets: i.sets.map((s) => ({ ...s, w: String(s.w || ''), r: String(s.r) })) }))), [run, busy] = useAction()
   const sets = (a, fn) => setItems((l) => l.map((i, k) => k === a ? { ...i, sets: fn(i.sets) } : i)), left = items.some((i) => i.sets.length)
   const save = async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => put(`/my/workouts/${w.id}`, { date: f.get('date'), minutes: f.get('minutes'), note: f.get('note'), effort: f.get('effort'), items }).then(reload), 'Zapisano zmiany')) onClose() }
   return <Modal title={`${w.day}, ${dLong(w.date)}`} onClose={onClose}><form className="form" onSubmit={save}>

@@ -3,6 +3,18 @@ import { api, mealsOn, post, suppKey } from './lib.js'
 
 // Wielkość tekstu wybrana na tym urządzeniu; '' to zwykła
 export const textSize = () => ['l', 'xl'].includes(store.get('morfoza-tekst')) ? store.get('morfoza-tekst') : ''
+// Wygląd: jak w telefonie (''), zawsze jasny albo zawsze ciemny
+export const themeAt = () => ['light', 'dark'].includes(store.get('morfoza-wyglad')) ? store.get('morfoza-wyglad') : ''
+const night = window.matchMedia('(prefers-color-scheme: dark)')
+export function showTheme(k = themeAt()) {
+  document.documentElement.dataset.theme = k || (night.matches ? 'dark' : 'light')
+  const m = document.querySelector('meta[name=theme-color]'); m?.setAttribute('content', barColor())
+}
+let bar = ['#f4f5f9', '#0b0c0f']
+export const barColor = (pair = bar) => { bar = pair; return pair[document.documentElement.dataset.theme === 'dark' ? 1 : 0] }
+night.addEventListener?.('change', () => showTheme())
+// Wydruk zawsze na białym tle
+window.addEventListener('beforeprint', () => showTheme('light')); window.addEventListener('afterprint', () => showTheme())
 export const showText = (k = textSize()) => { if (k) document.documentElement.dataset.text = k; else delete document.documentElement.dataset.text }
 // Pamięć telefonu to udogodnienie: gdy jest zablokowana lub pełna, aplikacja działa jak dotąd, tylko z internetem
 export const store = {

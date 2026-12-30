@@ -83,13 +83,22 @@ export function plural(n, one, few, many) {
   return `${n} ${n === 1 ? one : t > 1 && t < 5 && (h < 12 || h > 14) ? few : many}`
 }
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
-export const volume = (w) => w.items.reduce((s, i) => s + i.sets.reduce((a, x) => a + x.w * x.r, 0), 0)
+// Rodzaje serii; rozgrzewkowe nie liczą się do objętości, rekordów i podpowiedzi
+export const SET_KINDS = { w: ['R', 'Rozgrzewkowa', 'Nie liczy się do rekordów, objętości i podpowiedzi ciężaru.', 'rozgrzewka'], d: ['D', 'Drop set', 'Od razu po poprzedniej serii, z mniejszym ciężarem.', 'drop set'], f: ['U', 'Do upadku', 'Aż kolejne powtórzenie nie wyjdzie.', 'do upadku'] }
+export const real = (sets) => sets.filter((s) => s.t !== 'w')
+export const setInfo = (s) => [SET_KINDS[s.t]?.[3], s.rir != null && s.rir !== '' && `RIR ${s.rir}`].filter(Boolean).join(', ')
+// Serie na start: ciężar z ostatniego razu; last to rodzaj ostatniej serii z planu
+export const blankSets = (n, prev, last) => Array.from({ length: n }, (_, k) => ({ w: String((prev[k] || prev.at(-1))?.w || ''), r: '', ...(last && k === n - 1 && { t: last }) }))
+export const PARTS = { warm: 'Rozgrzewka', cool: 'Na koniec' }
+// Nagłówek części, gdy to ćwiczenie zaczyna inną niż poprzednie; plan bez podziału nie ma nagłówków
+export const partAt = (items, i) => items.some((x) => x.part) && (!i || (items[i].part || '') !== (items[i - 1].part || '')) ? PARTS[items[i].part] || 'Część główna' : ''
+export const volume = (w) => w.items.reduce((s, i) => s + real(i.sets).reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
 // Siła w ostatnich 4 tygodniach na tle 4 poprzednich, po szacowanym ciężarze na raz: { id, name, now, diff w procentach }
 export function strides(workouts, today = iso()) {
   const best = new Map(), from = addDays(today, -28), before = addDays(today, -56)
   for (const w of workouts) if (w.date > before && w.date <= today) for (const i of w.items) {
-    const top = Math.max(0, ...i.sets.map((s) => i.u ? 0 : oneRep(s) || 0)), x = best.get(i.exerciseId) || { id: i.exerciseId, name: i.name, now: 0, was: 0 }, k = w.date > from ? 'now' : 'was'
+    const top = Math.max(0, ...real(i.sets).map((s) => i.u ? 0 : oneRep(s) || 0)), x = best.get(i.exerciseId) || { id: i.exerciseId, name: i.name, now: 0, was: 0 }, k = w.date > from ? 'now' : 'was'
     x[k] = Math.max(x[k], top); best.set(i.exerciseId, x)
   }
   return [...best.values()].filter((x) => x.now > 0 && x.was > 0).map(({ was, ...x }) => ({ ...x, diff: Math.round((x.now / was - 1) * 100) })).sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name, 'pl'))
@@ -126,7 +135,7 @@ export function weekMean(pts, to = iso()) {
 // Szacowany ciężar na jedno powtórzenie (wzór Epleya); powyżej 12 powtórzeń przestaje być wiarygodny
 export const UNITS = { '': 'Powtórzenia', s: 'Sekundy', min: 'Minuty', m: 'Metry' }, UNIT_HEAD = { s: 'Sek.', min: 'Min', m: 'Metry' }
 export const repText = (r, u) => u && !/[a-z]/i.test(r) ? `${r} ${u}` : `${r}`
-export const setText = (s, u) => s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)
+export const setText = (s, u) => (s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)) + (setInfo(s) && ` (${setInfo(s)})`)
 export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {
