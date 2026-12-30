@@ -738,4 +738,7 @@ test('zadania: trener zleca, podopieczny odhacza, po terminie widać je na pulpi
   await t.put(`/tasks/${a}`, { text: 'Kup wagę kuchenną', due: back(-2) }); assert.deepEqual((await t.get(`/clients/${id}`)).tasks[0], { id: a, text: 'Kup wagę kuchenną', due: back(-2), done: null }); assert.equal((await late()).length, 0)
   const o = await pair(); await o.t.put(`/tasks/${a}`, { text: 'x' }, 404); await o.t.del(`/tasks/${a}`, 404); await o.c.put(`/my/tasks/${a}`, { on: true }, 404); await o.t.post(`/clients/${id}/tasks`, { text: 'x' }, 404)
   await t.del(`/tasks/${a}`); assert.deepEqual((await home()).map((x) => x.id), [b])
+  // To samo zadanie dla kilku osób; jedna cudza na liście zatrzymuje całość
+  const x = (await t.post('/clients', { name: 'Drugi' })).id; assert.equal((await t.post('/tasks', { ids: [id, x, id], text: 'Badania 2' })).count, 2); assert.deepEqual((await t.get(`/clients/${x}`)).tasks.map((y) => y.text), ['Badania 2'])
+  await t.post('/tasks', { ids: [id, o.id], text: 'x' }, 404); await t.post('/tasks', { ids: [], text: 'x' }, 400); await t.post('/tasks', { ids: [id], text: '' }, 400); assert.equal((await home()).length, 2)
 })

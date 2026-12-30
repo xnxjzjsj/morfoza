@@ -549,11 +549,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- trener ---
   api.use((req, res, next) => { if (req.user.role !== 'trainer') throw new HttpError(403, 'Brak dostępu.'); next() })
 
+  // Jedna cudza osoba na liście i nie wychodzi nic
+  const people = (req) => {
+    const ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids)] : []
+    if (!ids.length || ids.length > 500) v.bad('Wybierz co najmniej jedną osobę.')
+    return ids.map((id) => clientOf(req, id)).filter((c) => !c.archived)
+  }
   // Ta sama wiadomość do wielu osób; każda widzi ją we własnej rozmowie
   api.post('/broadcast', (req, res) => {
-    const msg = v.text(req.body.text, 'wiadomość', { max: 4000 }), ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids)] : []
-    if (!ids.length || ids.length > 500) v.bad('Wybierz co najmniej jedną osobę.')
-    const to = ids.map((id) => clientOf(req, id)).filter((c) => !c.archived)
+    const msg = v.text(req.body.text, 'wiadomość', { max: 4000 }), to = people(req)
     db.tx(() => { for (const c of to) db.insert('messages', { client_id: c.id, from_trainer: 1, text: msg, sent: now() }) })
     for (const c of to) notify(c.id, 'Nowa wiadomość', `Od: ${req.user.name}`, '/czat', `czat-${c.id}`)
     res.status(201).json({ count: to.length })
@@ -707,11 +711,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   const taskRow = (b) => ({ text: v.text(b.text, 'zadanie', { max: 300 }), due: b.due ? v.date(b.due) : null })
-  api.post('/clients/:id/tasks', (req, res) => {
-    const c = clientOf(req, req.params.id), id = db.insert('tasks', { client_id: c.id, ...taskRow(req.body), created: now() })
-    notify(c.id, 'Nowe zadanie od trenera', 'Otwórz, żeby zobaczyć szczegóły.', '/nawyki', `zadanie-${id}`)
-    res.status(201).json({ id })
-  })
+  const giveTask = (to, body) => {
+    const row = taskRow(body), ids = db.tx(() => to.map((c) => db.insert('tasks', { client_id: c.id, ...row, created: now() })))
+    to.forEach((c, i) => notify(c.id, 'Nowe zadanie od trenera', 'Otwórz, żeby zobaczyć szczegóły.', '/nawyki', `zadanie-${ids[i]}`))
+    return ids
+  }
+  api.post('/clients/:id/tasks', (req, res) => res.status(201).json({ id: giveTask([clientOf(req, req.params.id)], req.body)[0] }))
+  api.post('/tasks', (req, res) => res.status(201).json({ count: giveTask(people(req), req.body).length }))
   api.put('/tasks/:id', (req, res) => {
     const x = taskRow(req.body) // nowy termin, nowe przypomnienie
     if (!db.run('UPDATE tasks SET text = ?, reminded = CASE WHEN due IS ? THEN reminded ELSE 0 END, due = ? WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)', x.text, x.due, x.due, idOf(req.params.id), req.user.id).changes) missing()

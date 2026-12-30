@@ -162,6 +162,7 @@ export function Away({ at, path, reload, trainer }) {
 
 export function ShareWorkout({ w, className = 'btn small' }) {
   const [run, busy] = useAction(), toast = useToast()
+  if (import.meta.env.VITE_PREVIEW) return null // tam nie da się zapisać pliku
   return <button type="button" className={className} disabled={busy} onClick={() => run(async () => { const ok = await sharePoster(w); if (ok) toast(ok) })}><Icon n="share" size={16} /> Udostępnij</button>
 }
 

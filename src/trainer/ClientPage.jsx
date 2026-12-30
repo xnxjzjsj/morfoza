@@ -5,7 +5,7 @@ import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Mod
 import { Away, DowPick, linkify, Month, Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
 import { Art, Face } from '../look.jsx'
-import { InviteBox, PaymentForm, PaymentRows } from './Trainer.jsx'
+import { InviteBox, PaymentForm, PaymentRows, TaskFields } from './Trainer.jsx'
 import { blank, Start, TplPick } from './Editors.jsx'
 import { hasLive, Live } from './Live.jsx'
 
@@ -91,7 +91,6 @@ function HabitsTab({ c, reload }) {
     {edit && <Modal title="Popraw nawyk" onClose={() => setEdit(null)}><form className="form" onSubmit={async (e) => { const b = habitForm(e); if (await act(() => put(`/habits/${edit.id}`, b), 'Zapisano zmiany')) setEdit(null) }}><HabitFields h={edit} /><p className="muted">Historia zostaje. Wcześniejsze dni też policzą się według nowego celu.</p>
       <div className="actions"><button type="button" className="btn danger" disabled={busy} onClick={async () => { if (await ask(`Usunąć nawyk „${edit.name}” razem z historią?`, 'Usuń nawyk') && await act(() => del(`/habits/${edit.id}`), 'Usunięto nawyk')) setEdit(null) }}>Usuń nawyk</button><button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>}</>
 }
-const TaskFields = ({ t = {} }) => <><Field textarea rows={2} label="Co zrobić" name="text" required maxLength={300} defaultValue={t.text} placeholder="Na przykład: kup wagę kuchenną" /><Field label="Termin" suffix="opcjonalnie" name="due" type="date" defaultValue={t.due || ''} /></>
 function Tasks({ c, act, busy }) {
   const ask = useAsk(), [edit, setEdit] = useState(null), late = (t) => !t.done && t.due && t.due < iso()
   const save = async (e) => { const b = formData(e); if (await act(() => edit.id ? put(`/tasks/${edit.id}`, b) : post(`/clients/${c.id}/tasks`, b), edit.id ? 'Zapisano zmiany' : 'Dodano zadanie')) setEdit(null) }
