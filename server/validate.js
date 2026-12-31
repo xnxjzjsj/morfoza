@@ -105,6 +105,13 @@ export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({
   name: text(i.name, 'produkt', { max: 120 }), grams: i.own ? 100 : num(i.grams, 'gramatura', { min: 1, max: 5000 }),
   ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k] ?? 0, 'makroskładniki', { max: i.own ? 10000 : 1000 })])), ...(i.own && { own: true }),
 }))
+// Ile pełnych tygodni planu zabrała przerwa przed dniem at. Zaokrąglamy, żeby tydzień planu zaczynał się wciąż tego samego dnia:
+// do 3 dni nic się nie zmienia, 10 dni to jeden tydzień
+export const heldWeeks = (since, away, at) => {
+  if (!since || !away) return 0
+  const from = away.from > since ? away.from : since, days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
+  return Math.round(Math.max(0, Math.min(days(from, away.to) + 1, days(from, at))) / 7)
+}
 // Serie robocze: rozgrzewkowe nie liczą się do rekordów
 export const real = (sets) => sets.filter((s) => s.t !== 'w')
 export const pain = (v) => [...new Set(list(v ?? [], 'ćwiczenia z bólem', 40).map((x) => text(x, 'ćwiczenie')))]

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { mealOn, versions } from '../server/validate.js'
+import { heldWeeks, mealOn, versions } from '../server/validate.js'
 
 export async function api(method, path, body, { timeout = 90e3 } = {}) {
   let r
@@ -202,6 +202,8 @@ export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.tar
 // Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest
 export const usualKind = (workouts, today, days = []) => workouts.some((w) => w.date === today) || (days.some(fixed) ? days.some((x) => on(x, today)) : [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1) ? 'train' : 'rest'
 export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDate(at) - toDate(since)) / 864e5) / 7) + 1 : 0
+// Tydzień planu (albo diety): przerwy go zatrzymują, w ich trakcie zostaje ten, w którym się zaczęły
+export const planWeek = (p, away, at = iso()) => { if (!p?.since) return 0; const d = inBreak(away, at) && away.from > p.since ? away.from : at; return Math.max(1, weekOf(p.since, d) - (p.held || 0) - heldWeeks(p.since, away, d)) }
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }

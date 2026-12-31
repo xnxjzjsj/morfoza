@@ -419,6 +419,16 @@ test('zamienniki ćwiczeń w planie', async () => {
   const { id } = await save([5, 7, 5]), [p] = (await t.get('/plans')).filter((x) => x.id === id); assert.deepEqual((p.data || (await t.get(`/plans/${id}`)).data).days[0].items[0].subs, [5, 7]); await save([1, 2, 3, 4, 5, 6], 400); await save(['x'], 400)
 })
 
+test('kolejna przerwa nie gubi tygodni zatrzymanych przez poprzednią', async () => {
+  const { t, c, id } = await pair(), { id: plan } = await t.post('/plans', { name: 'P', clientId: id, data: { days: [{ name: 'A', items: [{ exerciseId: 1, name: 'P', sets: 3, reps: '8', rest: 60 }] }] } }); await t.post(`/plans/${plan}/activate`, {}, 200)
+  const held = async () => (await c.get('/my/home')).plan.held, away = (from, to) => t.put(`/clients/${id}/away`, { from, to })
+  assert.equal(await held(), 0); mem.run('UPDATE plans SET since = ? WHERE id = ?', back(30), plan)
+  await away(back(20), back(0)); await away(null); assert.equal(await held(), 0, 'ostatnia przerwa liczy się na bieżąco')
+  await away(back(-5), back(-9)); assert.equal(await held(), 3); assert.deepEqual((await t.get(`/plans/${plan}`)).away, { from: back(-5), to: back(-9) }); assert.equal((await t.get(`/clients/${id}`)).plans[0].held, 3)
+  await away(back(-6), back(-9)); assert.equal(await held(), 3, 'zmiana zaplanowanej przerwy nic nie dodaje')
+  mem.run('UPDATE plans SET active = 0 WHERE id = ?', plan); await t.post(`/plans/${plan}/activate`, {}, 200); assert.equal(await held(), 0, 'plan włączony od nowa liczy od pierwszego tygodnia')
+})
+
 test('cykl: trener widzi go tylko za zgodą, wyłączenie usuwa wpisy', async () => {
   const { t, c, id } = await pair(), add = (n, days = 5, code) => c.put('/my/cycle', { date: back(n), days }, code), mode = (m, code) => c.put('/my/cycle', { mode: m }, code), his = async () => (await t.get(`/clients/${id}`)).cycle, mine = async () => (await c.get('/my/home')).cycle
   assert.equal(await mine(), null); await add(3, 5, 400); await mode(3, 400); await mode(1)

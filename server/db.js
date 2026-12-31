@@ -201,6 +201,8 @@ const MIGRATIONS = [
   `ALTER TABLE reports ADD COLUMN marks TEXT NOT NULL DEFAULT '{}'`,
   // Ćwiczenia, przy których bolało (nazwy); osobno od serii, bo ból często je przerywa
   `ALTER TABLE workouts ADD COLUMN pain TEXT NOT NULL DEFAULT '[]'`,
+  // O ile tygodni przesunęły plan przerwy, które już minęły (ostatnią przerwę liczy się na bieżąco)
+  `ALTER TABLE plans ADD COLUMN held INTEGER NOT NULL DEFAULT 0; ALTER TABLE diets ADD COLUMN held INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 export function openDb(path) {

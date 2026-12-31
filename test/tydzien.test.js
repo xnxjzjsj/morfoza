@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextOn, missedOn, planned, weekGoal, active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealNow, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
+import { nextOn, missedOn, planned, weekGoal, active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealNow, mealsOn, mondayOf, usualKind, weekOf, planWeek, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -87,4 +87,11 @@ test('następny posiłek według godziny', () => {
   const at = (h, m = 0) => new Date(2026, 0, 5, h, m), l = [['07:00', 0], ['13:00', 1], ['19:00', 2]].map(([t, k]) => ({ at: t, k })), now = (eaten, d, list = l) => mealNow(list, eaten, d)
   assert.deepEqual([now([], at(6)), now([], at(8, 30)), now([], at(8, 31)), now([1], at(9)), now([], at(23)), now([2], at(23)), now([0, 1, 2], at(23)), now([], at(23), [])], [0, 0, 1, 2, 2, 1, 0, 0])
   assert.equal(now([0], at(23), [{ k: 0 }, { k: 1 }, { k: 2 }]), 1) // bez godzin po kolei
+})
+
+test('przerwa zatrzymuje tygodnie planu', () => {
+  const p = { since: '2026-11-02' }, away = { from: '2026-11-25', to: '2026-12-04' }, at = (d, a = away, x = p) => planWeek(x, a, d) // 10 dni w 4. tygodniu
+  assert.equal(at('2026-11-24'), 4); assert.equal(at('2026-11-30'), 4, 'w trakcie stoi'); assert.equal(at('2026-12-04'), 4); assert.equal(at('2026-12-05'), 4); assert.equal(at('2026-12-07'), 5)
+  assert.equal(at('2026-12-07', null), 6); assert.equal(at('2026-12-01', { from: '2026-11-25', to: '2026-11-27' }), 5, 'krótki wyjazd nic nie zmienia'); assert.equal(at('2026-12-07', away, { ...p, held: 2 }), 3)
+  assert.equal(at('2026-11-10', { from: '2026-10-20', to: '2026-11-08' }), 1, 'przerwa zaczęta przed planem'); assert.equal(at('2026-11-03', { from: '2026-10-01', to: '2026-10-20' }), 1); assert.equal(planWeek(null), 0); assert.equal(planWeek({ since: null }), 0)
 })

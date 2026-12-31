@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { MEALS, versions } from '../../server/validate.js'
 import { addVersion, canShift, keep, shift } from '../meals.js'
-import { tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, weekOf } from '../lib.js'
+import { tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, planWeek } from '../lib.js'
 import { DowPick, PrintBtn } from '../shared.jsx'
 import { copy } from '../offline.js'
 import { pieces } from '../measures.js'
@@ -104,7 +104,7 @@ function EditorForm({ kind, doc, reload, restart }) {
   const add = (x) => { setGroup(pick.g, (g) => ({ items: [...g.items, plan ? { key: ++uid, exerciseId: x.id, name: x.name, ...(x.unit ? { sets: x.unit === 'min' ? 1 : 3, reps: x.unit === 'min' ? '20' : '30', rir: '' } : { sets: 3, reps: '8-12', rir: '2' }), rest: x.unit === 'min' ? 0 : 90, note: '' } : { key: ++uid, name: x.name, grams: 100, kcal: x.kcal, p: x.p, f: x.f, c: x.c }] })) }
   const moves = (label, l, k, set) => <><IconBtn n="up" label={`${label}: wyżej`} disabled={!k} onClick={() => set((x) => swap(x, k, k - 1))} /><IconBtn n="down" label={`${label}: niżej`} disabled={k === l.length - 1} onClick={() => set((x) => swap(x, k, k + 1))} /></>
   // Kolejne tygodnie ćwiczenia: brak wpisów oznacza, że co tydzień jest tak samo
-  const now = doc.active ? weekOf(doc.since) : 0
+  const now = doc.active ? planWeek(doc, doc.away) : 0
   const Weeks = (g, i, it) => { const l = it.weeks || [], set = (weeks, tag) => setItem(g, i, { weeks }, tag); return <>{l.length > 0 && <div className="weeks">{l.map((w, n) => <div className="minis" key={n}><b className="wk">{n + 2}. tydzień{(now === n + 2 || (now > n + 2 && n === l.length - 1)) && <small>teraz</small>}</b>{[['sets', 'Serie', { type: 'number', min: 1, max: 20, required: true }], ['reps', unitOf(it), { required: true, maxLength: 30 }], ['rir', 'RIR', { maxLength: 10 }]].map(([k, label, p]) => <label className="mini" key={k}><span>{label}</span><input value={w[k]} aria-label={`${it.name}, ${n + 2}. tydzień: ${label}`} onChange={(e) => set(l.map((y, a) => a === n ? { ...y, [k]: e.target.value } : y), `${it.key}.${n}.${k}`)} {...p} /></label>)}<IconBtn n="x" label={`${it.name}: usuń ${n + 2}. tydzień`} onClick={() => set(l.filter((_, a) => a !== n))} /></div>)}</div>}
     <button type="button" className="link addw" disabled={l.length >= 11} aria-label={`${it.name}: dodaj ${l.length + 2}. tydzień`} onClick={() => { const { sets, reps, rir } = l.at(-1) || it; set([...l, { sets, reps, rir }]) }}>{l.length ? `Dodaj ${l.length + 2}. tydzień` : 'Zmień w kolejnym tygodniu'}</button></> }
   const unitOf = (it) => UNITS[lib.data?.find((x) => x.id === it.exerciseId)?.unit || '']

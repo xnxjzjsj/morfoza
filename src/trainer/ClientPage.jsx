@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { inBreak, weekOf, ACTIVE, addDays, dowText, habitOn, habitScore, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, macros, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
+import { inBreak, planWeek, ACTIVE, addDays, dowText, habitOn, habitScore, ago, daysFrom, LEVELS, PLACES, weekGoal, dLong, dShort, groupsOf, iso, macros, nf, patch, plural, post, put, del, useApi, weighings } from '../lib.js'
 import { useAsk, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction } from '../ui.jsx'
 import { Away, DowPick, linkify, Month, PackSum, Phrases, Progress, ReportCard, WorkoutCard } from '../shared.jsx'
 import { DownloadLink } from '../shared.jsx'
@@ -24,7 +24,7 @@ export default function ClientPage() {
   const { state } = useLocation()
   useEffect(() => { if (state?.live) { setM({ live: state.live }); nav('.', { replace: true, state: null }) } }, [state])
   const save = async (b, ok = 'Zapisano') => { if (await run(() => patch(`/clients/${id}`, b), ok)) { setM(null); q.reload() } }
-  const invite = async (c) => { if (await run(() => post(`/clients/${id}/invite`))) { await q.reload(); setM('invite') } }
+  const invite = async () => { if (await run(() => post(`/clients/${id}/invite`))) { await q.reload(); setM('invite') } }
   return <Load q={q}>{(c) => <div className={tab ? 'cpage in' : 'cpage'}><Head title={name || c.name} sub={name && c.name} /><section className="profile"><span className="pl">{c.phone && <a className="white" href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}><Icon n="phone" size={20} /><span>Zadzwoń</span></a>}<Link className="white" to={`/wiadomosci/${c.id}`}><Icon n="chat" size={20} /><span>Napisz</span></Link></span><div><Face name={c.name} photo={c.photo} big /><h2>{c.name}</h2>{c.goal && <p>{c.goal}</p>}</div><button className="white" onClick={() => setM('edit')}><Icon n="edit" size={20} /><span>Edytuj dane</span></button></section>
     {!!c.archived && <div className="notice flat"><Icon n="alert" /><span><b>W archiwum</b><small>Podopieczny nie ma dostępu do aplikacji.</small></span><button className="btn small" onClick={() => save({ archived: false }, 'Przywrócono')}>Przywróć</button></div>}
     {!c.joined && !c.archived && <div className="notice flat"><Icon n="user" /><span><b>Konto czeka na aktywację</b><small>Wyślij link, żeby podopieczny ustawił hasło.</small></span><button className="btn small" onClick={() => setM('invite')}>Pokaż link</button></div>}
@@ -130,7 +130,7 @@ function Docs({ kind, list, c, reload }) {
   const plan = kind === 'plany', path = plan ? '/plans' : '/diets', nav = useNavigate(), [run, busy] = useAction(), [pick, setPick] = useState(false), [start, setStart] = useState(null), [rm, setRm] = useState(null)
   const create = async () => { const r = await run(() => post(path, { name: plan ? 'Nowy plan' : 'Nowa dieta', data: blank(kind), clientId: c.id })); if (r) nav(`/${kind}/${r.id}`) }
   return <><div className="actions start"><button className="btn primary" onClick={() => setPick(true)}>Przypisz z szablonu</button><button className="btn" disabled={busy} onClick={create}>{plan ? 'Ułóż nowy plan' : 'Ułóż nową dietę'}</button></div>
-    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{d.active && d.since ? `${weekOf(d.since)}. tydzień, ` : ''}zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <>{d.starts && <span className="tag"><Icon n="cal" size={14} /> od {dShort(d.starts)}</span>}<button className="btn small" aria-label={`Ustaw start: ${d.name}`} onClick={() => setStart(d)}>{d.starts ? 'Zmień' : 'Ustaw start'}</button></>}
+    {list.length ? <section className="panel"><ul className="rows">{list.map((d) => <li key={d.id}><span><b><Link to={`/${kind}/${d.id}`}>{d.name}</Link></b><small>{d.active && d.since ? `${planWeek(d, c.away)}. tydzień, ` : ''}zmieniono {dLong(d.updated)}</small></span>{d.active ? <span className="tag on"><Icon n="check" size={14} /> aktywny</span> : <>{d.starts && <span className="tag"><Icon n="cal" size={14} /> od {dShort(d.starts)}</span>}<button className="btn small" aria-label={`Ustaw start: ${d.name}`} onClick={() => setStart(d)}>{d.starts ? 'Zmień' : 'Ustaw start'}</button></>}
       <IconBtn n="trash" label={`Usuń: ${d.name}`} onClick={() => setRm(d)} /></li>)}</ul></section> : <Empty title={plan ? 'Brak planu treningowego' : 'Brak diety'}>Przypisz gotowy szablon albo ułóż coś od zera.</Empty>}
     {pick && <TplPick kind={kind} clientId={c.id} reload={reload} onClose={() => setPick(false)} />}
     {start && <Start kind={kind} doc={start} reload={reload} onClose={() => setStart(null)} />}
