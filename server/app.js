@@ -7,6 +7,7 @@ import { EXERCISES } from './library.js'
 import { privacyText } from './privacy.js'
 import { DIETS, PLANS } from './templates.js'
 import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
+import { countPacks } from './packs.js'
 
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
@@ -378,6 +379,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const weightsOf = (id) => db.all('SELECT date, value FROM weights WHERE client_id = ? ORDER BY date', id)
   const lastReport = '(SELECT MAX(date) FROM reports r WHERE r.client_id = u.id)'
   // Termin wypadający w przerwie, a także zaległy w chwili jej rozpoczęcia, przechodzi na pierwszy dzień po niej
+  const clockNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
+  const packsOf = (id) => {
+    const packs = db.all('SELECT id, total, start, until FROM packs WHERE client_id = ?', id)
+    return packs.length ? countPacks(packs, db.all('SELECT date, time, answer, counts FROM events WHERE client_id = ? AND date >= ?', id, packs.map((p) => p.start).sort()[0]), day(), clockNow()) : null
+  }
   const nextReport = (u, last) => { const due = addDays(last || u.start_date, last ? u.report_every : 0); return u.away_to && due <= u.away_to && (due >= u.away_from || u.away_from <= day()) ? addDays(u.away_to, 1) : due }
   const awayOf = (u) => u.away_from ? { from: u.away_from, to: u.away_to } : null
   const isAway = (u) => !!u.away_from && u.away_from <= day() && u.away_to >= day()
@@ -406,7 +412,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
-    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
@@ -467,7 +473,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u),
+      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -694,6 +700,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     // Jeden wpis na osobę, z najstarszym terminem
     for (const x of db.all('SELECT x.client_id, u.name, MIN(x.due) AS due FROM tasks x JOIN users u ON u.id = x.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND x.done IS NULL AND x.due < ? GROUP BY u.id ORDER BY due', t, today))
       add('task', { id: x.client_id, name: x.name }, x.due, 'nawyki')
+    // Pakiet się kończy: najwyżej jedno spotkanie w zapasie, a ostatnie było niedawno
+    for (const c of clients) { const k = packsOf(c.id); if (k && k.left <= 1 && k.last >= day(-14)) add('pack', c, k.left, 'platnosci') }
     // Na końcu listy: plan bez zmian od 8 tygodni i nic nowego w kolejce
     for (const c of clients) if (c.joined && c.fresh && c.fresh <= day(-56) && !c.next) add('old', c, c.fresh, 'trening')
     // 12 kolejnych okien 7-dniowych (ostatnie kończy się dziś) i 12 miesięcy
@@ -733,7 +741,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const perWeek = "COALESCE(NULLIF((SELECT SUM(json_array_length(j.value, '$.dow')) FROM json_each(p.data, '$.days') j WHERE json_array_length(j.value, '$.items') > 0), 0), json_array_length(p.data, '$.days'))"
   // „online” i „Online” to ta sama grupa: zostaje pisownia, która już jest
   const groupName = (x, trainerId, id) => { const t = v.text(x, 'grupa', { max: 30, optional: true }); return t && (db.all('SELECT DISTINCT tag FROM users WHERE trainer_id = ? AND id <> ?', trainerId, id).find((r) => r.tag.toLowerCase() === t.toLowerCase())?.tag || t) }
-  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, CASE WHEN u.away_from <= ? AND u.away_to >= ? THEN u.away_to END AS away, u.pass IS NOT NULL AS joined, (SELECT id FROM photos WHERE user_id = u.id) AS photo, ${lastReport} AS last_report,
+  api.get('/clients', (req, res) => res.json(db.all(`SELECT u.id, u.name, u.email, u.goal, u.tag, u.archived, CASE WHEN u.away_from <= ? AND u.away_to >= ? THEN u.away_to END AS away, u.pass IS NOT NULL AS joined, EXISTS(SELECT 1 FROM packs WHERE client_id = u.id) AS packs, (SELECT id FROM photos WHERE user_id = u.id) AS photo, ${lastReport} AS last_report,
     (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS last_workout,
     (SELECT name FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
     (SELECT COUNT(*) FROM workouts w WHERE w.client_id = u.id AND w.date >= ?) AS week,
@@ -755,7 +763,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       ...c, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
-      payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id),
+      payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id), packs: packsOf(c.id),
     })
   })
   api.patch('/clients/:id', (req, res) => {
@@ -1019,7 +1027,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   api.get('/events', (req, res) => res.json(db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time',
     req.user.id, v.date(req.query.from), v.date(req.query.to))))
-  const eventFor = (req) => ({ client_id: req.body.clientId ? clientOf(req, req.body.clientId).id : null, ...eventRow(req.body) })
+  const eventFor = (req) => ({ client_id: req.body.clientId ? clientOf(req, req.body.clientId).id : null, ...eventRow(req.body), ...(req.body.pack !== undefined && { counts: req.body.pack === 'on' || req.body.pack === true ? 1 : 0 }) })
   const eventNews = (title, e) => { if (e.client_id && e.date >= day()) notify(e.client_id, title, eventText(e), '/', 'spotkanie') }
   api.post('/events', (req, res) => {
     const row = eventFor(req), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true }), series = weeks > 1 ? now() : null
@@ -1030,6 +1038,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const eventOf = (req) => db.get('SELECT * FROM events WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
   api.put('/events/:id', (req, res) => {
     const old = eventOf(req), row = eventFor(req), moved = old.date !== row.date || old.time !== row.time, same = old.client_id === row.client_id
+    // Zaznaczone odliczanie przy odwołanym spotkaniu: odlicz mimo to
+    if (row.counts === 1 && same && !moved && old.answer === 'no') row.counts = 2
     change(req, 'events', { ...row, ...(moved && { reminded: 0 }), ...(moved || !same ? { answer: '' } : old.answer === 'ask' && { answer: 'yes' }) })
     if (old.client_id && old.client_id !== row.client_id) eventNews('Spotkanie odwołane', old)
     if (old.client_id !== row.client_id) eventNews('Nowe spotkanie', row)
@@ -1058,6 +1068,18 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     sheet(res, 'platnosci.csv', ['Podopieczny', 'Tytuł', 'Kwota', 'Termin', 'Opłacono'], rows.map((r) => [r.name, r.title, (r.amount / 100).toFixed(2).replace('.', ','), r.due, r.paid]))
   })
   const paymentRow = (req) => ({ client_id: clientOf(req, req.body.clientId).id, title: v.text(req.body.title, 'tytuł', { max: 120 }), amount: Math.round(v.num(req.body.amount, 'kwota', { min: 0.01, max: 1e6 }) * 100), due: v.date(req.body.due, 'termin') })
+  const packRow = (b) => {
+    const row = { total: v.num(b.total, 'liczba spotkań', { min: 1, max: 500, int: true }), start: v.date(b.start, 'od kiedy'), until: b.until ? v.date(b.until, 'ważny do') : null }
+    return row.until && row.until < row.start ? v.bad('Koniec ważności jest wcześniej niż początek.') : row
+  }
+  api.post('/clients/:id/packs', (req, res) => {
+    const c = clientOf(req, req.params.id), row = packRow(req.body), pay = req.body.amount ? { ...paymentRow({ user: req.user, body: { clientId: c.id, title: `Pakiet spotkań: ${row.total}`, amount: req.body.amount, due: row.start } }) } : null
+    const id = db.tx(() => { if (pay) db.insert('payments', { trainer_id: req.user.id, ...pay }); return db.insert('packs', { trainer_id: req.user.id, client_id: c.id, ...row }) })
+    if (pay) notify(c.id, 'Nowa płatność', 'Otwórz, żeby zobaczyć kwotę i termin.', '/platnosci', 'platnosc')
+    res.status(201).json({ id })
+  })
+  api.put('/packs/:id', (req, res) => { change(req, 'packs', packRow(req.body)); res.json({}) })
+  api.delete('/packs/:id', (req, res) => { if (!db.run('DELETE FROM packs WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   api.post('/payments', (req, res) => {
     const row = paymentRow(req), months = v.num(req.body.months ?? 1, 'liczba miesięcy', { min: 1, max: 24, int: true }), series = months > 1 ? now() : null
     const ids = db.tx(() => Array.from({ length: months }, (_, i) => db.insert('payments', { trainer_id: req.user.id, ...row, due: addMonths(row.due, i), series })))
@@ -1121,7 +1143,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.', '/raport', 'termin')
     }
     const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
-    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Date.now())
+    const clock = clockNow()
     for (const e of due('events', "x.answer NOT IN ('no', 'ask') AND x.date = ?")) if (e.time > clock) notify(e.client_id, 'Dzisiaj masz spotkanie', `${e.title}, ${e.time}`, '/', 'spotkanie')
     for (const p of due('payments', 'x.paid IS NULL AND x.due = ?')) notify(p.client_id, 'Dzisiaj mija termin płatności', 'Otwórz, żeby zobaczyć szczegóły.', '/platnosci', 'platnosc')
     for (const x of due('tasks', 'x.done IS NULL AND x.due = ?')) notify(x.client_id, 'Dzisiaj mija termin zadania', 'Otwórz, żeby zobaczyć szczegóły.', '/nawyki', `zadanie-${x.id}`)

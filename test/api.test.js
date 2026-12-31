@@ -802,6 +802,23 @@ test('materiały: przeczytane i odsłaniane po dniach', async () => {
   await other.c.put(`/my/materials/${a.id}/read`, { on: true }, 404); await other.t.get(`/materials/${a.id}/reads`, 404); await c.put(`/my/materials/${b.id}/read`, { on: false }); assert.equal((await c.get('/my/home')).unreadMaterials, 2)
   await c.put(`/my/materials/${a.id}/read`, { on: true }); await t.del(`/materials/${a.id}`); assert.equal((await c.get('/my/home')).unreadMaterials, 1)
 })
+test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
+  const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, packs = async () => (await c.get('/my/home')).packs
+  const ev = async (n, o = {}) => { await t.post('/events', { clientId: id, title: 'Trening', date: back(-n), time: '00:00', minutes: 60, ...o }); return (await t.get(`/events?from=${back(-n)}&to=${back(-n)}`)).at(-1) }
+  await ev(-20); assert.equal(await packs(), null); assert.equal((await t.get('/clients'))[0].packs, 0)
+  await t.post(`/clients/${id}/packs`, { total: 0, start: back(10) }, 400); await t.post(`/clients/${id}/packs`, { total: 3, start: back(10), until: back(11) }, 400); await other.t.post(`/clients/${id}/packs`, { total: 3, start: back(10) }, 404)
+  const p = await t.post(`/clients/${id}/packs`, { total: 3, start: back(10), amount: 300 }); const pay = (await t.get(`/clients/${id}`)).payments; assert.deepEqual([pay.length, pay[0].amount, pay[0].title], [1, 30000, 'Pakiet spotkań: 3'])
+  const a = await ev(-5), b = await ev(4), k = await packs(); assert.deepEqual([k.left, k.free, k.over, k.list[0].used, k.list[0].planned], [2, 1, 0, [back(5)], 1])
+  // Odwołane wraca do puli, chyba że trener każe je odliczyć
+  await c.put(`/my/events/${b.id}`, { answer: 'no' }); assert.equal((await packs()).free, 2)
+  await t.put(`/events/${b.id}`, { ...b, clientId: id, pack: true }); assert.equal((await packs()).free, 1); await t.put(`/events/${b.id}`, { ...b, clientId: id, pack: false }); assert.equal((await packs()).free, 2)
+  await t.put(`/events/${b.id}`, { ...b, clientId: id }); assert.equal((await packs()).free, 2)
+  await ev(-4); await ev(-3); await ev(-2); let x = await packs(); assert.deepEqual([x.left, x.over], [0, 1]); assert.ok((await t.get('/dashboard')).alerts.some((y) => y.kind === 'pack' && y.detail === 0))
+  // Drugi pakiet przejmuje to, co wyszło ponad pierwszy, od swojego dnia
+  await t.post(`/clients/${id}/packs`, { total: 5, start: back(2) }); x = await packs(); assert.deepEqual([x.left, x.over, x.list.map((y) => y.left)], [4, 0, [4, 0]]); assert.ok(!(await t.get('/dashboard')).alerts.some((y) => y.kind === 'pack'))
+  await t.del(`/events/${a.id}`); assert.equal((await packs()).left, 5); await other.t.put(`/packs/${p.id}`, { total: 9, start: back(1) }, 404); await other.t.del(`/packs/${p.id}`, 404)
+  await t.put(`/packs/${p.id}`, { total: 9, start: back(10), until: back(1) }); x = await packs(); assert.equal(x.list.at(-1).ended, true); assert.equal(x.left, 5); await t.del(`/packs/${p.id}`); assert.equal((await packs()).list.length, 1)
+})
 test('produkt po kodzie z opakowania i własna etykieta', async () => {
   const { t, c } = await pair(), other = await pair(), code = '4006381333931', x = { name: 'Baton', kcal: 380, p: 30, f: 12, c: 35 }
   await c.get(`/codes/${code}`, 404); await c.get('/codes/4006381333932', 404); await c.put('/my/codes/1', x, 404); await c.put(`/my/codes/${code}`, { ...x, p: 101 }, 400); await c.put(`/my/codes/${code}`, x); await c.put(`/my/codes/${code}`, { ...x, kcal: 390 })

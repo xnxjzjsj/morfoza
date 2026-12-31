@@ -6,7 +6,7 @@ import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { ChallengeStrips } from '../Challenge.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PushNotice, useKind } from '../shared.jsx'
+import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, useKind } from '../shared.jsx'
 
 export const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
@@ -66,7 +66,7 @@ function WeightCard({ d }) {
     <div className="t-p wide-spark"><Spark values={kgs.slice(-14).map((p) => p.value)} /><p>{way?.done ? 'Cel osiągnięty' : way ? `Do celu: ${nf(way.left)} kg` : mean?.n > 1 ? `Średnia z 7 dni: ${nf(mean.value)} kg` : 'Najlepiej rano, przed śniadaniem'}</p></div></Card>
 }
 
-export function MeetingsPage({ d, reload }) { return <><Head title="Spotkania" /><Meetings list={d.events} reload={reload} /></> }
+export function MeetingsPage({ d, reload }) { return <><Head title="Spotkania" />{d.packs && <section className="panel packs"><h2>Pakiet spotkań</h2><PackSum k={d.packs} dates /></section>}<Meetings list={d.events} reload={reload} /></> }
 function Meetings({ list, reload }) {
   const [add, setAdd] = useState(false), [run, busy] = useAction()
   const send = async (e) => { const b = formData(e); if (await run(() => post('/my/events', b), 'Wysłano propozycję')) { setAdd(false); reload() } }

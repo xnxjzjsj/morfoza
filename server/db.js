@@ -183,6 +183,10 @@ const MIGRATIONS = [
    ALTER TABLE users ADD COLUMN lesson TEXT;`,
   // Wartości przepisane przez podopiecznego z etykiety; następnym razem wystarczy zeskanować kod
   `CREATE TABLE labels (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code TEXT NOT NULL, name TEXT NOT NULL, kcal REAL NOT NULL, p REAL NOT NULL, f REAL NOT NULL, c REAL NOT NULL, PRIMARY KEY (client_id, code));`,
+  // Pakiety spotkań; events.counts: 0 nie odliczaj, 1 odlicz, jeśli nie odwołane, 2 odlicz mimo odwołania
+  `CREATE TABLE packs (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, total INTEGER NOT NULL, start TEXT NOT NULL, until TEXT);
+   CREATE INDEX packs_client ON packs (client_id);
+   ALTER TABLE events ADD COLUMN counts INTEGER NOT NULL DEFAULT 1;`,
 ]
 
 export function openDb(path) {

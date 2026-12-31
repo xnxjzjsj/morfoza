@@ -347,3 +347,9 @@ function Questions() {
     {l.map((x, i) => <div className="qrow" key={i}><input aria-label={`Pytanie ${i + 1}`} value={x} maxLength={200} placeholder="Na przykład: Jak trawienie?" onChange={(e) => setList(l.map((y, k) => k === i ? e.target.value : y))} /><IconBtn n="trash" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(l.filter((_, k) => k !== i))} /></div>)}
     <div className="actions start"><button type="button" className="btn" disabled={!q.data || l.length >= 10} onClick={() => setList([...l, ''])}><Icon n="plus" size={18} /> Dodaj pytanie</button><button className="btn primary" disabled={busy || !list}>Zapisz pytania</button></div></form>
 }
+// Ile spotkań zostało z pakietu; dates: także kiedy były
+export function PackSum({ k, dates }) {
+  const now = k.list.find((p) => !p.ended && p.left > 0) || k.list[0], done = k.list.flatMap((p) => p.used).sort().reverse()
+  return <div className="packsum"><p><b className="num">{k.left}</b> <span>{plural(k.left, 'spotkanie', 'spotkania', 'spotkań').replace(/^\S+\s/, '')} do wykorzystania</span></p><div className="meter"><i style={{ width: `${Math.min(100, now.used.length / now.total * 100)}%` }} /></div>
+    <small>{[k.left > 0 && (k.free > 0 ? `bez terminu: ${k.free}` : 'wszystkie mają już termin'), now.until && !now.ended && `ważne do ${dLong(now.until)}`, k.over > 0 && `ponad pakiet: ${k.over}`].filter(Boolean).join(', ')}</small>{dates && done.length > 0 && <small>Odbyte: {done.slice(0, 8).map(dShort).join(', ')}{done.length > 8 && ` i ${done.length - 8} wcześniej`}</small>}</div>
+}
