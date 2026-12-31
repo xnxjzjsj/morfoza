@@ -10,7 +10,7 @@ import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../o
 import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
 import { MoveDay, SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
-import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
+import { Account, Chat, DietView, Month, Past, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -130,10 +130,6 @@ function SessionStart({ at, d, me, reload, draftKey, queue }) {
 }
 const lastSets = (d, id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i && real(i.sets).length) return real(i.sets) } return [] }
 // Ostatnie wyniki w jednym ćwiczeniu, żeby w trakcie serii nie szukać ich w historii treningów
-function Past({ d, item, onClose }) {
-  const list = d.workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, ...i }))).slice(0, 10)
-  return <Modal title={item.name} onClose={onClose}>{list.length ? <ul className="rows">{list.map((x, i) => <li key={i}><span><b>{dLong(x.date)}</b><small>{x.sets.map((s) => setText(s, x.u)).join(', ')}</small>{x.note && <small>Notatka: {x.note}</small>}</span></li>)}</ul> : <Empty title="To będzie pierwszy raz">Po treningu zobaczysz tu swoje wyniki.</Empty>}</Modal>
-}
 const lastNote = (d, id) => { for (const w of d.workouts) { const i = w.items.find((x) => x.exerciseId === id); if (i) return i.note } }
 function begin(d, k) {
   const day = d.plan?.data.days[k]
@@ -213,7 +209,7 @@ function SessionForm({ d, me, reload, draftKey, queue, start, onNewer }) {
     {bar !== null && <Plates name={items[bar].name} at={(s.rows[bar].find((x) => !x.done) || s.rows[bar].at(-1))?.w} onAdd={!work && !s.rows[bar].some((x) => x.done || x.t === 'w') ? (l) => { setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === bar ? [...l.map(([w, r]) => ({ w: String(w), r: String(r), t: 'w', done: false })), ...r].slice(0, 20) : r) })); setBar(null) } : null} onClose={() => setBar(null)} />}
     {kind && s.rows[kind.i]?.[kind.n] && <SetKind sets={s.rows[kind.i]} n={kind.n} name={items[kind.i].name} onChange={(x) => set(kind.i, kind.n, x)} onDrop={!work && !s.rows[kind.i][kind.n].done && s.rows[kind.i].length > 1 ? () => { setS((o) => ({ ...o, rows: o.rows.map((r, a) => a === kind.i ? r.filter((_, b) => b !== kind.n) : r) })); setKind(null) } : null} onClose={() => setKind(null)} />}
     {film && <ClipDialog {...film} clientId={me} onClose={() => setFilm(null)} />}
-    {past !== null && <Past d={d} item={items[past]} onClose={() => setPast(null)} />}
+    {past !== null && <Past workouts={d.workouts} item={items[past]} onClose={() => setPast(null)} />}
     {swap !== null && <Swap item={items[swap]} lib={lib.data} used={items.map((x) => x.exerciseId)} onPick={change} onClose={() => setSwap(null)} />}
     {step && !last && <div className="walk"><button type="button" className={'btn' + (full(groups[at]) ? ' primary' : '')} onClick={() => go(at + 1)}><span>{at + 1 === groups.length ? 'Podsumowanie' : <>Dalej: {named(groups[at + 1])}</>}</span><Icon n="right" size={18} /></button></div>}
     {step && last && groups.length > 0 && <section className="panel"><h2>Podsumowanie</h2><ul className="rows">{groups.map((g, k) => { const r = g.flatMap((i) => s.rows[i]), n = r.filter(ticked).length; return <li key={k}><button type="button" className="exrow" onClick={() => go(k)}><span><b className="exname">{named(g)}</b><small>{n === r.length ? 'Gotowe' : n ? `Zostało: ${plural(r.length - n, 'seria', 'serie', 'serii')}` : 'Jeszcze nie zaczęte'}</small></span></button>{n === r.length ? <span className="up"><Icon n="check" /></span> : <span className="num muted">{n}/{r.length}</span>}</li> })}</ul></section>}

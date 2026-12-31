@@ -124,7 +124,8 @@ export const intake = (d, year) => ({
 })
 export const measures = (d) => Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: true })]).filter(([, x]) => x !== null))
 export const KINDS = ['', 'scale', 'number', 'yes']
-export const questions = (v) => list(v, 'pytania', 10).map((x) => typeof x === 'string' ? { q: text(x, 'pytanie', { max: 200 }) } : { q: text(x?.q, 'pytanie', { max: 200 }), kind: KINDS.includes(x?.kind) ? x.kind : '' })
+// To samo pytanie drugi raz pomijamy: odpowiedzi rozpoznajemy po treści
+export const questions = (v) => list(v, 'pytania', 10).map((x) => typeof x === 'string' ? { q: text(x, 'pytanie', { max: 200 }) } : { q: text(x?.q, 'pytanie', { max: 200 }), kind: KINDS.includes(x?.kind) ? x.kind : '' }).filter((x, i, l) => l.findIndex((y) => y.q === x.q) === i)
 // Odpowiedź na pytanie ze skalą, liczbą albo tak/nie; pusta znaczy, że ktoś pominął pytanie
 const answer = ({ q, a, kind }) => {
   const x = { q: text(q, 'pytanie', { max: 200 }), a: text(typeof a === 'number' ? String(a) : a, 'odpowiedź', { max: 2000, optional: true }) }

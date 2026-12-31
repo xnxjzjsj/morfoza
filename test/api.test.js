@@ -818,6 +818,7 @@ test('kto kiedy trenuje: plan, wykonanie, opuszczone i przerwy', async () => {
 })
 test('własne pytania: skala, liczba, tak/nie i zgodność ze starszą aplikacją', async () => {
   const { t, c } = await pair(), ask = (questions, w) => t.put('/questions', { questions }, w), send = (answers, w, uid = 'pytania-01') => c.post('/my/reports', { uid, date: back(0), data: { weight: 70, sleep: 3, energy: 3, stress: 3, diet: 3, training: 3, answers }, note: '' }, w)
+  await ask(['To samo', ' To samo ', { q: 'Inne', kind: 'yes' }, { q: 'Inne', kind: 'number' }]); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => [x.q, x.kind]), [['To samo', ''], ['Inne', 'yes']])
   await ask([{ q: 'Głód', kind: 'scale' }, { q: 'Kawy dziennie', kind: 'number' }, { q: 'Ból', kind: 'yes' }, 'Co dalej?', { q: 'X', kind: 'inne' }])
   assert.deepEqual(await t.get('/questions'), ['Głód', 'Kawy dziennie', 'Ból', 'Co dalej?', 'X']); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => x.kind), ['scale', 'number', 'yes', '', '']); const h = await c.get('/my/home'); assert.deepEqual([h.questions[0], h.questionKinds], ['Głód', ['scale', 'number', 'yes', '', '']])
   await send([{ q: 'Głód', a: '6', kind: 'scale' }], 400); await send([{ q: 'Głód', a: '2.5', kind: 'scale' }], 400); await send([{ q: 'Kawy', a: 'dużo', kind: 'number' }], 400); await send([{ q: 'Ból', a: 'może', kind: 'yes' }], 400); await send([null], 400)

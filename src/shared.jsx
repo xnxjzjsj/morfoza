@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
 import { buy, pieces } from './measures.js'
 import { copy, SaveCtx, showText, showTheme, store, textSize, themeAt } from './offline.js'
-import { Avatar, Modal, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { Avatar, Modal, More, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { Photo } from './Photos.jsx'
 import { sharePoster } from './poster.js'
 import { pushState, pushOn, pushOff } from './push.js'
@@ -104,8 +104,13 @@ function MeasureForm({ d, path, date, reload, onClose }) {
     <p className="muted">Wpisz to, co zmierzono. Reszta może zostać pusta.</p>
     <div className="actions">{old && <button type="button" className="btn danger" disabled={busy} onClick={() => send({}, 'Usunięto pomiar')}>Usuń pomiar</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>
 }
+// Wszystkie wyniki jednego ćwiczenia, od najnowszych, razem z notatkami
+export function Past({ workouts, item, onClose }) {
+  const list = workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, reply: w.reply, ...i })))
+  return <Modal title={item.name} onClose={onClose}>{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{x.sets.map((s) => setText(s, x.u)).join(', ')}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
+}
 export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, oldBest = [], path, reload }) {
-  const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null)
+  const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null), [past, setPast] = useState(null)
   const all = { reports, weights, sizes }, pts = measured(m, all)
   const table = [...reports.map((r) => ({ id: r.id, date: r.date, ...r.data })), ...sizes.filter((x) => !reports.some((r) => r.date === x.date)).map((x) => ({ weight: weights?.find((w) => w.date === x.date)?.value, ...x, own: true }))].sort((a, b) => b.date.localeCompare(a.date))
   const mean = m === 'weight' && weekMean(pts), before = mean && weekMean(pts, addDays(iso(), -7))
@@ -116,7 +121,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
     if (top > 0) lifts.set(i.exerciseId, { name: i.name, pts: [...(lifts.get(i.exerciseId)?.pts || []), { date: w.date, value: top }] })
   }
   const moves = strides(workouts)
-  const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), lift = lifts.get(Number(exId)) || options[0]?.[1]
+  const options = [...lifts].sort((a, b) => b[1].pts.length - a[1].pts.length), liftId = lifts.has(Number(exId)) ? Number(exId) : options[0]?.[0], lift = lifts.get(liftId)
   const diff = pts.length > 1 && pts.at(-1).value - pts[0].value
   return <div className="stack">
     <section className="panel"><div className="between"><h2>Pomiary</h2><div className="seg six" role="group" aria-label="Pomiar">{Object.entries(MEASURES).map(([k, [l]]) => <button key={k} aria-pressed={m === k} onClick={() => setM(k)}>{l}</button>)}</div></div>
@@ -128,7 +133,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
       {table.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
         <tbody>{table.map((r) => <tr key={r.id || r.date}><td>{r.own && path ? <button type="button" className="hname" aria-label={`Popraw pomiar: ${dLong(r.date)}`} onClick={() => setForm({ date: r.date })}>{dLong(r.date)}<Icon n="edit" size={14} /></button> : dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r[k] == null ? '–' : nf(r[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
-      {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
+      {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /><div className="actions start"><button type="button" className="btn small" onClick={() => setPast({ exerciseId: liftId, name: lift.name })}>Wszystkie serie</button></div>{past && <Past workouts={workouts} item={past} onClose={() => setPast(null)} />}</> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {moves.length > 0 && <details><summary>Zmiana siły w 4 tygodnie</summary><p className="muted">Szacowany ciężar na jedno powtórzenie, w porównaniu z poprzednimi 4 tygodniami.</p><ul className="rows">{moves.map((x) => <li key={x.id}><span><b>{x.name}</b><small>około {nf(x.now, 0)} kg</small></span><b className={'num move' + (x.diff > 0 ? ' up' : '')}>{x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)}%` : 'bez zmian'}</b></li>)}</ul></details>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
     <AnswerChart reports={reports} />
@@ -369,7 +374,7 @@ function PrivacyText() {
 }
 function Questions() {
   const q = useApi('/questions?kinds=1'), [list, setList] = useState(null), [run, busy] = useAction(), l = list || q.data || []
-  return <form className="panel form" onSubmit={(e) => { e.preventDefault(); const questions = l.filter((x) => x.q.trim()); run(async () => { await put('/questions', { questions }); setList(questions) }, 'Zapisano pytania') }}><h2>Własne pytania w raporcie</h2><p className="muted">Podopieczni zobaczą je w każdym raporcie, obok pomiarów i ocen. Liczby i skala trafiają też na wykres w Postępach.</p>
+  return <form className="panel form" onSubmit={(e) => { e.preventDefault(); const questions = l.map((x) => ({ ...x, q: x.q.trim() })).filter((x, i, a) => x.q && a.findIndex((y) => y.q === x.q) === i); run(async () => { await put('/questions', { questions }); setList(questions) }, 'Zapisano pytania') }}><h2>Własne pytania w raporcie</h2><p className="muted">Podopieczni zobaczą je w każdym raporcie, obok pomiarów i ocen. Liczby i skala trafiają też na wykres w Postępach.</p>
     {l.map((x, i) => <div className="qrow" key={i}><span><input aria-label={`Pytanie ${i + 1}`} value={x.q} maxLength={200} placeholder="Na przykład: Jak trawienie?" onChange={(e) => setList(l.map((y, k) => k === i ? { ...y, q: e.target.value } : y))} /><select aria-label={`Rodzaj odpowiedzi ${i + 1}`} value={x.kind} onChange={(e) => setList(l.map((y, k) => k === i ? { ...y, kind: e.target.value } : y))}>{[['', 'Odpowiedź słowami'], ['scale', 'Skala od 1 do 5'], ['number', 'Liczba'], ['yes', 'Tak albo nie']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></span><IconBtn n="trash" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(l.filter((_, k) => k !== i))} /></div>)}
     <div className="actions start"><button type="button" className="btn" disabled={!q.data || l.length >= 10} onClick={() => setList([...l, { q: '', kind: '' }])}><Icon n="plus" size={18} /> Dodaj pytanie</button><button className="btn primary" disabled={busy || !list}>Zapisz pytania</button></div></form>
 }
