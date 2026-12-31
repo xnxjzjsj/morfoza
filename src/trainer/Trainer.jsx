@@ -65,7 +65,7 @@ const ALERT = {
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], ask: ['cal', 'Prosi o spotkanie', (d) => dWeek(d)], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
   task: ['check', 'Zadanie po terminie', (d) => `termin: ${dLong(d)}`],
   pack: ['cal', 'Kończy się pakiet spotkań', (n) => n ? 'zostało jedno spotkanie' : 'wszystkie spotkania wykorzystane'],
-  skip: ['lift', 'Wczoraj bez treningu', (d) => `w planie: ${d}`], idle: ['lift', 'Nie trenuje od tygodnia', (d) => `ostatni trening: ${ago(d)}`], hard: ['up', 'Dwa treningi na maksa z rzędu', (d) => `ostatni: ${ago(d)}`], plan: ['plus', 'Brak planu treningowego', () => 'przypisz szablon lub ułóż nowy'], old: ['cal', 'Plan bez zmian od 8 tygodni', (d) => `ostatnia zmiana: ${dLong(d)}`], invite: ['user', 'Konto czeka na aktywację', () => 'wyślij link z zaproszeniem'],
+  skip: ['lift', 'Wczoraj bez treningu', (d) => `w planie: ${d}`], idle: ['lift', 'Nie trenuje od tygodnia', (d) => `ostatni trening: ${ago(d)}`], pain: ['alert', 'Bolało na treningu', (d) => d], hard: ['up', 'Dwa treningi na maksa z rzędu', (d) => `ostatni: ${ago(d)}`], plan: ['plus', 'Brak planu treningowego', () => 'przypisz szablon lub ułóż nowy'], old: ['cal', 'Plan bez zmian od 8 tygodni', (d) => `ostatnia zmiana: ${dLong(d)}`], invite: ['user', 'Konto czeka na aktywację', () => 'wyślij link z zaproszeniem'],
 }
 const week = (d) => `7 dni do ${dLong(d)}`, change = (n, unit = '') => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), 0)}${unit}`
 const SERIES = {
@@ -79,6 +79,7 @@ function Start({ d, user }) {
 }
 // Sprawy, w których wystarczy napisać: gotowa treść do poprawienia, bez wychodzenia z pulpitu
 const SAY = {
+  pain: (d) => `Cześć! Widzę, że bolało przy: ${d}. Gdzie dokładnie i w którym momencie ruchu? Do czasu, aż to wyjaśnimy, nie rób tego ćwiczenia.`,
   skip: (d) => `Cześć! Widzę, że wczorajszy trening (${d}) nie doszedł do skutku. Wszystko w porządku? Jeśli trzeba, przełożymy go na inny dzień.`,
   idle: () => 'Cześć! Od tygodnia nie widzę Twoich treningów. Co słychać? Daj znać, jeśli mam coś zmienić w planie.',
   late: () => 'Cześć! Czekam na Twój raport. Wyślij go, gdy znajdziesz kilka minut.',

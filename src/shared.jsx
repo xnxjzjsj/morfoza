@@ -108,8 +108,8 @@ function MeasureForm({ d, path, date, reload, onClose }) {
 }
 // Wszystkie wyniki jednego ćwiczenia, od najnowszych, razem z notatkami
 export function Past({ workouts, item, onClose }) {
-  const list = workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, reply: w.reply, ...i })))
-  return <Modal title={item.name} onClose={onClose}>{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{x.sets.map((s) => setText(s, x.u)).join(', ')}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
+  const list = workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, reply: w.reply, hurt: w.pain?.includes(i.name), ...i })))
+  return <Modal title={item.name} onClose={onClose}>{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{x.sets.map((s) => setText(s, x.u)).join(', ')}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.hurt && <small className="hurt">Bolało</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
 }
 export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, cycle, oldBest = [], path, reload }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null), [past, setPast] = useState(null)
@@ -179,13 +179,22 @@ function AnswerChart({ reports }) {
   const list = [...by].filter(([, x]) => x.pts.length > 1), now = list.find(([q]) => q === at) || list[0]
   return now ? <section className="panel"><div className="between"><h2>Odpowiedzi z raportów</h2>{list.length > 1 && <select aria-label="Pytanie" value={now[0]} onChange={(e) => setAt(e.target.value)}>{list.map(([q]) => <option key={q}>{q}</option>)}</select>}</div>{list.length < 2 && <p className="muted">{now[0]}</p>}<LineChart points={now[1].pts} unit={now[1].kind === 'scale' ? 'z 5' : ''} label={now[0]} /></section> : null
 }
-export function ReportCard({ r, prev, children, onEdit }) {
+// Uwaga trenera przy jednej odpowiedzi. mark: { all, set } tylko wtedy, gdy trener właśnie odpowiada
+function Mark({ k, l, all, set, name }) {
+  if (set && all[k] !== undefined) return <label className="rnote edit">{name ? <b>{l}</b> : <span className="sr">Uwaga: {l}</span>}<input value={all[k]} maxLength={500} autoFocus={!all[k]} aria-label={`Uwaga: ${l}`} placeholder={name ? 'Uwaga do tej oceny' : 'Uwaga do tej odpowiedzi'} onChange={(e) => set({ ...all, [k]: e.target.value })} /><IconBtn n="x" type="button" label={`Usuń uwagę: ${l}`} onClick={() => { const { [k]: _, ...rest } = all; set(rest) }} /></label>
+  if (set) return name ? null : <button type="button" className="link" aria-label={`Dodaj uwagę: ${l}`} onClick={() => set({ ...all, [k]: '' })}>Dodaj uwagę</button>
+  return all?.[k] ? <p className="rnote"><Icon n="chat" size={16} /><span className="sr">Uwaga trenera: </span><span>{name && <b>{l}: </b>}{all[k]}</span></p> : null
+}
+export function ReportCard({ r, prev, children, onEdit, mark }) {
+  const m = mark || { all: r.marks }, scores = Object.entries(SCORES), free = scores.filter(([k]) => m.all?.[k] === undefined)
   return <article className="panel report"><h2>{dLong(r.date)}</h2>
     <dl className="facts">{Object.entries(MEASURES).filter(([k]) => r.data[k] != null).map(([k, [l, u]]) => { const d = prev?.data[k] != null ? r.data[k] - prev.data[k] : 0
       return <div key={k}><dt>{l}</dt><dd><b className="num">{nf(r.data[k])}</b> {u}{Math.abs(d) >= 0.05 && <small> {d > 0 ? '+' : ''}{nf(d)}</small>}</dd></div> })}</dl>
     <dl className="scores">{Object.entries(SCORES).map(([k, l]) => <div key={k}><dt>{l}</dt><dd><span className="pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= r.data[k] ? 'on' : ''} />)}</span>{r.data[k]}/5</dd></div>)}</dl>
-    {r.data.answers?.map((x, i) => <Said key={i} x={x} was={prev?.data.answers?.find((y) => y.q === x.q && y.kind === x.kind)} />)}
-    {r.note && <p className="quote">{r.note}</p>}
+    {scores.map(([k, l]) => <Mark key={k} k={k} l={l} name {...m} />)}
+    {m.set && free.length > 0 && <div className="rnotes" role="group" aria-label="Dodaj uwagę do oceny"><small className="muted">Uwaga do:</small>{free.map(([k, l]) => <button key={k} type="button" className="btn small" aria-label={`Dodaj uwagę: ${l}`} onClick={() => m.set({ ...m.all, [k]: '' })}>{l}</button>)}</div>}
+    {r.data.answers?.map((x, i) => <div key={i}><Said x={x} was={prev?.data.answers?.find((y) => y.q === x.q && y.kind === x.kind)} /><Mark k={`a${i}`} l={x.q} {...m} /></div>)}
+    {r.note && <><p className="quote">{r.note}</p><Mark k="note" l="Notatka" {...m} /></>}
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
@@ -202,7 +211,7 @@ export const WorkoutCard = ({ w, open, children }) => {
   const { hash } = useLocation(), here = hash === `#trening-${w.id}`, box = useRef()
   useEffect(() => { if (!here) return; const t = setTimeout(() => box.current?.scrollIntoView({ block: 'center' }), 60); return () => clearTimeout(t) }, [here])
   return <details className="panel wcard" id={`trening-${w.id}`} ref={box} open={here || open || undefined}><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + real(i.sets).length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}{w.reply && <span className="tag">komentarz trenera</span>}</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{w.reply && <div className="reply"><strong>Komentarz trenera</strong><p className="pre">{w.reply}</p></div>}{children}</details>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.pain?.length > 0 && <p className="hurt"><Icon n="alert" size={16} /> Bolało: {w.pain.join(', ')}</p>}{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{w.reply && <div className="reply"><strong>Komentarz trenera</strong><p className="pre">{w.reply}</p></div>}{children}</details>
 }
 
 // Urlop albo choroba: na ten czas znikają przypomnienia i alarmy, a termin raportu przesuwa się na powrót

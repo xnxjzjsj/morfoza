@@ -72,8 +72,8 @@ export function period(c, r, prev) {
   return { days, out }
 }
 function Answer({ r, c, prev, reload }) {
-  const [edit, setEdit] = useState(false), p = period(c, r, prev)
-  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => setEdit(true)}><div className="period"><small>{prev ? 'Od poprzedniego raportu' : 'Tydzień przed raportem'} ({plural(p.days, 'dzień', 'dni', 'dni')})</small><dl className="facts">{p.out.map(([l, x, ok, more]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{x}</b>{more && <small>{more}</small>}</dd></div>)}</dl></div>{(!r.reply || edit) && <Reply r={r} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
+  const [edit, setEdit] = useState(false), [marks, setMarks] = useState(r.marks || {}), p = period(c, r, prev), open = !r.reply || edit
+  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => { setMarks(r.marks || {}); setEdit(true) }} mark={open ? { all: marks, set: setMarks } : undefined}><div className="period"><small>{prev ? 'Od poprzedniego raportu' : 'Tydzień przed raportem'} ({plural(p.days, 'dzień', 'dni', 'dni')})</small><dl className="facts">{p.out.map(([l, x, ok, more]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{x}</b>{more && <small>{more}</small>}</dd></div>)}</dl></div>{open && <Reply r={r} marks={marks} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
 }
 // Komentarz pod treningiem: podopieczny dostanie powiadomienie i zobaczy go w historii
 function WorkoutReply({ w, reload }) {
@@ -81,9 +81,9 @@ function WorkoutReply({ w, reload }) {
   if (!on) return <button className="btn small" onClick={() => setOn(true)}><Icon n="chat" size={16} /> {w.reply ? 'Popraw komentarz' : 'Skomentuj'}</button>
   return <form className="form wide-form" ref={form} onSubmit={async (e) => { const b = formData(e); if (await run(() => put(`/workouts/${w.id}/reply`, b).then(reload), b.reply.trim() ? 'Zapisano komentarz' : 'Usunięto komentarz')) setOn(false) }}><Field textarea rows={3} label="Komentarz do treningu" name="reply" defaultValue={w.reply} required={!w.reply} maxLength={2000} autoFocus hint={w.reply ? 'Puste pole usunie komentarz.' : undefined} /><Phrases text={() => box().value} onPick={(x) => { const b = box(); b.value = (b.value.trim() ? b.value.trimEnd() + ' ' : '') + x; b.focus() }} /><div className="actions gap"><button type="button" className="btn" onClick={() => setOn(false)}>Anuluj</button><button className="btn primary" disabled={busy}>{w.reply ? 'Zapisz' : 'Wyślij komentarz'}</button></div></form>
 }
-function Reply({ r, reload, onCancel }) {
+function Reply({ r, marks, reload, onCancel }) {
   const [run, busy] = useAction(), form = useRef(), box = () => form.current.elements.reply
-  return <form className="form" ref={form} onSubmit={(e) => { const b = formData(e); run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required maxLength={4000} /><Phrases text={() => box().value} onPick={(x) => { const b = box(); b.value = (b.value.trim() ? b.value.trimEnd() + ' ' : '') + x; b.focus() }} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
+  return <form className="form" ref={form} onSubmit={(e) => { const b = { ...formData(e), marks }; run(() => put(`/reports/${r.id}/reply`, b).then(reload), onCancel ? 'Zapisano zmiany' : 'Odpowiedź wysłana') }}><Field textarea label="Twoja odpowiedź" name="reply" defaultValue={r.reply} required={!Object.values(marks).some((x) => x.trim())} maxLength={4000} /><Phrases text={() => box().value} onPick={(x) => { const b = box(); b.value = (b.value.trim() ? b.value.trimEnd() + ' ' : '') + x; b.focus() }} /><div className="actions gap">{onCancel && <button type="button" className="btn" onClick={onCancel}>Anuluj</button>}<button className="btn primary" disabled={busy}>{onCancel ? 'Zapisz' : 'Wyślij odpowiedź'}</button></div></form>
 }
 const habitForm = (e) => { const b = formData(e); return { ...b, dow: b.dow ? b.dow.split(',').map(Number) : [] } }
 function HabitFields({ h = {} }) {

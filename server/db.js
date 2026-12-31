@@ -197,6 +197,10 @@ const MIGRATIONS = [
   // Cykl: 0 wyłączony, 1 widzi tylko podopieczny, 2 także trener
   `ALTER TABLE users ADD COLUMN cycle INTEGER NOT NULL DEFAULT 0;
    CREATE TABLE periods (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, days INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
+  // Uwagi trenera przy pojedynczych odpowiedziach raportu: { sleep: '…', a0: '…', note: '…' }
+  `ALTER TABLE reports ADD COLUMN marks TEXT NOT NULL DEFAULT '{}'`,
+  // Ćwiczenia, przy których bolało (nazwy); osobno od serii, bo ból często je przerywa
+  `ALTER TABLE workouts ADD COLUMN pain TEXT NOT NULL DEFAULT '[]'`,
 ]
 
 export function openDb(path) {

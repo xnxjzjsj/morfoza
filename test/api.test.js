@@ -398,6 +398,27 @@ test('lewa i prawa strona osobno: zapis, eksport, obce wartości znikają', asyn
   assert.deepEqual((await c.get('/my/home')).workouts[0].items[0].sets, [{ w: 10, r: 8, side: 'l' }, { w: 12, r: 8, side: 'r' }, { w: 12, r: 8 }])
 })
 
+test('uwagi trenera przy odpowiedziach raportu', async () => {
+  const { t, c } = await pair(), other = await pair(), data = { weight: 70, sleep: 2, energy: 3, stress: 3, diet: 3, training: 3, answers: [{ q: 'Głód?', a: '4', kind: 'scale' }] }
+  const r = await c.post('/my/reports', { date: back(0), data, note: '' }), get = async () => (({ reply, marks }) => [reply, marks])((await c.get('/my/home')).reports[0]), say = (b, code) => t.put(`/reports/${r.id}/reply`, b, code)
+  assert.deepEqual(await get(), [null, {}]); await other.t.put(`/reports/${r.id}/reply`, { reply: 'x', marks: {} }, 404); await say({ reply: '', marks: { sleep: ' ' } }, 400); await say({ reply: '', marks: ['x'] }, 400); await say({ reply: '', marks: { sleep: 'x'.repeat(501) } }, 400)
+  await say({ reply: '', marks: { sleep: 'Połóż się wcześniej', a0: 'Dołóż warzyw', a1: 'obce', note: 'bez notatki', __proto__: 'x' } })
+  assert.deepEqual(await get(), ['Uwagi są przy odpowiedziach.', { sleep: 'Połóż się wcześniej', a0: 'Dołóż warzyw' }]); await say({ reply: 'Dobrze' }); assert.deepEqual((await get())[1], { sleep: 'Połóż się wcześniej', a0: 'Dołóż warzyw' }, 'starsza wersja aplikacji nie kasuje uwag')
+  await say({ reply: 'Dobrze', marks: { a0: '' } }); assert.deepEqual(await get(), ['Dobrze', {}]); assert.deepEqual((await c.get('/my/export')).raporty[0].uwagi_trenera, {})
+})
+
+test('ból przy ćwiczeniu: trener widzi sprawę, dopóki nie skomentuje', async () => {
+  const { t, c, id } = await pair(), items = [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 10, r: 5 }] }], add = (b, code) => c.post('/my/workouts', { date: back(0), day: 'A', items, ...b }, code), hurt = async () => (await t.get('/dashboard')).alerts.filter((a) => a.kind === 'pain')
+  await add({}); assert.equal((await hurt()).length, 0); await add({ pain: 'x' }, 400); await add({ pain: [''] }, 400); await add({ date: back(10), pain: ['Dawno'] }); assert.equal((await hurt()).length, 0)
+  const w = await add({ pain: ['Przysiad', 'Wykrok', 'Przysiad'] }), [a] = await hurt(); assert.equal(a.detail, 'Przysiad, Wykrok'); assert.equal(a.tab, `trening#trening-${w.id}`)
+  assert.deepEqual((await t.get(`/clients/${id}`)).workouts[0].pain, ['Przysiad', 'Wykrok']); await c.put(`/my/workouts/${w.id}`, { date: back(0), items, note: '' }); assert.deepEqual((await c.get('/my/home')).workouts[0].pain, ['Przysiad', 'Wykrok'], 'poprawka serii nie kasuje zgłoszenia')
+  await t.put(`/workouts/${w.id}/reply`, { reply: 'Zamień na suwnicę' }); assert.equal((await hurt()).length, 0)
+})
+test('zamienniki ćwiczeń w planie', async () => {
+  const { t } = await pair(), item = { exerciseId: 1, name: 'P', sets: 3, reps: '8', rest: 60 }, save = (subs, code) => t.post('/plans', { name: 'P', data: { days: [{ name: 'A', items: [{ ...item, subs }] }] } }, code)
+  const { id } = await save([5, 7, 5]), [p] = (await t.get('/plans')).filter((x) => x.id === id); assert.deepEqual((p.data || (await t.get(`/plans/${id}`)).data).days[0].items[0].subs, [5, 7]); await save([1, 2, 3, 4, 5, 6], 400); await save(['x'], 400)
+})
+
 test('cykl: trener widzi go tylko za zgodą, wyłączenie usuwa wpisy', async () => {
   const { t, c, id } = await pair(), add = (n, days = 5, code) => c.put('/my/cycle', { date: back(n), days }, code), mode = (m, code) => c.put('/my/cycle', { mode: m }, code), his = async () => (await t.get(`/clients/${id}`)).cycle, mine = async () => (await c.get('/my/home')).cycle
   assert.equal(await mine(), null); await add(3, 5, 400); await mode(3, 400); await mode(1)

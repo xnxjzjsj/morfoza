@@ -67,6 +67,8 @@ export const planData = (d) => ({
       ...(['warm', 'cool'].includes(i.part) && { part: i.part }), // rozgrzewka albo zakończenie; bez pola część główna
       ...(i.tempo && { tempo: text(i.tempo, 'tempo', opt(12)) }), // na przykład 3-1-1-0
       ...(['d', 'f'].includes(i.last) && { last: i.last }), // ostatnia seria: drop set albo do upadku
+      // Zamienniki wskazane przez trenera: numery ćwiczeń z bazy
+      ...(i.subs?.length && { subs: [...new Set(list(i.subs, 'zamienniki', 5).map((x) => num(x, 'zamiennik', { min: 1, max: 1e12, int: true })))] }),
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
     })),
   })),
@@ -105,6 +107,7 @@ export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({
 }))
 // Serie robocze: rozgrzewkowe nie liczą się do rekordów
 export const real = (sets) => sets.filter((s) => s.t !== 'w')
+export const pain = (v) => [...new Set(list(v ?? [], 'ćwiczenia z bólem', 40).map((x) => text(x, 'ćwiczenie')))]
 export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   exerciseId: num(i.exerciseId, 'ćwiczenie', { min: 1, max: 1e12, int: true }),
   name: text(i.name, 'ćwiczenie'),
@@ -146,6 +149,12 @@ export const reportData = (d) => ({
   ...Object.fromEntries(Object.entries(MEASURES).map(([k, [l, min, max]]) => [k, num(d?.[k], l, { min, max, optional: k !== 'weight' })])),
   ...Object.fromEntries(Object.entries(SCORES).map(([k, l]) => [k, num(d?.[k], l, { min: 1, max: 5, int: true })])),
 })
+// Uwagi trenera do raportu: tylko przy odpowiedziach, które w nim są; puste znikają
+export function marks(raw, { data, note }) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('Nieprawidłowe uwagi.')
+  const at = [...Object.keys(SCORES), ...(data.answers || []).map((_, i) => `a${i}`), ...(note ? ['note'] : [])]
+  return Object.fromEntries(at.filter((k) => Object.hasOwn(raw, k)).map((k) => [k, text(raw[k], 'uwaga', opt(500))]).filter(([, x]) => x))
+}
 export function photos(v) {
   return Object.entries(v || {}).filter(([, s]) => s).map(([side, s]) => {
     if (!['front', 'side', 'back'].includes(side)) bad('Nieprawidłowe zdjęcie.')

@@ -218,7 +218,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
+  const KIND = { bol: 'report', czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
   const KINDS = { trainer: ['chat', 'report', 'event', 'day'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
   const hourOf = v.hour
   const eventRow = (b) => {
@@ -331,7 +331,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const reportsOf = (id) => {
     const ph = db.all('SELECT p.id, p.side, p.report_id FROM photos p JOIN reports r ON r.id = p.report_id WHERE r.client_id = ?', id)
     return db.all('SELECT * FROM reports WHERE client_id = ? ORDER BY date DESC, id DESC', id)
-      .map((r) => ({ ...parse(r), photos: ph.filter((p) => p.report_id === r.id) }))
+      .map((r) => ({ ...parse(parse(r), 'marks'), photos: ph.filter((p) => p.report_id === r.id) }))
   }
   // Jednostka zależy od ćwiczenia, więc dopisujemy ją przy odczycie: działa też dla dawnych treningów
   const units = (id) => { const l = Object.fromEntries(db.all("SELECT id, unit FROM exercises WHERE unit != ''").map((x) => [x.id, x.unit])); return id === undefined ? (i) => l[i.exerciseId] ? { ...i, u: l[i.exerciseId] } : i : l[id] }
@@ -343,7 +343,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     }
     return [...best.values()].map((x) => { const u = units(x.id); return u ? { ...x, u } : x })
   }
-  const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(parse(w, 'items'), 'records')).map((w) => ({ ...w, items: w.items.map(unit) })) }
+  const workoutsOf = (id) => { const unit = units(); return db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 200', id).map((w) => parse(parse(parse(w, 'items'), 'records'), 'pain')).map((w) => ({ ...w, items: w.items.map(unit) })) }
   const habitsOf = (id) => {
     const logs = db.all('SELECT l.* FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ? AND l.date >= ?', id, day(-30))
     return db.all('SELECT id, name, target, unit, dow FROM habits WHERE client_id = ? ORDER BY id', id)
@@ -411,8 +411,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const exportOf = (u, extra) => ({
     wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), przerwa: awayOf(u), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
-    treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5, reply AS komentarz_trenera FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
-    raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
+    treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5, pain AS bol_przy, reply AS komentarz_trenera FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r, 'items'), 'bol_przy')),
+    raporty: db.all('SELECT date, data, note, reply, marks AS uwagi_trenera FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r), 'uwagi_trenera')),
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
@@ -491,8 +491,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const best = {}
     for (const w of db.all('SELECT items FROM workouts WHERE client_id = ?', clientId)) for (const i of JSON.parse(w.items)) best[i.exerciseId] = Math.max(best[i.exerciseId] || 0, ...v.real(i.sets).map((s) => s.w))
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...v.real(i.sets).map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
+    const pain = v.pain(b.pain)
+    if (pain.length && !by_trainer) { const u = db.get('SELECT name, trainer_id FROM users WHERE id = ?', clientId); notify(u.trainer_id, `Ból na treningu: ${u.name}`, pain.join(', '), `/podopieczni/${clientId}/trening`, `bol-${clientId}`) }
     return { records, id: db.insert('workouts', {
-      client_id: clientId, uid, by_trainer, records: JSON.stringify(records.map(({ name, w }) => ({ name, w }))), date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
+      pain: JSON.stringify(pain), client_id: clientId, uid, by_trainer, records: JSON.stringify(records.map(({ name, w }) => ({ name, w }))), date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
       minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) }) }
   }
   const fixWorkout = (old, b) => {
@@ -696,6 +698,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
       add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
+    // Bolało w ostatnim tygodniu, a trening nie ma jeszcze komentarza trenera; jeden wpis na osobę
+    for (const c of clients) { const w = db.get("SELECT id, pain FROM workouts WHERE client_id = ? AND pain != '[]' AND replied IS NULL AND date >= ? ORDER BY date DESC, id DESC", c.id, day(-7)); if (w) add('pain', c, JSON.parse(w.pain).join(', '), `trening#trening-${w.id}`) }
     // Dwa ostatnie treningi „na maksa”; znika po lżejszym treningu albo po zmianie planu. Wysoko, bo pulpit pokazuje najpierw pięć spraw
     for (const c of clients) if (c.workout >= day(-14) && !(c.fresh >= c.workout)) {
       const last = db.all('SELECT date, effort FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 2', c.id)
@@ -895,9 +899,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   api.put('/reports/:id/reply', (req, res) => {
-    const r = db.get('SELECT id, client_id, replied FROM reports WHERE id = ?', idOf(req.params.id)) || missing()
+    const r = parse(db.get('SELECT id, client_id, replied, data, note, marks FROM reports WHERE id = ?', idOf(req.params.id))) || missing()
     clientOf(req, r.client_id)
-    db.run('UPDATE reports SET reply = ?, replied = ? WHERE id = ?', v.text(req.body.reply, 'odpowiedź', { max: 4000 }), now(), r.id)
+    const marks = req.body.marks === undefined ? r.marks : JSON.stringify(v.marks(req.body.marks, r)), some = marks !== '{}'
+    db.run('UPDATE reports SET reply = ?, replied = ?, marks = ? WHERE id = ?', v.text(req.body.reply, 'odpowiedź', { max: 4000, optional: some }) || 'Uwagi są przy odpowiedziach.', now(), marks, r.id)
     if (!r.replied) notify(r.client_id, 'Trener odpowiedział na raport', 'Otwórz, żeby przeczytać odpowiedź.', '/raporty', 'odpowiedz')
     res.json({})
   })
