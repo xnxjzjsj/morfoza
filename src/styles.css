@@ -386,3 +386,5 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .panel.first { margin-top: 14px }
 .howto { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px } .howto li { display: flex; gap: 12px } .howto li > :last-child { flex: 1; min-width: 0 } .howto small { display: block; color: var(--mute); font-size: 1rem; line-height: 1.45 }
 .rows.todo > li { flex-wrap: nowrap } .rows.todo > li > a { flex: 1 1 0; min-width: 0 }
+.chart .band { fill: #d667b4; opacity: .16 } .bandkey { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px } .bandkey i { width: 14px; height: 14px; border-radius: 4px; background: #d667b4; opacity: .35 }
+#cykl .seg, .cycle .actions { margin-top: 12px }

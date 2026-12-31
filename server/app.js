@@ -364,6 +364,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const dayNo = (u) => u.start_date ? Math.round((Date.parse(day()) - Date.parse(u.start_date)) / 864e5) : 1e6, opened = (m, u) => !m.after || m.after <= dayNo(u)
   const guidesOf = (u) => { const read = new Map(db.all('SELECT material_id, at FROM material_reads WHERE client_id = ?', u.id).map((r) => [r.material_id, r.at])); return materialsOf(u.trainer_id).filter((m) => opened(m, u)).map(({ after, ...m }) => ({ ...m, read: read.get(m.id) || null })) }
   const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => parse(r, 'items'))
+  const cycleOf = (u) => u.cycle ? { shared: u.cycle === 2, list: db.all('SELECT date, days FROM periods WHERE client_id = ? ORDER BY date', u.id) } : null
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
   const setMeasures = (id, b) => {
@@ -473,7 +474,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
-      nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
+      cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
@@ -513,7 +514,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!db.run('DELETE FROM reports WHERE id = ? AND client_id = ? AND replied IS NULL', idOf(req.params.id), req.user.id).changes) v.bad('Trener już odpowiedział na ten raport, więc nie można go usunąć.')
     res.json({})
   })
-  my.get('/export', (req, res) => attach(res, 'moje-dane.json', 'application/json', JSON.stringify(exportOf(req.user), null, 2)))
+  my.get('/export', (req, res) => attach(res, 'moje-dane.json', 'application/json', JSON.stringify(exportOf(req.user, { cykl: cycleOf(req.user)?.list }), null, 2)))
   my.post('/reports', uploads, (req, res) => {
     const uid = v.uid(req.body.uid), again = uid && db.get('SELECT id FROM reports WHERE client_id = ? AND uid = ?', req.user.id, uid)
     if (again) return res.status(201).json(again)
@@ -576,6 +577,20 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const date = v.recent(req.body.date, day(), 60), value = v.num(req.body.value, 'waga', { min: 20, max: 400, optional: true })
     if (value === null) db.run('DELETE FROM weights WHERE client_id = ? AND date = ?', req.user.id, date)
     else setWeight(req.user.id, date, value)
+    res.json({})
+  })
+  // Jedna trasa: wybór, kto widzi cykl (0 usuwa wpisy), albo wpis z danego dnia; zero dni go usuwa
+  my.put('/cycle', (req, res) => {
+    const id = req.user.id, b = req.body
+    if (b.mode !== undefined) { const mode = v.num(b.mode, 'wybór', { max: 2, int: true }); db.tx(() => { db.run('UPDATE users SET cycle = ? WHERE id = ?', mode, id); if (!mode) db.run('DELETE FROM periods WHERE client_id = ?', id) }); return res.json({}) }
+    if (!req.user.cycle) v.bad('Najpierw włącz zapisywanie cyklu w zakładce Konto.')
+    const date = v.recent(b.date, day(), 400), days = v.num(b.days, 'liczba dni', { max: 14, int: true })
+    if (!days) db.run('DELETE FROM periods WHERE client_id = ? AND date = ?', id, date)
+    else {
+      const near = db.get('SELECT date FROM periods WHERE client_id = ? AND date <> ? AND date > ? AND date < ?', id, date, addDays(date, -14), addDays(date, 14))
+      if (near) v.bad(`Masz już wpis z ${near.date.split('-').reverse().join('.')}. Popraw go albo usuń.`)
+      db.run('INSERT INTO periods VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET days = excluded.days', id, date, days)
+    }
     res.json({})
   })
   my.put('/events/:id', (req, res) => {
@@ -768,11 +783,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
+      ...c, cycle: cycle === 2 ? cycleOf({ ...c, cycle }) : null, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id), packs: packsOf(c.id),
@@ -796,7 +811,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.get('/clients/:id/export', (req, res) => {
     const c = clientOf(req, req.params.id)
-    attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { zdrowie: c.health, grupa: c.tag, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
+    attach(res, `podopieczny-${c.id}.json`, 'application/json', JSON.stringify(exportOf(c, { ...(c.cycle === 2 && { cykl: cycleOf(c).list }), zdrowie: c.health, grupa: c.tag, notatki: db.all('SELECT text, created FROM notes WHERE client_id = ?', c.id) }), null, 2))
   })
   // Arkusze dla trenera: jeden wiersz to jedna seria albo jeden dzień pomiarów
   api.get('/clients/:id/treningi.csv', (req, res) => {

@@ -194,6 +194,9 @@ const MIGRATIONS = [
    CREATE INDEX kits_trainer ON kits (trainer_id);`,
   // Komentarz trenera do treningu
   `ALTER TABLE workouts ADD COLUMN reply TEXT NOT NULL DEFAULT ''; ALTER TABLE workouts ADD COLUMN replied TEXT;`,
+  // Cykl: 0 wyłączony, 1 widzi tylko podopieczny, 2 także trener
+  `ALTER TABLE users ADD COLUMN cycle INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE periods (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, days INTEGER NOT NULL, PRIMARY KEY (client_id, date));`,
 ]
 
 export function openDb(path) {

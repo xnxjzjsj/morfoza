@@ -160,7 +160,7 @@ export function Spark({ values, tone = 'p', fill = true }) {
 }
 
 // Jedna seria, jedna oś. points: [{date, value}] rosnąco po dacie; zero = oś od zera, whole = tylko liczby całkowite
-export function LineChart({ points, unit, label, tone = 'p', zero, whole, goal, tick = dShort, when = dLong, height = 230 }) {
+export function LineChart({ points, unit, label, tone = 'p', zero, whole, goal, bands = [], tick = dShort, when = dLong, height = 230 }) {
   const box = useRef(), [w, setW] = useState(560), [hover, setHover] = useState(null), id = useGradient()
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)))
@@ -183,7 +183,7 @@ export function LineChart({ points, unit, label, tone = 'p', zero, whole, goal, 
   return <div className={'chart t-' + tone} ref={box}>
     <svg width={w} height={H} role="img" tabIndex={0} onKeyDown={key} onBlur={() => setHover(null)} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}
       aria-label={`${label}: od ${nf(ys[0])} do ${nf(ys[last])} ${unit}, ${when(points[0].date)} – ${when(points[last].date)}`}>
-      <Fade id={id} />
+      <Fade id={id} />{bands.map(({ date, days }) => { const at = (n) => Math.min(w - R, Math.max(L, L + (w - L - R) * (Date.parse(date) + n * 864e5 - xs[0]) / Math.max(xs[last] - xs[0], 1))), a = at(0), b = at(days); return b > a && <rect key={date} className="band" x={a} width={Math.max(3, b - a)} y={T} height={H - T - B} /> })}
       {grid.map((v) => <g key={v}><line className="grid" x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} /><text x={L - 12} y={Y(v) + 4} textAnchor="end">{nf(v)}</text></g>)}
       {dates.map((i) => (!active || Math.abs(X(i) - X(h)) > 76) && <text key={i} x={X(i)} y={H - 12} textAnchor="middle">{tick(points[i].date)}</text>)}
       {goal && <><line className="goal" x1={L} x2={w - R} y1={Y(goal)} y2={Y(goal)} /><text className="goalt" x={L + 6} y={Y(goal) - 6}>cel {nf(goal)} {unit}</text></>}

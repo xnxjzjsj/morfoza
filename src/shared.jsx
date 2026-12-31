@@ -8,6 +8,7 @@ import { buy, pieces } from './measures.js'
 import { copy, SaveCtx, showText, showTheme, store, textSize, themeAt } from './offline.js'
 import { Avatar, Modal, More, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
 import { Photo } from './Photos.jsx'
+import { CyclePanel } from './Cycle.jsx'
 import { sharePoster } from './poster.js'
 import { pushState, pushOn, pushOff } from './push.js'
 import { install, installWay, watchInstall } from './install.js'
@@ -109,7 +110,7 @@ export function Past({ workouts, item, onClose }) {
   const list = workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, reply: w.reply, ...i })))
   return <Modal title={item.name} onClose={onClose}>{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{x.sets.map((s) => setText(s, x.u)).join(', ')}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
 }
-export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, oldBest = [], path, reload }) {
+export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, cycle, oldBest = [], path, reload }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null), [past, setPast] = useState(null)
   const all = { reports, weights, sizes }, pts = measured(m, all)
   const table = [...reports.map((r) => ({ id: r.id, date: r.date, ...r.data })), ...sizes.filter((x) => !reports.some((r) => r.date === x.date)).map((x) => ({ weight: weights?.find((w) => w.date === x.date)?.value, ...x, own: true }))].sort((a, b) => b.date.localeCompare(a.date))
@@ -128,10 +129,11 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
       {pts.length > 0 && <p className="big"><b className="num">{nf(pts.at(-1).value)}</b> {MEASURES[m][1]} {diff !== false && <span className="muted">{diff > 0 ? '+' : ''}{nf(diff)} od {dShort(pts[0].date)}</span>}</p>}
       {mean && mean.n > 1 && <p className="muted">Średnia z 7 dni: {nf(mean.value)} kg{before && `, w poprzednich 7 dniach ${nf(before.value)} kg`}</p>}
       {way && <Way way={way} goal={goal_kg} />}
-      <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} goal={m === 'weight' ? goal_kg : null} />
+      <LineChart points={pts} unit={MEASURES[m][1]} label={MEASURES[m][0]} goal={m === 'weight' ? goal_kg : null} bands={m === 'weight' && cycle ? cycle.list : []} />{m === 'weight' && pts.length > 1 && cycle?.list.some((x) => x.date <= pts.at(-1).date && addDays(x.date, x.days) > pts[0].date) && <p className="muted bandkey"><i /> Miesiączka</p>}
       {path && <div className="actions start"><button className="btn small" onClick={() => setForm({})}><Icon n="plus" size={16} /> Dodaj pomiar</button></div>}{form && <MeasureForm d={all} path={path} date={form.date} reload={reload} onClose={() => setForm(null)} />}
       {table.length > 0 && <details><summary>Wszystkie pomiary</summary><div className="scroll"><table><thead><tr><th>Data</th>{Object.entries(MEASURES).map(([k, [l, u]]) => <th key={k} className="r">{l}, {u}</th>)}</tr></thead>
         <tbody>{table.map((r) => <tr key={r.id || r.date}><td>{r.own && path ? <button type="button" className="hname" aria-label={`Popraw pomiar: ${dLong(r.date)}`} onClick={() => setForm({ date: r.date })}>{dLong(r.date)}<Icon n="edit" size={14} /></button> : dLong(r.date)}</td>{Object.keys(MEASURES).map((k) => <td key={k} className="r">{r[k] == null ? '–' : nf(r[k])}</td>)}</tr>)}</tbody></table></div></details>}</section>
+    {cycle && <CyclePanel cycle={cycle} edit={path === '/my/measures'} reload={reload} />}
     <section className="panel"><div className="between"><h2>Siła</h2>{lift && <div className="seg" role="group" aria-label="Miara">{Object.entries(LIFT).map(([k, [l]]) => <button key={k} aria-pressed={how === k} onClick={() => setHow(k)}>{l}</button>)}</div>}{lift && <select aria-label="Ćwiczenie" value={exId || options[0][0]} onChange={(e) => setEx(e.target.value)}>{options.map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}</select>}</div>
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /><div className="actions start"><button type="button" className="btn small" onClick={() => setPast({ exerciseId: liftId, name: lift.name })}>Wszystkie serie</button></div>{past && <Past workouts={workouts} item={past} onClose={() => setPast(null)} />}</> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {moves.length > 0 && <details><summary>Zmiana siły w 4 tygodnie</summary><p className="muted">Szacowany ciężar na jedno powtórzenie, w porównaniu z poprzednimi 4 tygodniami.</p><ul className="rows">{moves.map((x) => <li key={x.id}><span><b>{x.name}</b><small>około {nf(x.now, 0)} kg</small></span><b className={'num move' + (x.diff > 0 ? ' up' : '')}>{x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)}%` : 'bez zmian'}</b></li>)}</ul></details>}

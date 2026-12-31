@@ -392,6 +392,16 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
   } finally { console.error = err; s.close(); s3.close(); base = old }
 })
 
+test('cykl: trener widzi go tylko za zgodą, wyłączenie usuwa wpisy', async () => {
+  const { t, c, id } = await pair(), add = (n, days = 5, code) => c.put('/my/cycle', { date: back(n), days }, code), mode = (m, code) => c.put('/my/cycle', { mode: m }, code), his = async () => (await t.get(`/clients/${id}`)).cycle, mine = async () => (await c.get('/my/home')).cycle
+  assert.equal(await mine(), null); await add(3, 5, 400); await mode(3, 400); await mode(1)
+  await add(30); await add(2); await add(2, 4); await add(5, 5, 400); await add(-1, 5, 400); await add(60, 15, 400); await t.put('/my/cycle', { mode: 2 }, 403)
+  assert.deepEqual(await mine(), { shared: false, list: [{ date: back(30), days: 5 }, { date: back(2), days: 4 }] }); assert.equal(await his(), null)
+  assert.ok(!JSON.stringify(await t.get(`/clients/${id}`)).includes('cycle":{')); assert.ok(!JSON.stringify(await t.get(`/clients/${id}/export`)).includes('cykl')); assert.equal((await c.get('/my/export')).cykl.length, 2)
+  await mode(2); assert.equal((await his()).list.length, 2); assert.equal((await t.get(`/clients/${id}/export`)).cykl.length, 2)
+  await add(30, 0); assert.equal((await mine()).list.length, 1); await mode(0); assert.equal(await his(), null); await mode(1); assert.deepEqual((await mine()).list, [])
+})
+
 test('wersje posiłku: odhacza się jedną, liczą się raz', async () => {
   const { t, c, id } = await pair(), item = { name: 'Ryż', grams: 100, kcal: 350, p: 7, f: 1, c: 78 }, meal = (name, x) => ({ name, items: [item], ...x }), target = { kcal: 1, p: 1, f: 1, c: 1 }
   const meals = [meal('Owsianka', { at: '07:00' }), meal('Jajka', { alt: true }), meal('Obiad'), meal('Zupa', { alt: true })], r = await t.post('/diets', { name: 'D', clientId: id, data: { target, meals } }); await t.post(`/diets/${r.id}/activate`, {}, 200)

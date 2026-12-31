@@ -187,6 +187,13 @@ export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDa
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
+// Który dzień cyklu i kiedy mniej więcej następny; średnia z sześciu ostatnich, bez przerw we wpisach
+export function cycleNow(list, today = iso()) {
+  const last = list.at(-1); if (!last) return null
+  const gap = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5), lens = list.slice(1).map((x, i) => gap(list[i].date, x.date)).filter((n) => n < 61).slice(-6), mean = lens.length ? Math.round(lens.reduce((a, b) => a + b) / lens.length) : 0
+  const day = gap(last.date, today) + 1, next = mean && addDays(last.date, mean)
+  return { day: day <= 60 ? day : 0, mean, next: next > today ? next : '' }
+}
 export const suppKey = (x) => x.when ? `${x.name}, ${x.when}` : x.name
 // Zjedzone w danym dniu: odhaczone posiłki z diety i to, co dopisane poza nią
 export const eatenOn = (d, date) => macros([...(d.diet ? DONE(d.meals, d.diet.id, date).flatMap((k) => d.diet.data.meals[k]?.items || []) : []), ...(d.food?.find((x) => x.date === date)?.items || [])])
