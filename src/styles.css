@@ -382,3 +382,7 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 @media (max-width: 350px) { .cmain > .head, .tmain > .head:first-child { gap: 12px 8px } .head-text { flex-basis: 90px } }
 .pastlist { display: grid } .pastlist > div { display: grid; gap: 3px; padding: 12px 0; border-bottom: 1px solid var(--line) } .pastlist > div:last-child { border: 0 } .pastlist span { color: var(--mute) } .pastlist small { color: var(--mute) }
 .vers { max-width: 100%; margin-bottom: 10px } .vers button { overflow-wrap: anywhere } .aver { margin-left: 18px } .aver > p { margin: 0 0 4px }
+.first .links button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 8px; margin: 0 -8px; box-sizing: content-box; border: 0; background: none; text-align: left; border-radius: 10px; color: inherit; font: inherit } .first .links button > :nth-child(2) { flex: 1; min-width: 0 }
+.panel.first { margin-top: 14px }
+.howto { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px } .howto li { display: flex; gap: 12px } .howto li > :last-child { flex: 1; min-width: 0 } .howto small { display: block; color: var(--mute); font-size: 1rem; line-height: 1.45 }
+.rows.todo > li { flex-wrap: nowrap } .rows.todo > li > a { flex: 1 1 0; min-width: 0 }

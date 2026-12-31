@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { groupsOf, nf, dShort, dLong } from './lib.js'
@@ -75,9 +76,10 @@ export function Modal({ title, onClose, children, wide }) {
     onPointerMove: (e) => { if (from.current !== null) move(Math.max(0, e.clientY - from.current)) }, onPointerCancel: () => { from.current = null; move(0, true) },
     onPointerUp: (e) => { if (from.current === null) return; const far = e.clientY - from.current > 80; from.current = null; if (far) onClose(); if (ref.current) move(0, true) } }
   // Zdarzenia okna otwartego wewnątrz tego i rezygnacja z wyboru pliku też tu docierają: liczy się tylko własne
-  return <dialog ref={ref} onClose={(e) => e.target === ref.current && onClose()} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
+  // Poza kartą, z której się otwiera: ciemna karta nie narzuca mu wtedy swoich kolorów
+  return createPortal(<dialog ref={ref} onClose={(e) => e.target === ref.current && onClose()} className={wide ? 'wide' : ''} aria-label={title} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}>
     <div className="dialog"><header {...drag}><h2>{title}</h2><IconBtn n="x" label="Zamknij" onClick={onClose} /></header>{children}</div>
-  </dialog>
+  </dialog>, document.body)
 }
 // rest: drugi przycisk, na przykład „razem z kolejnymi z serii”
 export function Confirm({ title, text, action, onYes, onClose, rest }) {

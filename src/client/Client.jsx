@@ -10,6 +10,7 @@ import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../o
 import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
 import { MoveDay, SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
+import { Help } from './First.jsx'
 import { Account, Chat, DietView, Month, Past, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
@@ -45,7 +46,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
       <Route path="wyzwania" element={wrap((d) => <Challenges d={d} user={user} reload={q.reload} />)} />
       <Route path="materialy" element={<Guides reload={q.reload} />} />
-      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}></Account></>} />
+      <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={<><Help />{data && <Privacy d={data} user={user} reload={q.reload} />}</>}></Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>
     {!live && <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/czat', 'chat', 'Czat'], ['/trener', 'user', 'Trener']].map(([to, i, l]) =>

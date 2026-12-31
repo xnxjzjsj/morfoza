@@ -5,6 +5,7 @@ import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, 
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { ChallengeStrips } from '../Challenge.jsx'
+import { FirstSteps, isNew } from './First.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
 import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, unseen, useKind, useVersions } from '../shared.jsx'
 
@@ -34,7 +35,7 @@ export function Today({ d, user, draftKey, unread }) {
   return <><Top name={first} photo={user.photo} line="to Twój dzień!"><Key n="bell" label="Powiadomienia" count={todo.length + (unread > 0 ? 1 : 0)} onClick={() => setBell(true)} /><Key n="cal" label="Spotkania" count={d.events.length} to="/spotkania" /></Top>
     <Reel label="Dzisiaj">{[<TrainCard key="t" d={d} draftKey={draftKey} />, d.diet && <DietCard key="d" d={d} />, d.habits.length > 0 && <HabitsCard key="h" all={d.habits} />, <WeightCard key="w" d={d} />]}</Reel>
     <Tiles label="Na skróty" list={[['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suple', suppsLeft(d)], ['/nawyki', 'flame', 'Nawyki', openTasks(d).length], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy']]} />
-    {isAway(d.away) && <Strip x={['/trener', 'cal', `Przerwa do ${dLong(d.away.to)}`, 'Bez przypomnień o treningu i raporcie.']} />}{todo.slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<ChallengeStrips list={d.challenges} /><PushNotice user={user} />
+    {isAway(d.away) && <Strip x={['/trener', 'cal', `Przerwa do ${dLong(d.away.to)}`, 'Bez przypomnień o treningu i raporcie.']} />}<FirstSteps d={d} />{todo.filter((x) => x[0] !== '/ankieta' || !isNew(d)).slice(0, 2).map((x) => <Strip key={x[0] + x[2]} x={x} />)}<ChallengeStrips list={d.challenges} /><PushNotice user={user} />
     {bell && <Modal title="Powiadomienia" onClose={() => setBell(false)}><div className="stack tight">{unread > 0 && <Strip x={['/czat', 'chat', 'Nowa wiadomość od trenera', `Nieprzeczytane: ${unread}`]} />}{todo.map((x) => <Strip key={x[0] + x[2]} x={x} />)}{!todo.length && !unread && <Empty title="Nic nie czeka">Wszystko na dziś masz ogarnięte.</Empty>}<PushNotice user={user} /><Link className="link center" to="/konto">Ustawienia powiadomień</Link></div></Modal>}</>
 }
 const Dots = ({ n, of, label }) => of > 0 && <span className="dots" role="img" aria-label={label}>{Array.from({ length: Math.min(of, 7) }, (_, i) => <i key={i} className={i < n ? 'on' : ''}>{i + 1}</i>)}</span>

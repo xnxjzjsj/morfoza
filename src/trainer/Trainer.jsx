@@ -4,7 +4,7 @@ import { store } from '../offline.js'
 import { EFFORT, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
-import { Account, Chat, DownloadLink, PushNotice, WhenFields } from '../shared.jsx'
+import { Account, Chat, DownloadLink, Phrases, PushNotice, WhenFields } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
@@ -77,7 +77,27 @@ function Start({ d, user }) {
   const steps = [[d.templates, '/plany', 'Ułóż pierwszy plan treningowy', 'Zapisze się jako szablon do użycia u wielu osób.'], [d.clients, '/podopieczni?nowy', 'Dodaj podopiecznego', 'Dostaniesz link, przez który założy konto.'], [d.planned, '/podopieczni', 'Przypisz plan', 'W profilu osoby, w zakładce Trening.'], [user.recovery, '/konto', 'Utwórz kod odzyskiwania', 'Pozwoli wrócić na konto, gdy zapomnisz hasła.']]
   return <section className="panel start"><h2>Pierwsze kroki</h2><ol className="rows links">{steps.map(([ok, to, t, s], i) => <li key={t}><Link to={to} className={ok ? 'ok-step' : ''}><span className={'chip' + (ok ? ' k-report' : '')}>{ok ? <Icon n="check" size={18} /> : i + 1}</span><span><b>{t}{!!ok && <span className="sr"> (zrobione)</span>}</b><small>{s}</small></span><Icon n="right" size={16} /></Link></li>)}</ol></section>
 }
-const Todo = ({ list }) => <ul className="rows links todo">{list.map((a, i) => { const [n, t, f] = ALERT[a.kind]; return <li key={i}><Link to={a.tab.startsWith('/') ? a.tab : `/podopieczni/${a.clientId}/${a.tab}`}><span className={'chip k-' + a.kind}><Icon n={n} size={18} /></span><span><b>{a.name}</b><small>{t}, {f(a.detail)}</small></span><Icon n="right" size={16} /></Link></li> })}</ul>
+// Sprawy, w których wystarczy napisać: gotowa treść do poprawienia, bez wychodzenia z pulpitu
+const SAY = {
+  skip: (d) => `Cześć! Widzę, że wczorajszy trening (${d}) nie doszedł do skutku. Wszystko w porządku? Jeśli trzeba, przełożymy go na inny dzień.`,
+  idle: () => 'Cześć! Od tygodnia nie widzę Twoich treningów. Co słychać? Daj znać, jeśli mam coś zmienić w planie.',
+  late: () => 'Cześć! Czekam na Twój raport. Wyślij go, gdy znajdziesz kilka minut.',
+  hard: () => 'Cześć! Widzę, że dwa ostatnie treningi były bardzo ciężkie. Jak się czujesz? Mogę trochę odjąć.',
+  task: (d) => `Cześć! Przypominam o zadaniu z terminem ${dLong(d)}. Dasz radę w tym tygodniu?`,
+  payment: (d) => `Cześć! Przypominam o płatności z terminem ${dLong(d)}. Dane do wpłaty masz w zakładce Płatności.`,
+  pack: (n) => `Cześć! ${n ? 'W Twoim pakiecie zostało jedno spotkanie.' : 'Twój pakiet spotkań się skończył.'} Przedłużamy?`,
+}
+const SAID = 'morfoza-napisane', saidKey = (a) => `${a.clientId}-${a.kind}`
+function Write({ a, onSent, onClose }) {
+  const [text, setText] = useState(SAY[a.kind](a.detail)), [run, busy] = useAction()
+  return <Modal title={`Napisz: ${a.name}`} onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => post(`/messages/${a.clientId}`, { text }), 'Wysłano')) onSent() }}><p className="muted">{ALERT[a.kind][1]}, {ALERT[a.kind][2](a.detail)}</p>
+    <Field textarea rows={5} label="Wiadomość" value={text} required maxLength={4000} onChange={(e) => setText(e.target.value)} /><div className="between"><Phrases text={() => text} onPick={(x) => setText((o) => (o.trim() ? o.trimEnd() + ' ' : '') + x)} /><button className="btn primary" disabled={busy || !text.trim()}>Wyślij</button></div></form></Modal>
+}
+function Todo({ list }) {
+  const [at, setAt] = useState(null), [said, setSaid] = useState(() => store.get(SAID) || {})
+  const mark = () => { const x = Object.fromEntries([...Object.entries(said).filter(([, d]) => d === iso()), [saidKey(at), iso()]]); store.set(SAID, x); setSaid(x); setAt(null) }
+  return <><ul className="rows links todo">{list.map((a, i) => { const [n, t, f] = ALERT[a.kind], can = !!SAY[a.kind]; return <li key={i}><Link to={a.tab.startsWith('/') ? a.tab : `/podopieczni/${a.clientId}/${a.tab}`}><span className={'chip k-' + a.kind}><Icon n={n} size={18} /></span><span><b>{a.name}</b><small>{said[saidKey(a)] === iso() && 'Napisano dzisiaj · '}{t}, {f(a.detail)}</small></span>{!can && <Icon n="right" size={16} />}</Link>{can && <IconBtn n="chat" label={`Napisz: ${a.name}, ${t.toLowerCase()}`} onClick={() => setAt(a)} />}</li> })}</ul>{at && <Write key={saidKey(at)} a={at} onSent={mark} onClose={() => setAt(null)} />}</>
+}
 function Dashboard({ user, unread }) {
   const q = useApi('/dashboard'), [bell, setBell] = useState(false), d = q.data, ready = d && d.clients && d.templates && d.planned, last = (k) => nf(d.series[k].at(-1).value, 0)
   useTitle('')
