@@ -802,6 +802,15 @@ test('materiały: przeczytane i odsłaniane po dniach', async () => {
   await other.c.put(`/my/materials/${a.id}/read`, { on: true }, 404); await other.t.get(`/materials/${a.id}/reads`, 404); await c.put(`/my/materials/${b.id}/read`, { on: false }); assert.equal((await c.get('/my/home')).unreadMaterials, 2)
   await c.put(`/my/materials/${a.id}/read`, { on: true }); await t.del(`/materials/${a.id}`); assert.equal((await c.get('/my/home')).unreadMaterials, 1)
 })
+test('kto kiedy trenuje: plan, wykonanie, opuszczone i przerwy', async () => {
+  const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, dow = (n) => (new Date(back(n)).getUTCDay() + 6) % 7 + 1, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rest: 90 }
+  const see = async (a = 3, b = -2) => (await t.get(`/agenda?from=${back(a)}&to=${back(b)}`)).map((x) => `${x.date} ${x.state} ${x.day}`)
+  await t.post('/plans', { name: 'P', clientId: id, data: { note: '', days: [{ name: 'A', dow: [dow(2), dow(-1)], items: [item] }, { name: 'B', items: [item] }] } })
+  // Plan przypisany dzisiaj: wcześniejsze dni nie są opuszczone
+  assert.deepEqual(await see(), [`${back(-1)} plan A`]); await c.post('/my/workouts', { uid: 'agenda-aa1', date: back(0), day: 'B', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 1, r: 1 }] }] }); assert.deepEqual(await see(), [`${back(0)} done B`, `${back(-1)} plan A`])
+  await c.put('/my/away', { from: back(-1), to: back(-2) }); assert.deepEqual(await see(), [`${back(0)} done B`, `${back(-1)} away `, `${back(-2)} away `])
+  assert.deepEqual(await other.t.get(`/agenda?from=${back(3)}&to=${back(-2)}`), []); await t.get(`/agenda?from=${back(0)}&to=${back(1)}`, 400); await t.get(`/agenda?from=${back(0)}&to=${back(-40)}`, 400); await c.get(`/agenda?from=${back(0)}&to=${back(0)}`, 403)
+})
 test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, packs = async () => (await c.get('/my/home')).packs
   const ev = async (n, o = {}) => { await t.post('/events', { clientId: id, title: 'Trening', date: back(-n), time: '00:00', minutes: 60, ...o }); return (await t.get(`/events?from=${back(-n)}&to=${back(-n)}`)).at(-1) }

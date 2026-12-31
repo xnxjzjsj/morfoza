@@ -25,7 +25,7 @@ for(const m of src.matchAll(/(api|my)\.(get|post|put|patch|delete)\(['`]([^'`]+)
 const before=snap();let n=0;const bad=[]
 const body={name:'zhakowane',text:'zhakowane',title:'zhakowane',reply:'zhakowane',clientId:A.id,ids:[A.id],data:pd,muscle:'x',kcal:1,p:1,f:1,c:1,amount:1,due:'2027-01-01',date:'2027-01-01',time:'10:00',minutes:30,target:1,value:1,total:3,start:'2027-01-01',end:'2027-02-01',id:0,paid:'2027-01-01'}
 for(const r of routes){const [m,p]=r.split(' '); if(/handoff|logout|register|\/me$|\/login|recover|\/join|\/push|\/privacy|pay-info|questions/.test(p)&&m!=='GET')continue
- const kind=p.match(/^\/(?:my\/)?([a-z]+)/)[1]; const u=p.replace(':client/:id',`${A.id}/${ids.msg}`).replace(':client',A.id).replace('/clients/:id',`/clients/${A.id}`).replace(':id',ids[kind]??A.id).replace(':code',p.includes('codes')?'4006381333931':'x')+(p==='/events'?'?from=2027-01-01&to=2027-01-01':'')
+ const kind=p.match(/^\/(?:my\/)?([a-z]+)/)[1]; const u=p.replace(':client/:id',`${A.id}/${ids.msg}`).replace(':client',A.id).replace('/clients/:id',`/clients/${A.id}`).replace(':id',ids[kind]??A.id).replace(':code',p.includes('codes')?'4006381333931':'x')+(['/events','/agenda'].includes(p)?'?from=2027-01-01&to=2027-01-01':'')
  for(const [who,a] of [['obcy trener',E.t],['obcy podopieczny',E.c],['bez konta',X]]){for(const b of [body,{...body,data:dd}]){const x=await a(m,u,b);n++
   if(/SEKRETA|"SEKRET"|SEKRET (ex|pr)/.test(x.t)||(x.s<400&&/:/.test(p)&&!/ready/.test(p))||x.s>=500){bad.push(['PROBLEM',who,m,u,x.s,x.t.slice(0,150)].join(' '))}
   if(who==='bez konta'&&x.s<400&&!['/health','/status'].includes(p)){bad.push(['BEZ KONTA',m,u,x.s].join(' '))}}}}

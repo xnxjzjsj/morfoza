@@ -1027,6 +1027,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   api.get('/events', (req, res) => res.json(db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time',
     req.user.id, v.date(req.query.from), v.date(req.query.to))))
+  // Treningi wszystkich podopiecznych w wybranych dniach: zrobione i te ze stałym dniem w planie, a do tego przerwy
+  api.get('/agenda', (req, res) => {
+    const from = v.date(req.query.from), to = v.date(req.query.to), today = day(), days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5)
+    if (days < 0 || days > 31) v.bad('Wybierz najwyżej 31 dni.')
+    const people = db.all('SELECT u.id, u.name, u.away_from, u.away_to, p.data, p.moves, p.since FROM users u LEFT JOIN plans p ON p.client_id = u.id AND p.active = 1 WHERE u.trainer_id = ? AND u.archived = 0 AND u.consent_off IS NULL ORDER BY u.name COLLATE NOCASE', req.user.id)
+    const done = db.all('SELECT w.client_id, w.date, w.day FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.id', req.user.id, from, to), out = []
+    for (const u of people) {
+      const mine = done.filter((w) => w.client_id === u.id), plan = u.data ? JSON.parse(u.data).days.filter((x) => x.dow?.length && x.items.length) : [], moves = plan.length ? movesOf(u) : []
+      for (let i = 0; i <= days; i++) {
+        const date = addDays(from, i), did = mine.filter((w) => w.date === date), off = !!u.away_from && u.away_from <= date && u.away_to >= date, add = (state, name) => out.push({ date, id: u.id, name: u.name, state, day: name })
+        for (const w of did) add('done', w.day)
+        if (off) { if (!did.length) add('away', ''); continue }
+        // Wczorajszy i starszy bez wpisu to opuszczony; przed startem obecnego planu nie wiadomo, co było zaplanowane
+        if (!u.since || date >= u.since) for (const x of plan) if (onDay(x, date, moves) && !did.some((w) => w.day === x.name) && !(did.length && date < today)) add(date < today ? 'missed' : 'plan', x.name)
+      }
+    }
+    res.json(out)
+  })
   const eventFor = (req) => ({ client_id: req.body.clientId ? clientOf(req, req.body.clientId).id : null, ...eventRow(req.body), ...(req.body.pack !== undefined && { counts: req.body.pack === 'on' || req.body.pack === true ? 1 : 0 }) })
   const eventNews = (title, e) => { if (e.client_id && e.date >= day()) notify(e.client_id, title, eventText(e), '/', 'spotkanie') }
   api.post('/events', (req, res) => {
