@@ -111,8 +111,8 @@ export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
   if (path.startsWith('/my/tasks/')) return { ...d, tasks: d.tasks?.map((t) => path === `/my/tasks/${t.id}` ? { ...t, done: body.on ? t.done || new Date().toISOString() : null } : t) }
   if (path === '/my/meals') {
     if (d.diet?.id !== body.diet) return d
-    const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), valid = mealsOn(d.diet.data, body.kind).map((m) => m.k), done = (row?.done || []).filter((k) => k !== body.meal && valid.includes(k))
-    return { ...d, meals: put(d.meals, { date, diet_id: body.diet, total: valid.length, done: body.on ? [...done, body.meal].sort((a, b) => a - b) : done }) }
+    const row = d.meals?.find((x) => x.date === date && x.diet_id === body.diet), today = mealsOn(d.diet.data, body.kind), mine = today.find((m) => (m.vers || [m.k]).includes(body.meal))?.vers || [body.meal], valid = today.flatMap((m) => m.vers || [m.k]), done = (row?.done || []).filter((k) => valid.includes(k) && !(body.on ? mine.includes(k) : k === body.meal))
+    return { ...d, meals: put(d.meals, { date, diet_id: body.diet, total: today.length, done: body.on ? [...done, body.meal].sort((a, b) => a - b) : done }) }
   }
   return { ...d, habits: d.habits.map((h) => path === `/my/habits/${h.id}` ? { ...h, logs: { ...h.logs, [date]: body.value } } : h) }
 }, d)

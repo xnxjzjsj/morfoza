@@ -73,6 +73,10 @@ export const planData = (d) => ({
 })
 const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(t?.[k], 'cel dzienny', { max: 20000 })]))
 // rest: osobny cel na dni bez treningu; wtedy posiłek może mieć on: 'train' albo 'rest' (bez on obowiązuje codziennie)
+// alt: kolejna wersja posiłku stojącego wyżej, do wyboru zamiast niego. Wynik: dla każdego posiłku numer jego pierwszej wersji
+export const MEALS = 24
+export const versions = (meals) => meals.reduce((l, m, i) => (l.push(m.alt && i ? l[i - 1] : i), l), [])
+const sameDay = (meals) => { const at = versions(meals); return meals.map((m, i) => { if (at[i] === i) return m; const { on, at: _, ...x } = m, h = meals[at[i]]; return { ...x, ...(h.on && { on: h.on }), ...(h.at && { at: h.at }) } }) }
 export const mealOn = (data, kind) => (m) => !data.rest || !m.on || m.on === kind
 export const suppKey = (x) => x.when ? `${x.name}, ${x.when}` : x.name
 export const hour = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : bad('Podaj godzinę.')
@@ -81,8 +85,9 @@ export const dietData = (d) => ({
   target: target(d?.target),
   ...(d?.rest && { rest: target(d.rest) }),
   ...(d?.supps?.length && { supps: list(d.supps, 'suplementy', 20).map((x) => ({ name: text(x.name, 'nazwa suplementu', { max: 100 }), dose: text(x.dose, 'dawka', opt(60)), when: text(x.when, 'pora', opt(60)) })) }),
-  meals: list(d?.meals, 'posiłki', 12).map((m) => ({
+  meals: sameDay(list(d?.meals, 'posiłki', MEALS).map((m, k) => ({
     name: text(m.name, 'nazwa posiłku'),
+    ...(k > 0 && m.alt === true && { alt: true }),
     ...(d.rest && ['train', 'rest'].includes(m.on) && { on: m.on }),
     ...(m.at && { at: hour(m.at) }),
     recipe: text(m.recipe, 'przygotowanie', opt(3000)),
@@ -91,7 +96,7 @@ export const dietData = (d) => ({
       grams: num(i.grams, 'gramatura', { max: 5000 }),
       ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k], 'makroskładniki', { max: 1000 })])),
     })),
-  })),
+  }))),
 })
 // own: wpis bez wagi, na przykład „obiad w restauracji, 900 kcal”; wartości są wtedy za całość, a grams wynosi 100
 export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({

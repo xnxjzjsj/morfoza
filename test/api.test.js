@@ -392,6 +392,16 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
   } finally { console.error = err; s.close(); s3.close(); base = old }
 })
 
+test('wersje posiłku: odhacza się jedną, liczą się raz', async () => {
+  const { t, c, id } = await pair(), item = { name: 'Ryż', grams: 100, kcal: 350, p: 7, f: 1, c: 78 }, meal = (name, x) => ({ name, items: [item], ...x }), target = { kcal: 1, p: 1, f: 1, c: 1 }
+  const meals = [meal('Owsianka', { at: '07:00' }), meal('Jajka', { alt: true }), meal('Obiad'), meal('Zupa', { alt: true })], r = await t.post('/diets', { name: 'D', clientId: id, data: { target, meals } }); await t.post(`/diets/${r.id}/activate`, {}, 200)
+  const eat = (meal, on = true) => c.put('/my/meals', { date: back(0), meal, on }), row = async () => { const x = (await t.get(`/clients/${id}`)).meals[0]; return [x.done, x.total] }
+  await eat(0); await eat(3); assert.deepEqual(await row(), [[0, 3], 2]); await eat(1); assert.deepEqual(await row(), [[1, 3], 2]); await eat(0, false); assert.deepEqual(await row(), [[1, 3], 2]); await eat(3, false); assert.deepEqual(await row(), [[1], 2])
+  // Trener zamienia kolejność i skleja posiłki w jeden: zostaje jedno odhaczenie
+  await eat(2); await t.put(`/diets/${r.id}`, { name: 'D', data: { target, meals: [meals[2], { ...meals[1], alt: true }, meals[0]] } }); assert.equal((await row())[0].length, 1)
+  await t.post('/diets', { name: 'D', data: { target, meals: Array.from({ length: 25 }, (_, i) => meal('P' + i)) } }, 400)
+})
+
 test('posiłki: odhaczanie w aktywnej diecie, zmiana diety zaczyna dzień od nowa', async () => {
   const { t, c, id } = await pair(), other = await pair(), item = { name: 'Ryż', grams: 100, kcal: 350, p: 7, f: 1, c: 78 }
   const diet = async (n) => { const r = await t.post('/diets', { name: 'D', clientId: id, data: { target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, items: [item] })) } }); await t.post(`/diets/${r.id}/activate`, {}, 200); return r.id }

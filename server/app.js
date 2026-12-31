@@ -532,12 +532,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Numer posiłku w aktywnej diecie; po zmianie diety dzień liczy się od nowa
   my.put('/meals', (req, res) => {
     const u = req.user, date = v.recent(req.body.date, day(), 7), diet = parse(db.get('SELECT id, data FROM diets WHERE client_id = ? AND active = 1', u.id)) || missing()
-    const n = v.num(req.body.meal, 'posiłek', { max: 11, int: true }), today = v.mealOn(diet.data, req.body.kind === 'rest' ? 'rest' : 'train'), valid = diet.data.meals.flatMap((m, i) => today(m) ? [i] : []), total = valid.length
+    const n = v.num(req.body.meal, 'posiłek', { max: v.MEALS - 1, int: true }), at = v.versions(diet.data.meals), today = v.mealOn(diet.data, req.body.kind === 'rest' ? 'rest' : 'train'), valid = diet.data.meals.flatMap((m, i) => today(m) ? [i] : []), total = valid.filter((i) => at[i] === i).length
     // Wpis zrobiony bez zasięgu mógł dotyczyć poprzedniej diety
     if (req.body.diet !== undefined && req.body.diet !== diet.id) throw new HttpError(409, 'Dieta zmieniła się, zanim posiłek został wysłany.')
     if (!valid.includes(n)) missing()
     const old = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', u.id, date, diet.id)
-    const done = new Set(old ? JSON.parse(old.done).filter((x) => valid.includes(x)) : [])
+    const done = new Set(old ? JSON.parse(old.done).filter((x) => valid.includes(x) && !(req.body.on && at[x] === at[n])) : []) // z kilku wersji posiłku zjada się jedną
     done[req.body.on ? 'add' : 'delete'](n)
     db.run('INSERT INTO meal_logs VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET diet_id = excluded.diet_id, done = excluded.done, total = excluded.total', u.id, date, diet.id, JSON.stringify([...done].sort((a, b) => a - b)), total)
     res.json({})
@@ -979,8 +979,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const keepTicks = (diet, data) => {
     const log = db.get('SELECT done FROM meal_logs WHERE client_id = ? AND date = ? AND diet_id = ?', diet.client_id, day(), diet.id)
     if (!log) return
-    const was = diet.data.meals.map((m) => m.name), is = data.meals.map((m) => m.name), used = new Set(), to = was.map((n) => { const k = is.findIndex((x, i) => x === n && !used.has(i)); if (k >= 0) used.add(k); return k })
-    const done = JSON.parse(log.done).map((k) => to[k] >= 0 ? to[k] : was.length === is.length && !used.has(k) ? k : -1).filter((k) => k >= 0)
+    const was = diet.data.meals.map((m) => m.name), is = data.meals.map((m) => m.name), at = v.versions(data.meals), used = new Set(), to = was.map((n) => { const k = is.findIndex((x, i) => x === n && !used.has(i)); if (k >= 0) used.add(k); return k })
+    const done = JSON.parse(log.done).map((k) => to[k] >= 0 ? to[k] : was.length === is.length && !used.has(k) ? k : -1).filter((k) => k >= 0).filter((k, i, l) => l.findIndex((x) => at[x] === at[k]) === i)
     db.run('UPDATE meal_logs SET done = ? WHERE client_id = ? AND date = ?', JSON.stringify(done.sort((a, b) => a - b)), diet.client_id, day())
   }
   // Zestawy startowe

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { mealOn, versions } from '../server/validate.js'
 
 export async function api(method, path, body, { timeout = 90e3 } = {}) {
   let r
@@ -176,7 +177,9 @@ export const mealNow = (meals, eaten, time = new Date()) => {
   const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), now = time.getHours() * 60 + time.getMinutes() - 90, free = meals.filter((m) => !eaten.includes(m.k))
   return Math.max(0, meals.indexOf(free.find((m) => !m.at || min(m.at) >= now) || free.at(-1)))
 }
-export const mealsOn = (data, kind) => data.meals.map((m, k) => ({ ...m, k })).filter((m) => !data.rest || !m.on || m.on === kind)
+// Posiłek z kilkoma wersjami liczy się raz: jako pierwsza wybrana (chosen: numery posiłków), a bez wyboru jako pierwsza z góry
+export const mealsOn = (data, kind, chosen = []) => { const at = versions(data.meals), all = data.meals.map((m, k) => ({ ...m, k })), today = mealOn(data, kind)
+  return all.filter((m) => at[m.k] === m.k && today(m)).map((m) => { const vers = all.filter((x) => at[x.k] === m.k).map((x) => x.k); return vers.length < 2 ? m : { ...all[chosen.find((k) => vers.includes(k)) ?? m.k], on: m.on, at: m.at, vers } }) }
 export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.target
 // Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest
 export const usualKind = (workouts, today, days = []) => workouts.some((w) => w.date === today) || (days.some(fixed) ? days.some((x) => on(x, today)) : [7, 14, 21, 28].filter((n) => workouts.some((w) => w.date === addDays(today, -n))).length > 1) ? 'train' : 'rest'

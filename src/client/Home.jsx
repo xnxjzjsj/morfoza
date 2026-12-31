@@ -6,7 +6,7 @@ import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { ChallengeStrips } from '../Challenge.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, unseen, useKind } from '../shared.jsx'
+import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, unseen, useKind, useVersions } from '../shared.jsx'
 
 export const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
@@ -49,7 +49,7 @@ function TrainCard({ d, draftKey }) {
   return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link>}><span className="photo"><Thumb x={{ name: x.name, ...lib?.find((y) => y.id === x.exerciseId) }} /></span><div><span className="mini-tag">{when}</span><h3>{day.name}</h3><p>{plural(day.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, {plural(day.items.reduce((s, i) => s + (Number(i.sets) || 0), 0), 'seria', 'serie', 'serii')}</p></div></Card>
 }
 function DietCard({ d }) {
-  const [kind, setKind] = useKind(d), meals = mealsOn(d.diet.data, kind), eaten = DONE(d.meals, d.diet.id, iso()), first = mealNow(meals, eaten), [pick, setPick] = useState(null), timer = useRef(), at = Math.min(pick ?? first, meals.length - 1), m = meals[at]
+  const [kind, setKind] = useKind(d), [chosen] = useVersions(d.diet, d.meals, kind), meals = mealsOn(d.diet.data, kind, chosen), eaten = DONE(d.meals, d.diet.id, iso()), first = mealNow(meals, eaten), [pick, setPick] = useState(null), timer = useRef(), at = Math.min(pick ?? first, meals.length - 1), m = meals[at]
   useEffect(() => () => clearTimeout(timer.current), [])
   // Odhaczony posiłek zostaje na chwilę, żeby było widać ptaszek; potem karta pokazuje następny
   const show = (i) => { clearTimeout(timer.current); setPick(i) }, stay = () => { show(at); timer.current = setTimeout(() => setPick(null), 1300) }
