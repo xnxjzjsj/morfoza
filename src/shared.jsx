@@ -7,6 +7,7 @@ import { partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DA
 import { buy, pieces } from './measures.js'
 import { copy, SaveCtx, showText, showTheme, store, textSize, themeAt } from './offline.js'
 import { Avatar, Modal, More, useAsk, IconBtn, useToast, Field, formData, Head, Icon, LineChart, Load, MacroBar, useAction, Empty } from './ui.jsx'
+import { Overlay } from './Overlay.jsx'
 import { Photo } from './Photos.jsx'
 import { CyclePanel } from './Cycle.jsx'
 import { sharePoster } from './poster.js'
@@ -149,17 +150,21 @@ export const DowPick = ({ value = [], label, onChange }) => <div className="dow"
 // Dwa raporty obok siebie: zdjęcia i zmiana każdego pomiaru
 function Compare({ reports }) {
   const withP = reports.filter((r) => r.photos.length), base = withP.length > 1 ? withP : reports
-  const [a, setA] = useState(), [b, setB] = useState()
+  const [a, setA] = useState(), [b, setB] = useState(), [lay, setLay] = useState(null)
   if (reports.length < 2) return null
   const first = reports.find((r) => r.id === Number(a)) || base.at(-1), last = reports.find((r) => r.id === Number(b)) || base[0]
   // W podglądzie to samo ujęcie z obu dat jest obok siebie, więc widać zmianę po jednym przesunięciu
   const pairOf = (side) => [first, last].flatMap((r) => r.photos.filter((x) => x.side === side).map((x) => ({ id: x.id, label: `${SIDES[side]}, ${dLong(r.date)}` })))
   const rows = Object.entries(MEASURES).filter(([k]) => first.data[k] != null && last.data[k] != null)
+  const both = first.id === last.id ? [] : Object.keys(SIDES).filter((s) => [first, last].every((r) => r.photos.some((x) => x.side === s)))
+  const one = (r, s) => ({ id: r.photos.find((x) => x.side === s).id, label: `${SIDES[s]}, ${dLong(r.date)}`, day: toDate(r.date).toLocaleDateString('pl-PL') })
+  const [old, late] = first.date > last.date ? [last, first] : [first, last]
   const opts = reports.map((r) => <option key={r.id} value={r.id}>{toDate(r.date).toLocaleDateString('pl-PL')}</option>)
   return <section className="panel"><h2>Porównaj raporty</h2><div className="cmp">
     {[[first, setA, 'Pierwsza data'], [last, setB, 'Druga data']].map(([r, set, l]) => <div key={l}><select aria-label={l} value={r.id} onChange={(e) => set(e.target.value)}>{opts}</select>
       {Object.keys(SIDES).map((s) => { const p = r.photos.find((x) => x.side === s); return p && <figure key={s}><Photo id={p.id} label={`${SIDES[s]}, ${dLong(r.date)}`} list={pairOf(s)} loading="lazy" /><figcaption>{SIDES[s]}</figcaption></figure> })}</div>)}
-  </div>{rows.length > 0 && <dl className="versus">{rows.map(([k, [l, u]]) => { const x = last.data[k] - first.data[k]; return <div key={k}><dt>{l}</dt><dd><span className="num">{nf(first.data[k])}</span><b className="num">{Math.abs(x) < 0.05 ? 'bez zmian' : `${x > 0 ? '+' : '−'}${nf(Math.abs(x))} ${u}`}</b><span className="num">{nf(last.data[k])}</span></dd></div> })}</dl>}</section>
+  </div>{both.length > 0 && <div className="actions start gap">{both.map((s) => <button key={s} type="button" className="btn small" aria-label={`Nałóż zdjęcia na siebie: ${SIDES[s]}`} onClick={() => setLay(s)}>Nałóż{both.length > 1 ? `: ${SIDES[s].toLowerCase()}` : ' zdjęcia na siebie'}</button>)}</div>}{lay && both.includes(lay) && <Overlay title={SIDES[lay]} before={one(old, lay)} after={one(late, lay)} onClose={() => setLay(null)} />}
+  {rows.length > 0 && <dl className="versus">{rows.map(([k, [l, u]]) => { const x = last.data[k] - first.data[k]; return <div key={k}><dt>{l}</dt><dd><span className="num">{nf(first.data[k])}</span><b className="num">{Math.abs(x) < 0.05 ? 'bez zmian' : `${x > 0 ? '+' : '−'}${nf(Math.abs(x))} ${u}`}</b><span className="num">{nf(last.data[k])}</span></dd></div> })}</dl>}</section>
 }
 
 // Odpowiedź na własne pytanie trenera; przy liczbach i skali widać zmianę od poprzedniego raportu
