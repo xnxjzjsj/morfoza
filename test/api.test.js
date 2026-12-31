@@ -850,8 +850,8 @@ test('arkusze: treningi seria po serii i pomiary dzień po dniu', async () => {
   assert.equal((await csv('treningi')).length, 1); assert.equal((await csv('pomiary')).length, 1)
   await c.post('/my/workouts', { date: back(1), day: '=HACK()', minutes: 50, items: [{ exerciseId: 1, name: 'Przysiad "low"', note: 'ok', sets: [{ w: 40, r: 5, t: 'w' }, { w: 62.5, r: 5, rir: 0 }, { w: 20, r: 8, side: 'r' }] }] })
   const l = await csv('treningi'); assert.equal(l.length, 4); assert.match(l[3], /"prawa";"20"/); assert.equal(l[2], `"${back(1)}";"'=HACK()";"Przysiad ""low""";"2";"";"";"62,5";"5";"powtórzenia";"0";"50";"";"ok";""`); assert.match(l[1], /"rozgrzewkowa";"";"40"/)
-  await c.put('/my/weight', { date: back(2), value: 80.4 }); await t.put(`/clients/${id}/measures`, { date: back(2), data: { waist: 90 } }); await c.post('/my/reports', { date: back(0), data: { weight: 79, ...scores } })
-  assert.deepEqual((await csv('pomiary')).slice(1), [`"${back(2)}";"80,4";"90";"";"";"";""`, `"${back(0)}";"79";"";"";"";"";""`])
+  await c.put('/my/weight', { date: back(2), value: 80.4 }); await t.put(`/clients/${id}/measures`, { date: back(2), data: { waist: 90 } }); await c.post('/my/reports', { date: back(0), data: { weight: 79, sleep: 1, energy: 2, stress: 3, diet: 4, training: 5, answers: [{ q: 'Kawy', a: '1.5', kind: 'number' }, { q: 'Boli?', a: 'tak', kind: 'yes' }, { q: '=Głód', a: '4', kind: 'scale' }] } })
+  const none = ';""'.repeat(7); assert.deepEqual(await csv('pomiary'), ['"Data";"Waga, kg";"Talia, cm";"Biodra, cm";"Klatka, cm";"Ramię, cm";"Udo, cm";"Sen 1–5";"Energia 1–5";"Stres 1–5";"Dieta 1–5";"Trening 1–5";"Kawy";"\'=Głód"', `"${back(2)}";"80,4";"90";"";"";"";""${none}`, `"${back(0)}";"79";"";"";"";"";"";"1";"2";"3";"4";"5";"1,5";"4"`])
   await other.t.get(`/clients/${id}/treningi.csv`, 404); await c.get(`/clients/${id}/pomiary.csv`, 403)
 })
 

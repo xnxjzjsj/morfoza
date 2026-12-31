@@ -130,7 +130,7 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
 })).filter((i) => i.sets.length)
 
 const MEASURES = { weight: ['waga', 20, 400], waist: ['talia', 20, 300], hips: ['biodra', 20, 300], chest: ['klatka', 20, 300], arm: ['ramię', 5, 100], thigh: ['udo', 10, 150] }
-const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
+export const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
 const PLACES = ['gym', 'home', 'none'], LEVELS = ['new', 'mid', 'pro'], ACTIVE = [1.2, 1.375, 1.55, 1.725]
 const oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
 export const intake = (d, year) => ({

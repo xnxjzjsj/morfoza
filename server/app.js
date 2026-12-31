@@ -831,7 +831,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.get('/clients/:id/pomiary.csv', (req, res) => {
     const c = clientOf(req, req.params.id), by = {}, cols = [['weight', 'Waga, kg'], ['waist', 'Talia, cm'], ['hips', 'Biodra, cm'], ['chest', 'Klatka, cm'], ['arm', 'Ramię, cm'], ['thigh', 'Udo, cm']]
     const add = (date, x) => { by[date] = { ...by[date], ...x } }
-    for (const r of reportsOf(c.id)) add(r.date, r.data)
+    // Oceny i odpowiedzi z liczbą: każde pytanie to osobna kolumna
+    const marks = Object.entries(v.SCORES).map(([k, l]) => [k, `${l[0].toUpperCase()}${l.slice(1)} 1–5`]), asked = []
+    for (const r of reportsOf(c.id)) {
+      const said = Object.fromEntries((r.data.answers || []).filter((x) => ['scale', 'number'].includes(x.kind)).map((x) => ['?' + x.q, x.a]))
+      add(r.date, { ...r.data, ...said }); for (const k in said) if (!asked.some(([q]) => q === k)) asked.push([k, k.slice(1)])
+    }
+    cols.push(...marks, ...asked)
     for (const { date, ...x } of sizesOf(c.id)) add(date, x)
     for (const { date, value } of weightsOf(c.id)) add(date, { weight: value })
     sheet(res, `pomiary-${c.id}.csv`, ['Data', ...cols.map(([, l]) => l)], Object.keys(by).sort().map((d) => [d, ...cols.map(([k]) => pl(by[d][k]))]).filter((r) => r.slice(1).some(Boolean)))

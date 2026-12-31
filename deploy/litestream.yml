@@ -11,5 +11,8 @@ dbs:
         path: morfoza
         force-path-style: true
         sync-interval: 1s
-        snapshot-interval: 24h
+        # Pełna kopia co godzinę: przy starcie jest mniej drobnych plików do pobrania (pobieranie ma dzienny limit, wysyłanie nie)
+        snapshot-interval: 1h
         retention: 72h
+        # Każde sprawdzenie to kilka zapytań na serię kopii; na co dzień stare serie kasuje deploy/kopie.js przy starcie
+        retention-check-interval: 24h

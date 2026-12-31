@@ -13,5 +13,16 @@ REPLICA_REGION=$(echo "$REPLICA_ENDPOINT" | sed -n 's#^https://s3\.\([a-z0-9-]*\
 export REPLICA_REGION="${REPLICA_REGION:-us-east-1}"
 mkdir -p "$(dirname "$DB_PATH")"
 node server/handoff.js || true
-bin/litestream restore -config deploy/litestream.yml -if-db-not-exists -if-replica-exists "$DB_PATH"
+if [ ! -e "$DB_PATH" ]; then
+  # Gdy lista zawiedzie, Litestream szuka najnowszej kopii sam: wolniej i za cenę wielu zapytań
+  gen=$(node deploy/kopie.js najnowsza) || gen=""
+  if [ -n "$gen" ]; then
+    # Bez -if-replica-exists: skoro kopia jest, to jej brak ma przerwać start, a nie uruchomić pustą bazę
+    bin/litestream restore -config deploy/litestream.yml -generation "$gen" "$DB_PATH"
+    [ -s "$DB_PATH" ] || { echo "Baza nie została odtworzona." >&2; exit 1; }
+    (node deploy/kopie.js sprzataj || true) &
+  else
+    bin/litestream restore -config deploy/litestream.yml -if-replica-exists "$DB_PATH"
+  fi
+fi
 exec bin/litestream replicate -config deploy/litestream.yml -exec "node server/index.js"

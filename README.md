@@ -69,6 +69,8 @@ Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki, więc podopieczny przy
 
 `render.yaml` (New → Blueprint) uruchamia aplikację bez opłat. Darmowy serwer nie ma trwałego dysku i usypia po 15 minutach bezczynności, więc `deploy/start.sh` przy starcie odtwarza bazę z magazynu zgodnego z S3, a potem Litestream kopiuje do niego zmiany co sekundę. Bez działającego magazynu aplikacja celowo nie wystartuje.
 
+Darmowe konto Backblaze ma dzienny limit odczytów i list plików; odnawia się o północy UTC. Po jego przekroczeniu działający serwer pracuje dalej i zapisuje kopie, ale uśpiony nie wstanie do odnowienia limitu. Dlatego `deploy/kopie.js` szuka najnowszej kopii jedną listą plików, a nie osobnym pytaniem o każdą starą serię, i przy starcie kasuje serie starsze niż 72 godziny.
+
 W panelu Rendera ustaw `REPLICA_ENDPOINT` (np. `s3.eu-central-003.backblazeb2.com`), `REPLICA_BUCKET`, `REPLICA_KEY_ID` i `REPLICA_KEY`. Bucket ma być prywatny, a w Backblaze z regułą „Keep only the last version”. Bez niej Backblaze trzyma każdą starą kopię bazy na zawsze.
 
 Zdjęcia nie zostają w bazie: `server/files.js` przenosi je do tego samego magazynu (`zdjecia/`), dzięki czemu serwer budzi się szybko, a kopie są małe. Usunięcie raportu lub osoby kasuje też pliki. Bez zmiennych `REPLICA_*` zdjęcia są w bazie.
