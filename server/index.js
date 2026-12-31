@@ -2,12 +2,13 @@ import { openDb } from './db.js'
 import { createApp } from './app.js'
 import { createPush, pushEndpoint } from './push.js'
 import { filesFromEnv } from './files.js'
+import { createLookup } from './food.js'
 import { handoffKey } from './handoff.js'
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 
 const port = Number(process.env.PORT || 3000), db = openDb(process.env.DB_PATH || 'data/morfoza.db')
-const files = filesFromEnv(db), app = createApp(db, { push: createPush(db), pushEndpoint, files, handoff: handoffKey() })
+const files = filesFromEnv(db), app = createApp(db, { push: createPush(db), pushEndpoint, files, lookup: createLookup(), handoff: handoffKey() })
 const server = app.listen(port, () => console.log(`Morfoza działa: http://localhost:${port}`))
 // Darmowy serwer zasypia, więc sprawdzamy też od razu po starcie
 app.remind()

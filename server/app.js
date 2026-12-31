@@ -11,6 +11,7 @@ import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, end
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 const day = (offset = 0) => addDays(new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now()), offset)
+const per100 = (b) => { const g = (k, l, max = 100) => v.num(b[k], l, { max }); return { name: v.text(b.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') } }
 const missing = () => { throw new HttpError(404, 'Nie znaleziono.') }
 const parse = (row, key = 'data') => row && ({ ...row, [key]: JSON.parse(row[key]) })
 const idOf = (x) => ['string', 'number'].includes(typeof x) && /^\d{1,15}$/.test(x) ? Number(x) : missing()
@@ -34,7 +35,7 @@ const ics = ({ uid, title, start, minutes }) => {
     'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
 }
 
-export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', handoff = '', push = null, pushEndpoint, files = null } = {}) {
+export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', handoff = '', push = null, pushEndpoint, files = null, lookup = null } = {}) {
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY))
@@ -42,7 +43,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.set({
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
       'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-      'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin',
       ...(process.env.COOKIE_SECURE === '1' && { 'Strict-Transport-Security': 'max-age=31536000' }),
     })
     next()
@@ -167,7 +168,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const l of list) notify(l.client_id, 'Nowa wiadomość', `Od: ${l.trainer}`, '/czat', `czat-${l.client_id}`)
   }
   const byUser = (req) => req.user.id
-  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser)
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser), codes = limiter(40, 10 * 60e3, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
   // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
   if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
@@ -252,6 +253,15 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     : Number(id) === req.user.id && req.user) || missing()
   const trainerId = (req) => req.user.role === 'trainer' ? req.user.id : req.user.trainer_id
 
+  // Produkt po kodzie z opakowania: najpierw własne wartości z etykiety, potem Open Food Facts
+  const codeOf = (x) => v.validCode(String(x)) ? String(x) : missing()
+  api.get('/codes/:code', codes, async (req, res) => {
+    const code = codeOf(req.params.code), own = db.get('SELECT name, kcal, p, f, c FROM labels WHERE client_id = ? AND code = ?', req.user.id, code)
+    if (own) return res.json({ ...own, own: true })
+    let x = null
+    try { x = lookup && await lookup(code) } catch (e) { console.warn('Baza produktów nie odpowiada:', e.message); throw new HttpError(503, 'Baza produktów nie odpowiada. Przepisz wartości z etykiety.') }
+    res.json(x || (() => { throw new HttpError(404, 'Nie znamy tego produktu.') })())
+  })
   const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
     `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
@@ -396,7 +406,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
-    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
@@ -546,6 +556,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     // Starsza wersja aplikacji wysyła sam opis: produkty zostają wtedy bez zmian
     const items = req.body.items === undefined ? db.get('SELECT items FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)?.items || '[]' : JSON.stringify(v.foodItems(req.body.items))
     if (t || items !== '[]') db.run('INSERT INTO food_notes (client_id, date, text, items) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET text = excluded.text, items = excluded.items', req.user.id, date, t, items); else db.run('DELETE FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)
+    res.json({})
+  })
+  my.put('/codes/:code', (req, res) => {
+    const code = codeOf(req.params.code), x = per100(req.body)
+    if (db.get('SELECT COUNT(*) AS n FROM labels WHERE client_id = ?', req.user.id).n >= 1000) v.bad('Masz już tysiąc zapisanych etykiet.')
+    db.run('INSERT INTO labels (client_id, code, name, kcal, p, f, c) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, kcal = excluded.kcal, p = excluded.p, f = excluded.f, c = excluded.c', req.user.id, code, x.name, x.kcal, x.p, x.f, x.c)
     res.json({})
   })
   my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))
@@ -919,8 +935,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   editable('products', (b) => {
-    const g = (k, l, max = 100) => v.num(b[k], l, { max })
-    return { name: v.text(b.name, 'nazwa', { max: 120 }), kind: v.text(b.kind, 'rodzaj', { max: 40, optional: true }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') }
+    return { ...per100(b), kind: v.text(b.kind, 'rodzaj', { max: 40, optional: true }) }
   })
   api.get('/products', (req, res) => res.json(productsFor(req.user.id)))
 

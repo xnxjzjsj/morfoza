@@ -181,6 +181,8 @@ const MIGRATIONS = [
    CREATE INDEX material_reads_client ON material_reads (client_id);
    ALTER TABLE materials ADD COLUMN after INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE users ADD COLUMN lesson TEXT;`,
+  // Wartości przepisane przez podopiecznego z etykiety; następnym razem wystarczy zeskanować kod
+  `CREATE TABLE labels (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code TEXT NOT NULL, name TEXT NOT NULL, kcal REAL NOT NULL, p REAL NOT NULL, f REAL NOT NULL, c REAL NOT NULL, PRIMARY KEY (client_id, code));`,
 ]
 
 export function openDb(path) {

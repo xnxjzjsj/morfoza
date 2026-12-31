@@ -156,3 +156,5 @@ export function photo(s, max = 2e6) {
   if (buf.length > max) bad('Zdjęcie jest za duże.')
   return buf
 }
+// Kod kreskowy z opakowania (EAN-8, UPC-A, EAN-13) z poprawną cyfrą kontrolną
+export const validCode = (s) => /^(\d{8}|\d{12,13})$/.test(s) && [...s].reverse().reduce((n, d, k) => n + d * (k % 2 ? 3 : 1), 0) % 10 === 0

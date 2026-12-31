@@ -8,6 +8,8 @@ Aplikacja dla trenera online i jego podopiecznych. Zakres funkcji i układ ekran
 
 **Podopieczny (telefon):** proponowanie terminu spotkania, ankieta startowa, cel treningów na tydzień, trening (z planu albo własny) z zapisem serii (rozgrzewkowe, drop sety, do upadku, zapas powtórzeń) i oceną wysiłku, przekładanie treningu na inny dzień, ciemny wygląd, trybem jednego ćwiczenia na ekranie, paskiem trwającego treningu na każdym ekranie, podpowiedzią talerzy na sztangę i rozgrzewki, poprzednimi wynikami, rekordami, zamianą ćwiczenia i minutnikiem przerw i serii na czas (interwały i obwody idą same), podpowiedzią większego ciężaru i notatkami do ćwiczeń, jadłospis z odhaczaniem posiłków, zamiennikami, ilościami także w sztukach i łyżkach, listą zakupów i miejscem na jedzenie spoza planu, film z techniką wysłany prosto z treningu (telefon sam go zmniejsza), codzienne ważenie, nawyki, raport ze zdjęciami, postępy z wagą docelową, rekordami, zmianą siły w 4 tygodnie i podsumowaniem tygodnia, czat. Podopieczny może potwierdzić spotkanie albo dać znać, że nie przyjdzie.
 
+**Kod z opakowania:** aparat czyta kod kreskowy w samej aplikacji (`src/barcode.js`, bez zewnętrznych bibliotek, obraz nie opuszcza telefonu), a serwer pyta o niego otwartą bazę [Open Food Facts](https://pl.openfoodfacts.org) (`server/food.js`, licencja ODbL). Wysyła sam numer kodu, bez danych o osobie. Gdy produktu tam nie ma, podopieczny przepisuje wartości z etykiety, a aplikacja je zapamiętuje.
+
 ## Uruchomienie
 
 Wymagany Node.js 22.13 lub nowszy.

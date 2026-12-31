@@ -802,6 +802,11 @@ test('materiały: przeczytane i odsłaniane po dniach', async () => {
   await other.c.put(`/my/materials/${a.id}/read`, { on: true }, 404); await other.t.get(`/materials/${a.id}/reads`, 404); await c.put(`/my/materials/${b.id}/read`, { on: false }); assert.equal((await c.get('/my/home')).unreadMaterials, 2)
   await c.put(`/my/materials/${a.id}/read`, { on: true }); await t.del(`/materials/${a.id}`); assert.equal((await c.get('/my/home')).unreadMaterials, 1)
 })
+test('produkt po kodzie z opakowania i własna etykieta', async () => {
+  const { t, c } = await pair(), other = await pair(), code = '4006381333931', x = { name: 'Baton', kcal: 380, p: 30, f: 12, c: 35 }
+  await c.get(`/codes/${code}`, 404); await c.get('/codes/4006381333932', 404); await c.put('/my/codes/1', x, 404); await c.put(`/my/codes/${code}`, { ...x, p: 101 }, 400); await c.put(`/my/codes/${code}`, x); await c.put(`/my/codes/${code}`, { ...x, kcal: 390 })
+  assert.deepEqual(await c.get(`/codes/${code}`), { ...x, kcal: 390, own: true }); await other.c.get(`/codes/${code}`, 404); await t.get(`/codes/${code}`, 404); await t.put(`/my/codes/${code}`, x, 403); assert.equal((await c.get('/my/export')).etykiety[0].name, 'Baton')
+})
 test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => {
   const { t, c, id } = await pair(), other = await pair(), ex = await t.get('/exercises'), a = ex.find((x) => !x.unit), b = ex.find((x) => !x.unit && x.id !== a.id), plank = ex.find((x) => x.unit === 's')
   await t.post('/materials', { title: 'A', text: 'x', topic: 'Żywienie' }); assert.equal((await c.get('/my/materials'))[0].topic, 'Żywienie'); await t.post('/materials', { title: 'A', text: 'x', topic: 'x'.repeat(61) }, 400)
