@@ -821,6 +821,20 @@ test('własne pytania: skala, liczba, tak/nie i zgodność ze starszą aplikacj�
   // Starsza wersja zapisuje same teksty
   await ask(['Ból', 'Głód', 'Nowe']); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => x.kind), ['yes', 'scale', '']); assert.ok(!('question_kinds' in await t.get(`/clients/${(await t.get('/clients'))[0].id}`)))
 })
+test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
+  const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rest: 90 }
+  const p = await t.post('/plans', { name: 'Start', data: { note: '', days: [{ name: 'A', items: [item] }] } }), foreign = await other.t.post('/plans', { name: 'Obcy', data: { note: '', days: [{ name: 'A', items: [item] }] } })
+  const k = { name: 'Nowi', planId: p.id, dietId: '', habits: [{ name: 'Kroki', target: 8000, unit: 'kroków', dow: [1, 3] }], tasks: [{ text: 'Zważ się', days: 2 }, { text: 'Kup wagę', days: '' }], message: 'Cześć {imię}! $& Start.' }
+  await t.post('/kits', { ...k, planId: foreign.id }, 404); await t.post('/kits', { name: 'Pusty' }, 400); await t.post('/kits', { ...k, habits: [{ name: 'x', target: 0 }] }, 400); await t.post('/kits', { ...k, tasks: [{ text: 'x', days: -1 }] }, 400); await t.post('/kits', { ...k, habits: [null] }, 400)
+  const kit = await t.post('/kits', k); assert.deepEqual((await t.get('/kits')).map((x) => [x.name, x.plan, x.diet, x.planGone]), [['Nowi', 'Start', null, false]])
+  const n = await t.post('/clients', { name: 'Ola Nowak', kit: kit.id }), ola = await t.get(`/clients/${n.id}`)
+  assert.deepEqual([ola.plans.map((x) => [x.name, x.active]), ola.habits.map((h) => [h.name, h.target, h.dow]), ola.tasks.map((x) => x.due).sort()], [[['Start', 1]], [['Kroki', 8000, [1, 3]]], [back(-2), null].sort()])
+  assert.equal((await t.get(`/messages/${n.id}`)).at(-1).text, 'Cześć Ola! $& Start.')
+  // Zły zestaw nie zostawia po sobie osoby; nawyk o tej samej nazwie się nie dubluje
+  await other.t.post('/clients', { name: 'X', kit: kit.id }, 404); assert.equal((await other.t.get('/clients')).length, 1)
+  await t.post(`/clients/${id}/kit`, { kit: kit.id }); await t.post(`/clients/${id}/kit`, { kit: kit.id }); assert.equal((await c.get('/my/home')).habits.length, 1); await other.t.post(`/clients/${id}/kit`, { kit: kit.id }, 404)
+  await t.del(`/plans/${p.id}`); assert.deepEqual((await t.get('/kits')).map((x) => [x.plan, x.planGone]), [[null, true]]); await t.post(`/clients/${id}/kit`, { kit: kit.id }); await other.t.del(`/kits/${kit.id}`, 404); await t.del(`/kits/${kit.id}`); assert.deepEqual(await t.get('/kits'), [])
+})
 test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, packs = async () => (await c.get('/my/home')).packs
   const ev = async (n, o = {}) => { await t.post('/events', { clientId: id, title: 'Trening', date: back(-n), time: '00:00', minutes: 60, ...o }); return (await t.get(`/events?from=${back(-n)}&to=${back(-n)}`)).at(-1) }

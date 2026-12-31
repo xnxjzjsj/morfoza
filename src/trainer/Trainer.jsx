@@ -8,10 +8,11 @@ import { Account, Chat, DownloadLink, PushNotice, WhenFields } from '../shared.j
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
+import { Kits } from './Kits.jsx'
 
 const GROUPS = [
   ['Praca', [['/', 'home', 'Główna'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności'], ['/wyzwania', 'cup', 'Wyzwania'], ['/statystyki', 'chart', 'Statystyki']]],
-  ['Szablony', [['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]],
+  ['Szablony', [['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza'], ['/zestawy', 'stack', 'Zestawy']]],
 ]
 const PAGES = [...GROUPS.flatMap(([, l]) => l), ['/konto', 'user', 'Konto']]
 export default function Trainer({ user, setUser, onLogout }) {
@@ -32,7 +33,7 @@ export default function Trainer({ user, setUser, onLogout }) {
     <main className="tmain"><Routes>
       <Route index element={<Dashboard user={user} unread={unread.data?.n || 0} />} />
       <Route path="statystyki" element={<Stats />} />
-      <Route path="szablony" element={<Shelf />} />
+      <Route path="szablony" element={<Shelf />} /><Route path="zestawy" element={<Kits />} />
       <Route path="podopieczni" element={<Clients />} />
       <Route path="podopieczni/:id/:tab?" element={<ClientPage />} />
       <Route path="wiadomosci/:id?" element={<Messages onRead={unread.reload} />} />
@@ -89,7 +90,7 @@ function Dashboard({ user, unread }) {
     {!!ready && !user.recovery && <Link className="notice dark" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}<PushNotice user={user} />
     {bell && d && <Modal title="Do zrobienia" onClose={() => setBell(false)}>{unread > 0 && <Link className="notice dark" to="/wiadomosci"><Icon n="chat" /><span><b>Nowe wiadomości</b><small>Nieprzeczytane: {unread}</small></span><Icon n="right" /></Link>}{d.alerts.length ? <Todo list={d.alerts} /> : <Empty title="Wszystko ogarnięte">Nikt teraz na Ciebie nie czeka.</Empty>}</Modal>}</>
 }
-const Shelf = () => <><Head title="Szablony" about="Gotowe do przypisania wielu osobom" /><Tiles className="three" label="Szablony" list={[['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza']]} /></>
+const Shelf = () => <><Head title="Szablony" about="Gotowe do przypisania wielu osobom" /><Tiles className="four" label="Szablony" list={[['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza'], ['/zestawy', 'stack', 'Zestawy']]} /></>
 function Stats() {
   const q = useApi('/dashboard'), [k, setK] = useState('workouts'), s = SERIES[k]
   return <><Head title="Statystyki" about="Treningi, raporty i wpływy" /><Load q={q}>{(d) => !d.clients ? <Empty title="Zacznij od dodania podopiecznego">Pierwsze liczby pojawią się po treningach i raportach.</Empty> : <><div className="stats">{Object.entries(SERIES).map(([key, x]) => { const v = d.series[key].map((p) => p.value), now = v.at(-1), was = v.at(-2)

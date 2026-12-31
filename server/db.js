@@ -189,6 +189,9 @@ const MIGRATIONS = [
    ALTER TABLE events ADD COLUMN counts INTEGER NOT NULL DEFAULT 1;`,
   // Rodzaje własnych pytań, w tej samej kolejności co questions: '' tekst, scale 1–5, number, yes. Osobno, bo starsza wersja aplikacji zna same teksty.
   `ALTER TABLE users ADD COLUMN question_kinds TEXT NOT NULL DEFAULT '[]';`,
+  // Zestaw startowy: szablon planu i diety, nawyki, zadania i powitanie dla nowej osoby
+  `CREATE TABLE kits (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, data TEXT NOT NULL);
+   CREATE INDEX kits_trainer ON kits (trainer_id);`,
 ]
 
 export function openDb(path) {
@@ -200,6 +203,7 @@ export function openDb(path) {
     raw.exec('BEGIN IMMEDIATE')
     try { raw.exec(MIGRATIONS[v]); raw.exec(`PRAGMA user_version = ${v + 1}`); raw.exec('COMMIT') } catch (e) { raw.exec('ROLLBACK'); throw e }
   }
+  let open = false
   const db = {
     all: (sql, ...a) => raw.prepare(sql).all(...a),
     get: (sql, ...a) => raw.prepare(sql).get(...a),
@@ -209,9 +213,11 @@ export function openDb(path) {
       const r = raw.prepare(`INSERT INTO ${table} (${k}) VALUES (${k.map(() => '?')})`).run(...Object.values(row))
       return Number(r.lastInsertRowid)
     },
+    // W środku innej transakcji należy do niej: błąd wycofuje całość
     tx(fn) {
-      raw.exec('BEGIN IMMEDIATE')
-      try { const r = fn(); raw.exec('COMMIT'); return r } catch (e) { raw.exec('ROLLBACK'); throw e }
+      if (open) return fn()
+      raw.exec('BEGIN IMMEDIATE'); open = true
+      try { const r = fn(); raw.exec('COMMIT'); return r } catch (e) { raw.exec('ROLLBACK'); throw e } finally { open = false }
     },
     close: () => raw.close(),
   }

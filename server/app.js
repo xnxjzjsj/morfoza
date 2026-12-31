@@ -751,9 +751,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, day(), day(), monday(), req.user.id)))
   api.post('/clients', (req, res) => {
-    const f = clientFields(req.body, req.user.id)
+    const f = clientFields(req.body, req.user.id), kit = req.body.kit ? kitOf(req, req.body.kit) : null
     const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
-    res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
+    const id = db.tx(() => {
+      const c = { id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }), name: f.name }
+      if (kit) giveKit(req, kit, c)
+      return c.id
+    })
+    res.status(201).json({ id })
   })
   api.get('/clients/:id', (req, res) => {
     const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)
@@ -963,6 +968,42 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const done = JSON.parse(log.done).map((k) => to[k] >= 0 ? to[k] : was.length === is.length && !used.has(k) ? k : -1).filter((k) => k >= 0)
     db.run('UPDATE meal_logs SET done = ? WHERE client_id = ? AND date = ?', JSON.stringify(done.sort((a, b) => a - b)), diet.client_id, day())
   }
+  // Zestawy startowe
+  const kitOf = (req, id) => parse(db.get('SELECT * FROM kits WHERE id = ? AND trainer_id = ?', idOf(id), req.user.id)) || missing()
+  const template = (req, t, id) => id ? parse(db.get(`SELECT id, name, data FROM ${t} WHERE id = ? AND trainer_id = ? AND client_id IS NULL`, id, req.user.id)) : null
+  const giveDoc = {}
+  // Nawyk o tej samej nazwie zostaje taki, jaki jest; plan i dieta zastępują obecne tak samo jak przy zwykłym przypisaniu
+  const giveKit = (req, { data: k }, c) => {
+    for (const [t, id] of [['plans', k.planId], ['diets', k.dietId]]) { const d = template(req, t, id); if (d) giveDoc[t](req, d.name, d.data, c.id) }
+    const have = new Set(db.all('SELECT name FROM habits WHERE client_id = ?', c.id).map((h) => h.name.toLowerCase()))
+    for (const h of k.habits) if (!have.has(h.name.toLowerCase())) db.insert('habits', { client_id: c.id, name: h.name, target: h.target, unit: h.unit, dow: JSON.stringify(h.dow) })
+    for (const x of k.tasks) db.insert('tasks', { client_id: c.id, text: x.text, due: x.days === null ? null : addDays(day(), x.days), created: now() })
+    if (k.message) db.insert('messages', { client_id: c.id, from_trainer: 1, text: k.message.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0]), sent: now() })
+  }
+  const kitRow = (req) => {
+    const b = req.body, ref = (t, id) => id ? (template(req, t, idOf(id)) || missing()).id : null
+    const data = { planId: ref('plans', b.planId), dietId: ref('diets', b.dietId), habits: v.few(b.habits, 'nawyki', 10).map((h) => ({ name: v.text(h?.name, 'nawyk', { max: 80 }), target: v.num(h.target, 'cel', { min: 0.01 }), unit: v.text(h.unit, 'jednostka', { max: 20, optional: true }), dow: v.dow(h.dow ?? []) })),
+      tasks: v.few(b.tasks, 'zadania', 10).map((x) => ({ text: v.text(x?.text, 'zadanie', { max: 300 }), days: v.num(x.days, 'ile dni na zadanie', { max: 365, int: true, optional: true }) })), message: v.text(b.message, 'powitanie', { max: 2000, optional: true }) }
+    if (!data.planId && !data.dietId && !data.habits.length && !data.tasks.length && !data.message) v.bad('Dodaj do zestawu choć jedną rzecz.')
+    return { name: v.text(b.name, 'nazwa', { max: 80 }), data: JSON.stringify(data) }
+  }
+  api.get('/kits', (req, res) => res.json(db.all('SELECT id, name, data FROM kits WHERE trainer_id = ? ORDER BY name COLLATE NOCASE', req.user.id).map((r) => parse(r)).map(({ data, ...k }) => {
+    const plan = template(req, 'plans', data.planId), diet = template(req, 'diets', data.dietId)
+    return { ...k, ...data, plan: plan?.name || null, diet: diet?.name || null, planGone: !!data.planId && !plan, dietGone: !!data.dietId && !diet }
+  })))
+  api.post('/kits', (req, res) => {
+    if (db.get('SELECT COUNT(*) AS n FROM kits WHERE trainer_id = ?', req.user.id).n >= 50) throw new HttpError(409, 'Masz już 50 zestawów. Usuń któryś z nich.')
+    res.status(201).json({ id: db.insert('kits', { trainer_id: req.user.id, ...kitRow(req) }) })
+  })
+  api.put('/kits/:id', (req, res) => { kitOf(req, req.params.id); change(req, 'kits', kitRow(req)); res.json({}) })
+  api.delete('/kits/:id', (req, res) => { db.run('DELETE FROM kits WHERE id = ?', kitOf(req, req.params.id).id); res.json({}) })
+  api.post('/clients/:id/kit', (req, res) => {
+    const c = clientOf(req, req.params.id), k = kitOf(req, req.body.kit)
+    if (c.archived) v.bad('Ta osoba jest w archiwum.')
+    db.tx(() => giveKit(req, k, c))
+    if (k.data.message || k.data.habits.length || k.data.tasks.length) notify(c.id, 'Nowe rzeczy od trenera', 'Otwórz, żeby zobaczyć szczegóły.', '/', `zadanie-zestaw-${k.id}`)
+    res.status(201).json({})
+  })
   // Plany i diety mają ten sam cykl życia: szablon → kopia u podopiecznego → aktywacja
   for (const [t, clean] of [['plans', v.planData], ['diets', v.dietData]]) {
     const own = (req, id) => parse(db.get(`SELECT d.*, u.name AS client FROM ${t} d LEFT JOIN users u ON u.id = d.client_id WHERE d.id = ? AND d.trainer_id = ?`, idOf(id), req.user.id)) || missing()
@@ -982,6 +1023,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (clientId && !from && (filled(data) || !inUse(clientId))) activate(id, clientId)
       return id
     })
+    giveDoc[t] = create
     // Gotowe szablony: trener bierze kopię i zmienia ją po swojemu
     const ready = t === 'plans' ? PLANS : DIETS
     api.get(`/ready/${t}`, (req, res) => { const mine = new Set(db.all(`SELECT name FROM ${t} WHERE trainer_id = ? AND client_id IS NULL`, req.user.id).map((x) => x.name)); res.json(ready.map(([name, about], id) => ({ id, name, about, added: mine.has(name) }))) })

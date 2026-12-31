@@ -45,6 +45,7 @@ const list = (v, label, max) => Array.isArray(v) && v.length <= max ? v.map((x) 
 const opt = (max) => ({ max, optional: true })
 
 // Dni tygodnia: 1 to poniedziałek, pusta lista oznacza każdy dzień
+export const few = (v, label, max) => list(v ?? [], label, max)
 export const dow = (x) => [...new Set(list(x, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort()
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
