@@ -187,6 +187,8 @@ const MIGRATIONS = [
   `CREATE TABLE packs (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, total INTEGER NOT NULL, start TEXT NOT NULL, until TEXT);
    CREATE INDEX packs_client ON packs (client_id);
    ALTER TABLE events ADD COLUMN counts INTEGER NOT NULL DEFAULT 1;`,
+  // Rodzaje własnych pytań, w tej samej kolejności co questions: '' tekst, scale 1–5, number, yes. Osobno, bo starsza wersja aplikacji zna same teksty.
+  `ALTER TABLE users ADD COLUMN question_kinds TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export function openDb(path) {

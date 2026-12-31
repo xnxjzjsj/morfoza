@@ -131,6 +131,7 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /></> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {moves.length > 0 && <details><summary>Zmiana siły w 4 tygodnie</summary><p className="muted">Szacowany ciężar na jedno powtórzenie, w porównaniu z poprzednimi 4 tygodniami.</p><ul className="rows">{moves.map((x) => <li key={x.id}><span><b>{x.name}</b><small>około {nf(x.now, 0)} kg</small></span><b className={'num move' + (x.diff > 0 ? ' up' : '')}>{x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)}%` : 'bez zmian'}</b></li>)}</ul></details>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
+    <AnswerChart reports={reports} />
     <Compare reports={reports} />
     <Results name={name} all={all} workouts={workouts} />
   </div>
@@ -154,12 +155,24 @@ function Compare({ reports }) {
   </div>{rows.length > 0 && <dl className="versus">{rows.map(([k, [l, u]]) => { const x = last.data[k] - first.data[k]; return <div key={k}><dt>{l}</dt><dd><span className="num">{nf(first.data[k])}</span><b className="num">{Math.abs(x) < 0.05 ? 'bez zmian' : `${x > 0 ? '+' : '−'}${nf(Math.abs(x))} ${u}`}</b><span className="num">{nf(last.data[k])}</span></dd></div> })}</dl>}</section>
 }
 
+// Odpowiedź na własne pytanie trenera; przy liczbach i skali widać zmianę od poprzedniego raportu
+function Said({ x, was }) {
+  const n = ['scale', 'number'].includes(x.kind) ? Number(x.a) : null, d = n !== null && was ? n - Number(was.a) : 0
+  return <div className="said"><small>{x.q}</small><p className="pre">{n === null ? x.kind === 'yes' ? <b>{x.a === 'tak' ? 'Tak' : 'Nie'}</b> : x.a : <>{x.kind === 'scale' && <span className="pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= n ? 'on' : ''} />)}</span>}<b className="num">{nf(n, 2)}</b>{x.kind === 'scale' && ' z 5'}{Math.abs(d) >= .005 && <small> {d > 0 ? '+' : '−'}{nf(Math.abs(d), 2)}</small>}</>}</p></div>
+}
+// Odpowiedzi z liczbą i skalą w czasie, każde pytanie osobno
+function AnswerChart({ reports }) {
+  const by = new Map(), [at, setAt] = useState('')
+  for (const r of [...reports].reverse()) for (const x of r.data.answers || []) if (['scale', 'number'].includes(x.kind)) by.set(x.q, { kind: x.kind, pts: [...(by.get(x.q)?.pts || []).filter((p) => p.date !== r.date), { date: r.date, value: Number(x.a) }] })
+  const list = [...by].filter(([, x]) => x.pts.length > 1), now = list.find(([q]) => q === at) || list[0]
+  return now ? <section className="panel"><div className="between"><h2>Odpowiedzi z raportów</h2>{list.length > 1 && <select aria-label="Pytanie" value={now[0]} onChange={(e) => setAt(e.target.value)}>{list.map(([q]) => <option key={q}>{q}</option>)}</select>}</div>{list.length < 2 && <p className="muted">{now[0]}</p>}<LineChart points={now[1].pts} unit={now[1].kind === 'scale' ? 'z 5' : ''} label={now[0]} /></section> : null
+}
 export function ReportCard({ r, prev, children, onEdit }) {
   return <article className="panel report"><h2>{dLong(r.date)}</h2>
     <dl className="facts">{Object.entries(MEASURES).filter(([k]) => r.data[k] != null).map(([k, [l, u]]) => { const d = prev?.data[k] != null ? r.data[k] - prev.data[k] : 0
       return <div key={k}><dt>{l}</dt><dd><b className="num">{nf(r.data[k])}</b> {u}{Math.abs(d) >= 0.05 && <small> {d > 0 ? '+' : ''}{nf(d)}</small>}</dd></div> })}</dl>
     <dl className="scores">{Object.entries(SCORES).map(([k, l]) => <div key={k}><dt>{l}</dt><dd><span className="pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= r.data[k] ? 'on' : ''} />)}</span>{r.data[k]}/5</dd></div>)}</dl>
-    {r.data.answers?.map((x, i) => <div className="answer" key={i}><small>{x.q}</small><p className="pre">{x.a}</p></div>)}
+    {r.data.answers?.map((x, i) => <Said key={i} x={x} was={prev?.data.answers?.find((y) => y.q === x.q && y.kind === x.kind)} />)}
     {r.note && <p className="quote">{r.note}</p>}
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
@@ -342,10 +355,10 @@ function PrivacyText() {
     <Field textarea rows={8} label="Treść" name="text" defaultValue={q.data?.text} disabled={!q.data} maxLength={20000} required /><div className="actions start gap">{q.data?.own && <button type="button" className="btn" disabled={busy} onClick={() => save('', 'Przywrócono wzór')}>Przywróć wzór</button>}<button className="btn primary" disabled={busy || !q.data}>Zapisz treść</button></div></form>
 }
 function Questions() {
-  const q = useApi('/questions'), [list, setList] = useState(null), [run, busy] = useAction(), l = list || q.data || []
-  return <form className="panel form" onSubmit={(e) => { e.preventDefault(); const questions = l.filter((x) => x.trim()); run(async () => { await put('/questions', { questions }); setList(questions) }, 'Zapisano pytania') }}><h2>Własne pytania w raporcie</h2><p className="muted">Podopieczni zobaczą je w każdym raporcie, obok pomiarów i ocen.</p>
-    {l.map((x, i) => <div className="qrow" key={i}><input aria-label={`Pytanie ${i + 1}`} value={x} maxLength={200} placeholder="Na przykład: Jak trawienie?" onChange={(e) => setList(l.map((y, k) => k === i ? e.target.value : y))} /><IconBtn n="trash" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(l.filter((_, k) => k !== i))} /></div>)}
-    <div className="actions start"><button type="button" className="btn" disabled={!q.data || l.length >= 10} onClick={() => setList([...l, ''])}><Icon n="plus" size={18} /> Dodaj pytanie</button><button className="btn primary" disabled={busy || !list}>Zapisz pytania</button></div></form>
+  const q = useApi('/questions?kinds=1'), [list, setList] = useState(null), [run, busy] = useAction(), l = list || q.data || []
+  return <form className="panel form" onSubmit={(e) => { e.preventDefault(); const questions = l.filter((x) => x.q.trim()); run(async () => { await put('/questions', { questions }); setList(questions) }, 'Zapisano pytania') }}><h2>Własne pytania w raporcie</h2><p className="muted">Podopieczni zobaczą je w każdym raporcie, obok pomiarów i ocen. Liczby i skala trafiają też na wykres w Postępach.</p>
+    {l.map((x, i) => <div className="qrow" key={i}><span><input aria-label={`Pytanie ${i + 1}`} value={x.q} maxLength={200} placeholder="Na przykład: Jak trawienie?" onChange={(e) => setList(l.map((y, k) => k === i ? { ...y, q: e.target.value } : y))} /><select aria-label={`Rodzaj odpowiedzi ${i + 1}`} value={x.kind} onChange={(e) => setList(l.map((y, k) => k === i ? { ...y, kind: e.target.value } : y))}>{[['', 'Odpowiedź słowami'], ['scale', 'Skala od 1 do 5'], ['number', 'Liczba'], ['yes', 'Tak albo nie']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></span><IconBtn n="trash" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(l.filter((_, k) => k !== i))} /></div>)}
+    <div className="actions start"><button type="button" className="btn" disabled={!q.data || l.length >= 10} onClick={() => setList([...l, { q: '', kind: '' }])}><Icon n="plus" size={18} /> Dodaj pytanie</button><button className="btn primary" disabled={busy || !list}>Zapisz pytania</button></div></form>
 }
 // Ile spotkań zostało z pakietu; dates: także kiedy były
 export function PackSum({ k, dates }) {

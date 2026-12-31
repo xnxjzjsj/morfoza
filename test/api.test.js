@@ -811,6 +811,16 @@ test('kto kiedy trenuje: plan, wykonanie, opuszczone i przerwy', async () => {
   await c.put('/my/away', { from: back(-1), to: back(-2) }); assert.deepEqual(await see(), [`${back(0)} done B`, `${back(-1)} away `, `${back(-2)} away `])
   assert.deepEqual(await other.t.get(`/agenda?from=${back(3)}&to=${back(-2)}`), []); await t.get(`/agenda?from=${back(0)}&to=${back(1)}`, 400); await t.get(`/agenda?from=${back(0)}&to=${back(-40)}`, 400); await c.get(`/agenda?from=${back(0)}&to=${back(0)}`, 403)
 })
+test('własne pytania: skala, liczba, tak/nie i zgodność ze starszą aplikacją', async () => {
+  const { t, c } = await pair(), ask = (questions, w) => t.put('/questions', { questions }, w), send = (answers, w, uid = 'pytania-01') => c.post('/my/reports', { uid, date: back(0), data: { weight: 70, sleep: 3, energy: 3, stress: 3, diet: 3, training: 3, answers }, note: '' }, w)
+  await ask([{ q: 'Głód', kind: 'scale' }, { q: 'Kawy dziennie', kind: 'number' }, { q: 'Ból', kind: 'yes' }, 'Co dalej?', { q: 'X', kind: 'inne' }])
+  assert.deepEqual(await t.get('/questions'), ['Głód', 'Kawy dziennie', 'Ból', 'Co dalej?', 'X']); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => x.kind), ['scale', 'number', 'yes', '', '']); const h = await c.get('/my/home'); assert.deepEqual([h.questions[0], h.questionKinds], ['Głód', ['scale', 'number', 'yes', '', '']])
+  await send([{ q: 'Głód', a: '6', kind: 'scale' }], 400); await send([{ q: 'Głód', a: '2.5', kind: 'scale' }], 400); await send([{ q: 'Kawy', a: 'dużo', kind: 'number' }], 400); await send([{ q: 'Ból', a: 'może', kind: 'yes' }], 400); await send([null], 400)
+  await send([{ q: 'Głód', a: '4', kind: 'scale' }, { q: 'Kawy dziennie', a: '2.5', kind: 'number' }, { q: 'Ból', a: '', kind: 'yes' }, { q: 'Co dalej?', a: 'nic' }])
+  assert.deepEqual((await c.get('/my/home')).reports[0].data.answers, [{ q: 'Głód', a: '4', kind: 'scale' }, { q: 'Kawy dziennie', a: '2.5', kind: 'number' }, { q: 'Co dalej?', a: 'nic' }])
+  // Starsza wersja zapisuje same teksty
+  await ask(['Ból', 'Głód', 'Nowe']); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => x.kind), ['yes', 'scale', '']); assert.ok(!('question_kinds' in await t.get(`/clients/${(await t.get('/clients'))[0].id}`)))
+})
 test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, packs = async () => (await c.get('/my/home')).packs
   const ev = async (n, o = {}) => { await t.post('/events', { clientId: id, title: 'Trening', date: back(-n), time: '00:00', minutes: 60, ...o }); return (await t.get(`/events?from=${back(-n)}&to=${back(-n)}`)).at(-1) }

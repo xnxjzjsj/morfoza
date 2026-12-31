@@ -472,7 +472,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
     res.json({
-      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
+      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
@@ -756,7 +756,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -800,8 +800,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const { date, value } of weightsOf(c.id)) add(date, { weight: value })
     sheet(res, `pomiary-${c.id}.csv`, ['Data', ...cols.map(([, l]) => l)], Object.keys(by).sort().map((d) => [d, ...cols.map(([k]) => pl(by[d][k]))]).filter((r) => r.slice(1).some(Boolean)))
   })
-  api.get('/questions', (req, res) => res.json(JSON.parse(req.user.questions)))
-  api.put('/questions', (req, res) => { db.run('UPDATE users SET questions = ? WHERE id = ?', JSON.stringify(v.questions(req.body.questions)), req.user.id); res.json({}) })
+  api.get('/questions', (req, res) => {
+    const l = JSON.parse(req.user.questions), kinds = JSON.parse(req.user.question_kinds)
+    res.json(req.query.kinds ? l.map((q, i) => ({ q, kind: kinds[i] || '' })) : l)
+  })
+  api.put('/questions', (req, res) => {
+    // Starsza wersja aplikacji wysyła same teksty: znane pytania zachowują wtedy swój rodzaj
+    const was = JSON.parse(req.user.questions), kinds = JSON.parse(req.user.question_kinds), l = v.questions(req.body.questions)
+    db.run('UPDATE users SET questions = ?, question_kinds = ? WHERE id = ?', JSON.stringify(l.map((x) => x.q)), JSON.stringify(l.map((x) => x.kind ?? kinds[was.indexOf(x.q)] ?? '')), req.user.id)
+    res.json({})
+  })
   // Trening prowadzony na miejscu: wpisuje go trener i tylko takie wpisy może potem zmieniać
   api.post('/clients/:id/workouts', (req, res) => {
     const c = clientOf(req, req.params.id)
