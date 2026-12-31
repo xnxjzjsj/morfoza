@@ -4,7 +4,7 @@ import { Field, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Demo, Thumb } from '../Figure.jsx'
 import { copy } from '../offline.js'
 import { Past } from '../shared.jsx'
-import { AddExercise, SetRows } from '../client/Extra.jsx'
+import { AddExercise, painOf, SetRows, withPain } from '../client/Extra.jsx'
 
 // Trening prowadzony na miejscu: wyniki wpisuje trener. Szkic zostaje na tym urządzeniu, bo trening trwa godzinę, a telefon gaśnie
 const key = (c) => `trening-${c.id}`
@@ -18,20 +18,21 @@ function LiveForm({ c, w, from, days, reload, onClose }) {
   const last = (id) => { for (const x of c.workouts) { const i = x.items.find((y) => y.exerciseId === id); if (i && real(i.sets).length) return real(i.sets) } return [] }
   const rows = (id, n, end) => blankSets(n, last(id), end)
   const begin = (k) => ({ uid: newId(), k, date: from?.date || iso(), minutes: from?.minutes || '', note: '', day: days[k]?.name || 'Trening z trenerem', items: (days[k]?.items || []).map((i) => ({ exerciseId: i.exerciseId, name: i.name, u: i.u, plan: i.sets, goal: repText(i.reps, i.u), sets: rows(i.exerciseId, i.sets, i.last) })) })
-  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map((i) => ({ ...i, sets: i.sets.map((x) => ({ ...x, w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts, from?.date)))
+  const [s, setS] = useState(() => w ? { ...w, minutes: w.minutes ?? '', items: w.items.map(withPain(w)).map((i) => ({ ...i, sets: i.sets.map((x) => ({ ...x, w: String(x.w || ''), r: String(x.r) })) })) } : copy.get(key(c)) || begin(nextDay(days, c.workouts, from?.date)))
   const [more, setMore] = useState(false), [demo, setDemo] = useState(null), [past, setPast] = useState(null), lib = useApi('/exercises'), [run, busy] = useAction()
   const done = s.items.flatMap((i) => i.sets).filter((x) => x.r !== '').length, field = (f) => (e) => setS((o) => ({ ...o, [f]: e.target.value }))
   useEffect(() => { if (!w && (done || s.note)) copy.set(key(c), s) }, [s])
   const about = (i) => lib.data?.find((x) => x.id === i.exerciseId) || { name: i.name }, before = (i) => !w && last(i.exerciseId).map((x) => setText(x, i.u)).join(', ')
+  const sore = (i) => c.workouts.find((x) => x.items.some((y) => y.exerciseId === i.exerciseId) || x.pain?.includes(i.name))?.pain?.includes(i.name)
   const sets = (a, fn) => setS((o) => ({ ...o, items: o.items.map((i, k) => k === a ? { ...i, sets: fn(i.sets) } : i) }))
   const save = async (e) => {
     e.preventDefault()
-    const body = { uid: s.uid, date: s.date, day: s.day, minutes: s.minutes, note: s.note, items: s.items.map((i) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: i.note, sets: i.sets.filter((x) => x.r !== '') })) }
+    const body = { uid: s.uid, date: s.date, day: s.day, minutes: s.minutes, note: s.note, pain: painOf(s.items, w?.pain), items: s.items.map((i) => ({ exerciseId: i.exerciseId, name: i.name, was: i.was, note: i.note, sets: i.sets.filter((x) => x.r !== '') })) }
     if (await run(() => w ? put(`/workouts/${w.id}`, body) : post(`/clients/${c.id}/workouts`, body), 'Trening zapisany')) { if (!w) copy.set(key(c), null); await reload(); onClose() }
   }
   return <><form className="form" onSubmit={save}>
     {!w && <Field label="Trening" name="k" options={[...days.map((d, k) => [k, d.name]), [days.length, 'Spoza planu']]} value={s.k} disabled={done > 0} onChange={(e) => setS(begin(Number(e.target.value)))} />}
-    {s.items.map((i, a) => <SetRows key={a} i={i} hint={<button type="button" className="exrow" aria-label={`Pokaż ruch: ${i.name}`} onClick={() => setDemo(about(i))}><Thumb x={about(i)} /><span>{i.goal && <small>Plan: {i.plan} × {i.goal}</small>}{before(i) ? <small>Ostatnio: {before(i)}</small> : !i.goal && <small>Pokaż ruch</small>}</span></button>} onChange={(fn) => sets(a, fn)} foot={<input aria-label={`Uwaga: ${i.name}`} placeholder="Uwaga, na przykład technika" maxLength={500} value={i.note || ''} onChange={(e) => { const note = e.target.value; setS((o) => ({ ...o, items: o.items.map((x, k) => k === a ? { ...x, note } : x) })) }} />}>{last(i.exerciseId).length > 0 && <IconBtn n="chart" type="button" label={`Historia: ${i.name}`} onClick={() => setPast(i)} />}<IconBtn n="x" type="button" label={`Usuń ćwiczenie: ${i.name}`} onClick={() => setS((o) => ({ ...o, items: o.items.filter((_, k) => k !== a) }))} /></SetRows>)}
+    {s.items.map((i, a) => <SetRows key={a} i={i} hint={<button type="button" className="exrow" aria-label={`Pokaż ruch: ${i.name}`} onClick={() => setDemo(about(i))}><Thumb x={about(i)} /><span>{i.goal && <small>Plan: {i.plan} × {i.goal}</small>}{before(i) ? <small>Ostatnio: {before(i)}</small> : !i.goal && <small>Pokaż ruch</small>}{!w && sore(i) && <small className="hurt">Ostatnio tu bolało</small>}</span></button>} onHurt={() => setS((o) => ({ ...o, items: o.items.map((x, k) => k === a ? { ...x, hurt: !x.hurt } : x) }))} onChange={(fn) => sets(a, fn)} foot={<input aria-label={`Uwaga: ${i.name}`} placeholder="Uwaga, na przykład technika" maxLength={500} value={i.note || ''} onChange={(e) => { const note = e.target.value; setS((o) => ({ ...o, items: o.items.map((x, k) => k === a ? { ...x, note } : x) })) }} />}>{last(i.exerciseId).length > 0 && <IconBtn n="chart" type="button" label={`Historia: ${i.name}`} onClick={() => setPast(i)} />}<IconBtn n="x" type="button" label={`Usuń ćwiczenie: ${i.name}`} onClick={() => setS((o) => ({ ...o, items: o.items.filter((_, k) => k !== a) }))} /></SetRows>)}
     <button type="button" className="btn" onClick={() => setMore(true)}>Dodaj ćwiczenie</button>
     <div className="grid2"><Field label="Data" name="date" type="date" max={iso()} value={s.date} onChange={field('date')} required /><Field label="Czas" suffix="min" name="minutes" type="number" min="0" max="1440" value={s.minutes} onChange={field('minutes')} /></div>
     <Field textarea label="Notatka" suffix="podopieczny ją zobaczy" name="note" value={s.note} onChange={field('note')} maxLength={2000} />

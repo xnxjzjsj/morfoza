@@ -507,8 +507,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!items.length) v.bad('Zostaw co najmniej jedną serię albo usuń cały trening.')
     // Poprawiony ciężar: rekord zostaje tylko wtedy, gdy nadal jest w tym treningu
     const records = JSON.parse(old.records).filter((r) => items.some((i) => i.name === r.name && Math.max(...v.real(i.sets).map((s) => s.w)) === r.w))
-    db.run('UPDATE workouts SET records = ?, date = ?, items = ?, minutes = ?, note = ?, effort = ? WHERE id = ?', JSON.stringify(records), date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
-      v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), 'effort' in b ? effortOf(b) : old.effort, old.id)
+    db.run('UPDATE workouts SET records = ?, date = ?, items = ?, minutes = ?, note = ?, effort = ?, pain = ? WHERE id = ?', JSON.stringify(records), date === old.date ? date : v.recent(date, day(), 120), JSON.stringify(items),
+      v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), v.text(b.note, 'notatka', { max: 2000, optional: true }), 'effort' in b ? effortOf(b) : old.effort, 'pain' in b ? JSON.stringify(v.pain(b.pain)) : old.pain, old.id)
     return {}
   }
   my.post('/workouts', (req, res) => res.status(201).json(addWorkout(req.user.id, req.body)))
@@ -704,7 +704,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
       add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
     // Bolało w ostatnim tygodniu, a trening nie ma jeszcze komentarza trenera; jeden wpis na osobę
-    for (const c of clients) { const w = db.get("SELECT id, pain FROM workouts WHERE client_id = ? AND pain != '[]' AND replied IS NULL AND date >= ? ORDER BY date DESC, id DESC", c.id, day(-7)); if (w) add('pain', c, JSON.parse(w.pain).join(', '), `trening#trening-${w.id}`) }
+    for (const c of clients) { const w = db.get("SELECT id, pain FROM workouts WHERE client_id = ? AND pain != '[]' AND by_trainer = 0 AND replied IS NULL AND date >= ? ORDER BY date DESC, id DESC", c.id, day(-7)); if (w) add('pain', c, JSON.parse(w.pain).join(', '), `trening#trening-${w.id}`) }
     // Dwa ostatnie treningi „na maksa”; znika po lżejszym treningu albo po zmianie planu. Wysoko, bo pulpit pokazuje najpierw pięć spraw
     for (const c of clients) if (c.workout >= day(-14) && !(c.fresh >= c.workout)) {
       const last = db.all('SELECT date, effort FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 2', c.id)

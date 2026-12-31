@@ -412,6 +412,8 @@ test('ból przy ćwiczeniu: trener widzi sprawę, dopóki nie skomentuje', async
   await add({}); assert.equal((await hurt()).length, 0); await add({ pain: 'x' }, 400); await add({ pain: [''] }, 400); await add({ date: back(10), pain: ['Dawno'] }); assert.equal((await hurt()).length, 0)
   const w = await add({ pain: ['Przysiad', 'Wykrok', 'Przysiad'] }), [a] = await hurt(); assert.equal(a.detail, 'Przysiad, Wykrok'); assert.equal(a.tab, `trening#trening-${w.id}`)
   assert.deepEqual((await t.get(`/clients/${id}`)).workouts[0].pain, ['Przysiad', 'Wykrok']); await c.put(`/my/workouts/${w.id}`, { date: back(0), items, note: '' }); assert.deepEqual((await c.get('/my/home')).workouts[0].pain, ['Przysiad', 'Wykrok'], 'poprawka serii nie kasuje zgłoszenia')
+  await c.put(`/my/workouts/${w.id}`, { date: back(0), items, note: '', pain: ['Wykrok'] }); assert.equal((await hurt())[0].detail, 'Wykrok', 'zgłoszenie można poprawić'); await c.put(`/my/workouts/${w.id}`, { date: back(0), items, note: '', pain: 'x' }, 400); await c.put(`/my/workouts/${w.id}`, { date: back(0), items, note: '', pain: [] }); assert.equal((await hurt()).length, 0)
+  const led = await t.post(`/clients/${id}/workouts`, { date: back(0), day: 'Na sali', items, pain: ['Przysiad'] }); assert.equal((await hurt()).length, 0, 'trener wie, co sam zapisał'); assert.deepEqual((await c.get('/my/home')).workouts.find((x) => x.id === led.id).pain, ['Przysiad'])
   await t.put(`/workouts/${w.id}/reply`, { reply: 'Zamień na suwnicę' }); assert.equal((await hurt()).length, 0)
 })
 test('zamienniki ćwiczeń w planie', async () => {
