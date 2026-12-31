@@ -375,3 +375,5 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .said { margin-top: 14px } .said > small { color: var(--mute) } .said p { margin: 2px 0 0 } .said p .pips { margin-right: 8px } .said p small { color: var(--mute) } .rate.two > div { grid-template-columns: repeat(2, 1fr) }
 .kitlist { display: grid; gap: 12px; margin: 0; padding: 0; border: 0 } .kitlist legend { margin-bottom: 8px; font-weight: 600 } .kitlist > .btn { justify-self: start } .kititem { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px } .kitgive { display: flex; align-items: flex-end; gap: 10px } .kitgive .field { flex: 1; min-width: 0 }
 .kitpanel { margin-bottom: 14px }
+.mealnow time, .mealhead time { margin-right: 8px; color: var(--brand); font-weight: 600 } .mealnow b time { display: inline }
+.gh .hour { min-width: 104px }

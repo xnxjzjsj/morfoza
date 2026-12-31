@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextOn, missedOn, planned, weekGoal, active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
+import { nextOn, missedOn, planned, weekGoal, active, seen, lately, habitScore, addDays, daysIn, lastWeek, mealNow, mealsOn, mondayOf, usualKind, weekOf, iso, alike, setLoad, nextDay, perWeek, upcoming, dowText, plates, warmup, strides } from '../src/lib.js'
 
 const base = { workouts: [], meals: [], habits: [], reports: [], weights: [], weekly: 2, plan: null }, w = (date, kg = 100) => ({ date, minutes: 45, items: [{ sets: [{ w: kg, r: 10 }] }] })
 test('miniony tydzień liczy się od poniedziałku do niedzieli', () => {
@@ -82,4 +82,9 @@ test('przerwa nie zrywa serii tygodni', () => {
 test('dni przerwy nie psują wyniku nawyku, a wykonane się liczą', () => {
   const h = { target: 1, logs: { '2026-12-01': 1, '2026-12-05': 1 } }
   assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-10'), { hit: 2, of: 10 }); assert.deepEqual(habitScore(h, '2026-12-01', '2026-12-10', { from: '2026-12-03', to: '2026-12-09' }), { hit: 2, of: 4 })
+})
+test('następny posiłek według godziny', () => {
+  const at = (h, m = 0) => new Date(2026, 0, 5, h, m), l = [['07:00', 0], ['13:00', 1], ['19:00', 2]].map(([t, k]) => ({ at: t, k })), now = (eaten, d, list = l) => mealNow(list, eaten, d)
+  assert.deepEqual([now([], at(6)), now([], at(8, 30)), now([], at(8, 31)), now([1], at(9)), now([], at(23)), now([2], at(23)), now([0, 1, 2], at(23)), now([], at(23), [])], [0, 0, 1, 2, 2, 1, 0, 0])
+  assert.equal(now([0], at(23), [{ k: 0 }, { k: 1 }, { k: 2 }]), 1) // bez godzin po kolei
 })

@@ -75,6 +75,7 @@ const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, 
 // rest: osobny cel na dni bez treningu; wtedy posiłek może mieć on: 'train' albo 'rest' (bez on obowiązuje codziennie)
 export const mealOn = (data, kind) => (m) => !data.rest || !m.on || m.on === kind
 export const suppKey = (x) => x.when ? `${x.name}, ${x.when}` : x.name
+export const hour = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : bad('Podaj godzinę.')
 export const dietData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   target: target(d?.target),
@@ -83,6 +84,7 @@ export const dietData = (d) => ({
   meals: list(d?.meals, 'posiłki', 12).map((m) => ({
     name: text(m.name, 'nazwa posiłku'),
     ...(d.rest && ['train', 'rest'].includes(m.on) && { on: m.on }),
+    ...(m.at && { at: hour(m.at) }),
     recipe: text(m.recipe, 'przygotowanie', opt(3000)),
     items: list(m.items, 'produkty', 40).map((i) => ({
       name: text(i.name, 'produkt'),

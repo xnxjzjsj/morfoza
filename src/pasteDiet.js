@@ -56,7 +56,7 @@ export function readDiet(text) {
     if (MEAL.test(key) || /^[^,\d]{2,40}:/.test(flat) && !/^(przygotowanie|przepis|sposob|uwaga|uwagi)/.test(key)) {
       const i = flat.indexOf(':'), after = i > 0 && !/\d$/.test(flat.slice(0, i)) ? flat.slice(i + 1).trim() : '', time = /\(?\b\d{1,2}:\d{2}\b\)?/
       const items = parts(after).map(one).filter(Boolean)
-      if (MEAL.test(key) || items.length || /:\s*$/.test(line)) { open(tidy((after ? flat.slice(0, i) : flat).replace(time, '').replace(/[-–(]?\s*\d+\s*kcal\)?/i, ''))); items.forEach(put); if (after && !items.length) meal.recipe = after; continue }
+      if (MEAL.test(key) || items.length || /:\s*$/.test(line)) { const at = flat.match(time)?.[0].replace(/[()]/g, '').padStart(5, '0'); open(tidy((after ? flat.slice(0, i) : flat).replace(time, '').replace(/[-–(]?\s*\d+\s*kcal\)?/i, ''))); if (/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) meal.at = at; items.forEach(put); if (after && !items.length) meal.recipe = after; continue }
     }
     const l = parts(flat).map(one), hits = l.filter(Boolean), steps = flat.split(' ').length > 5 * Math.max(1, hits.length) + 2
     if (hits.length && !steps) hits.forEach(put)

@@ -171,6 +171,11 @@ export const fold = (t) => t.toLowerCase().replace(/ł/g, 'l').normalize('NFD').
 export const appBadge = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}) } catch { /* brak obsługi */ } }
 // Dieta z osobnym wariantem na dni bez treningu (data.rest); k to numer posiłku w całej diecie
 export const DAY_KINDS = { train: 'Dzień treningowy', rest: 'Dzień wolny' }
+// Który posiłek pokazać: pierwszy niezjedzony, a przy ustalonych godzinach ten, którego pora jeszcze nie minęła (półtorej godziny zapasu)
+export const mealNow = (meals, eaten, time = new Date()) => {
+  const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), now = time.getHours() * 60 + time.getMinutes() - 90, free = meals.filter((m) => !eaten.includes(m.k))
+  return Math.max(0, meals.indexOf(free.find((m) => !m.at || min(m.at) >= now) || free.at(-1)))
+}
 export const mealsOn = (data, kind) => data.meals.map((m, k) => ({ ...m, k })).filter((m) => !data.rest || !m.on || m.on === kind)
 export const targetOn = (data, kind) => kind === 'rest' && data.rest || data.target
 // Domyślnie: był dziś trening albo w ten dzień tygodnia zwykle jest

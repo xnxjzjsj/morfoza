@@ -220,7 +220,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
   const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun' }
   const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
-  const hourOf = (x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(str(x)) ? x : v.bad('Podaj godzinę.')
+  const hourOf = v.hour
   const eventRow = (b) => {
     hourOf(b.time)
     return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }

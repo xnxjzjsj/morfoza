@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isAway, addDays, dShort, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
+import { isAway, addDays, dShort, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealNow, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
 import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, useToast } from '../ui.jsx'
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
@@ -47,14 +47,14 @@ function TrainCard({ d, draftKey }) {
   return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link>}><span className="photo"><Thumb x={{ name: x.name, ...lib?.find((y) => y.id === x.exerciseId) }} /></span><div><span className="mini-tag">{when}</span><h3>{day.name}</h3><p>{plural(day.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, {plural(day.items.reduce((s, i) => s + (Number(i.sets) || 0), 0), 'seria', 'serie', 'serii')}</p></div></Card>
 }
 function DietCard({ d }) {
-  const [kind, setKind] = useKind(d), meals = mealsOn(d.diet.data, kind), eaten = DONE(d.meals, d.diet.id, iso()), first = Math.max(0, meals.findIndex((m) => !eaten.includes(m.k))), [pick, setPick] = useState(null), timer = useRef(), at = Math.min(pick ?? first, meals.length - 1), m = meals[at]
+  const [kind, setKind] = useKind(d), meals = mealsOn(d.diet.data, kind), eaten = DONE(d.meals, d.diet.id, iso()), first = mealNow(meals, eaten), [pick, setPick] = useState(null), timer = useRef(), at = Math.min(pick ?? first, meals.length - 1), m = meals[at]
   useEffect(() => () => clearTimeout(timer.current), [])
   // Odhaczony posiłek zostaje na chwilę, żeby było widać ptaszek; potem karta pokazuje następny
   const show = (i) => { clearTimeout(timer.current); setPick(i) }, stay = () => { show(at); timer.current = setTimeout(() => setPick(null), 1300) }
   const all = macros(meals.flatMap((x) => x.items)), now = eatenOn(d, iso()), one = m && macros(m.items)
   return <Card title={meals.length > 3 ? 'Dieta' : 'Plan żywieniowy'} className="diet" aside={<span className="dots" role="group" aria-label="Posiłki">{meals.slice(0, 6).map((x, i) => <button key={x.k} type="button" aria-label={`${x.name}${eaten.includes(x.k) ? ', zjedzone' : ''}`} aria-pressed={i === at} className={eaten.includes(x.k) ? 'on' : ''} onClick={() => show(i)}>{i + 1}</button>)}</span>}
     foot={<><Nutrients now={now} all={all} /><Link className="kcal num" to="/dieta">{nf(now.kcal, 0)} / {nf(all.kcal, 0)} kcal</Link></>}>
-    {d.diet.data.rest && <KindPick kind={kind} onPick={(x) => { show(null); setKind(x) }} />}{m ? <label className="mealnow" onChange={stay}><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} /><span><b>{m.name}</b><small className="num">{nf(one.kcal, 0)} kcal · B {nf(one.p, 0)} · T {nf(one.f, 0)} · W {nf(one.c, 0)}</small><small className="clip">{m.items.map((i) => i.name).join(', ')}</small></span></label> : <p>Brak posiłków na ten dzień.</p>}</Card>
+    {d.diet.data.rest && <KindPick kind={kind} onPick={(x) => { show(null); setKind(x) }} />}{m ? <label className="mealnow" onChange={stay}><MealCheck diet={d.diet} meals={d.meals} k={m.k} kind={kind} /><span><b>{m.at && <time className="num">{m.at}</time>}{m.name}</b><small className="num">{nf(one.kcal, 0)} kcal · B {nf(one.p, 0)} · T {nf(one.f, 0)} · W {nf(one.c, 0)}</small><small className="clip">{m.items.map((i) => i.name).join(', ')}</small></span></label> : <p>Brak posiłków na ten dzień.</p>}</Card>
 }
 function HabitsCard({ all }) {
   const today = iso(), list = all.filter((h) => habitOn(h, today)), ok = list.filter((h) => (h.logs[today] ?? 0) >= h.target).length

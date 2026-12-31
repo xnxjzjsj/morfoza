@@ -821,6 +821,12 @@ test('własne pytania: skala, liczba, tak/nie i zgodność ze starszą aplikacj�
   // Starsza wersja zapisuje same teksty
   await ask(['Ból', 'Głód', 'Nowe']); assert.deepEqual((await t.get('/questions?kinds=1')).map((x) => x.kind), ['yes', 'scale', '']); assert.ok(!('question_kinds' in await t.get(`/clients/${(await t.get('/clients'))[0].id}`)))
 })
+test('godzina posiłku: zapis, brak i zła wartość', async () => {
+  const { t } = await pair(), meal = { name: 'Obiad', recipe: '', items: [{ name: 'Ryż', grams: 80, kcal: 350, p: 7, f: 1, c: 78 }] }, body = (at) => ({ name: 'Pory', data: { note: '', target: { kcal: 1, p: 1, f: 1, c: 1 }, meals: [{ ...meal, at }] } })
+  const d = await t.post('/diets', body('13:30')); assert.equal((await t.get(`/diets/${d.id}`)).data.meals[0].at, '13:30')
+  await t.put(`/diets/${d.id}`, body('')); assert.equal('at' in (await t.get(`/diets/${d.id}`)).data.meals[0], false)
+  for (const x of ['25:00', '7:00', 5, {}, '12:00<b>']) await t.put(`/diets/${d.id}`, body(x), 400)
+})
 test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rest: 90 }
   const p = await t.post('/plans', { name: 'Start', data: { note: '', days: [{ name: 'A', items: [item] }] } }), foreign = await other.t.post('/plans', { name: 'Obcy', data: { note: '', days: [{ name: 'A', items: [item] }] } })

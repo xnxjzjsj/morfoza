@@ -21,3 +21,4 @@ test('produkty z odmianą trafiają w bazę, niepewne nie', () => {
   assert.equal(best('płatki żytnie'), null); assert.equal(best('zupa krem z dyni'), null)
 })
 test('miary na gramy', () => { assert.deepEqual(toGrams('Jajko', 2, 'szt'), { grams: 110, sure: true }); assert.deepEqual(toGrams('Oliwa z oliwek', 1, 'lz'), { grams: 10, sure: true }); assert.deepEqual(toGrams('Oliwa z oliwek', 1, 'ly'), { grams: 5, sure: true }); assert.deepEqual(toGrams('Miód', 1, 'lz'), { grams: 25, sure: true }); assert.equal(toGrams('Coś', 2, 'szt').sure, false) })
+test('godzina przy nazwie posiłku', () => assert.deepEqual(readDiet('Śniadanie (7:30)\n2 jajka\n\nObiad 13:00:\nryż 80 g\n\nKolacja\nskyr 150 g').map((m) => [m.name, m.at]), [['Śniadanie', '07:30'], ['Obiad', '13:00'], ['Kolacja', undefined]]))
