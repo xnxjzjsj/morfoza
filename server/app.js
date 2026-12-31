@@ -750,15 +750,20 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     (SELECT CASE WHEN m.text != '' THEN m.text ELSE (SELECT CASE WHEN p.audio LIKE 'video/%' THEN 'Film' WHEN p.audio IS NOT NULL THEN 'Wiadomość głosowa' ELSE 'Zdjęcie' END FROM photos p WHERE p.message_id = m.id) END FROM messages m WHERE m.client_id = u.id ORDER BY id DESC LIMIT 1) AS last_message,
     (SELECT MAX(id) FROM messages m WHERE m.client_id = u.id) AS last_message_id
     FROM users u WHERE u.trainer_id = ? ORDER BY u.name COLLATE NOCASE`, day(), day(), monday(), req.user.id)))
-  api.post('/clients', (req, res) => {
-    const f = clientFields(req.body, req.user.id), kit = req.body.kit ? kitOf(req, req.body.kit) : null
-    const mail = req.body.email ? freeEmail(v.email(req.body.email)) : null
-    const id = db.tx(() => {
-      const c = { id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }), name: f.name }
-      if (kit) giveKit(req, kit, c)
-      return c.id
-    })
-    res.status(201).json({ id })
+  const addClient = (req, b, kit) => db.tx(() => {
+    const f = clientFields(b, req.user.id), email = b.email ? freeEmail(v.email(b.email)) : null, invite = inviteCode()
+    const c = { id: db.insert('users', { ...f, email, role: 'client', trainer_id: req.user.id, invite, invite_until: Date.now() + INVITE_MS }), name: f.name, invite }
+    if (kit) giveKit(req, kit, c)
+    return c
+  })
+  api.post('/clients', (req, res) => res.status(201).json({ id: addClient(req, req.body, req.body.kit ? kitOf(req, req.body.kit) : null).id }))
+  // Cała lista naraz: błąd w jednym wierszu nie dodaje nikogo i mówi, o kogo chodzi
+  api.post('/clients/many', (req, res) => {
+    const list = v.few(req.body.list, 'osoby', 100), kit = req.body.kit ? kitOf(req, req.body.kit) : null
+    if (!list.length) v.bad('Wybierz co najmniej jedną osobę.')
+    res.status(201).json(db.tx(() => list.map(({ name, email, phone, goal, tag }) => {
+      try { return addClient(req, { name, email, phone, goal, tag }, kit) } catch (e) { throw e instanceof HttpError ? new HttpError(e.status, `${String(name || 'Osoba bez nazwy').slice(0, 80)}: ${e.message}`) : e }
+    })))
   })
   api.get('/clients/:id', (req, res) => {
     const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)

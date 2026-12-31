@@ -827,6 +827,13 @@ test('godzina posiłku: zapis, brak i zła wartość', async () => {
   await t.put(`/diets/${d.id}`, body('')); assert.equal('at' in (await t.get(`/diets/${d.id}`)).data.meals[0], false)
   for (const x of ['25:00', '7:00', 5, {}, '12:00<b>']) await t.put(`/diets/${d.id}`, body(x), 400)
 })
+test('wklejona lista osób: wszyscy albo nikt', async () => {
+  const { t } = await pair(), n = async () => (await t.get('/clients')).length, was = await n(), mail = (x) => `${x}${Date.now()}@many.pl`, a = mail('a')
+  for (const [list, code] of [[[], 400], ['x', 400], [Array(101).fill({ name: 'x' }), 400], [[{ name: 'Ola', email: a }, { name: '' }], 400], [[{ name: 'Ola', email: a }, { name: 'Jan', email: 'zły' }], 400], [[{ name: 'Ola', email: a }, { name: 'Ewa', email: a }], 409], [[null], 400]]) await t.post('/clients/many', { list }, code)
+  await t.post('/clients/many', { list: [{ name: 'Ola' }], kit: 999999 }, 404); assert.equal(await n(), was)
+  const r = await t.post('/clients/many', { list: [{ name: 'Ola', email: a, phone: '600', goal: 'siła', tag: 'Online' }, { name: 'Jan', email: '', health: 'x' }] })
+  assert.deepEqual([r.length, r.every((x) => x.invite.length > 8), await n()], [2, true, was + 2]); assert.deepEqual((({ email, phone, goal, tag }) => [email, phone, goal, tag])(await t.get(`/clients/${r[0].id}`)), [a, '600', 'siła', 'Online'])
+})
 test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rest: 90 }
   const p = await t.post('/plans', { name: 'Start', data: { note: '', days: [{ name: 'A', items: [item] }] } }), foreign = await other.t.post('/plans', { name: 'Obcy', data: { note: '', days: [{ name: 'A', items: [item] }] } })

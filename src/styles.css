@@ -377,3 +377,4 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .kitpanel { margin-bottom: 14px }
 .mealnow time, .mealhead time { margin-right: 8px; color: var(--brand); font-weight: 600 } .mealnow b time { display: inline }
 .gh .hour { min-width: 104px }
+.manybtn { margin-bottom: 16px } .pastelist li { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 12px } .pastelist li > .mealtick { width: 24px; margin-top: 10px } .pastelist .grid3 { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px } .pastelist .grid3 input { width: 100%; min-width: 0 } .pastelist li.off .grid3 { opacity: .5 }

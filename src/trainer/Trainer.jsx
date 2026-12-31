@@ -9,6 +9,7 @@ import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
 import { Editor, Library, Templates } from './Editors.jsx'
 import { Kits } from './Kits.jsx'
+import { PasteClients } from './PasteClients.jsx'
 
 const GROUPS = [
   ['Praca', [['/', 'home', 'Główna'], ['/podopieczni', 'people', 'Podopieczni'], ['/wiadomosci', 'chat', 'Wiadomości'], ['/kalendarz', 'cal', 'Kalendarz'], ['/platnosci', 'money', 'Płatności'], ['/wyzwania', 'cup', 'Wyzwania'], ['/statystyki', 'chart', 'Statystyki']]],
@@ -105,14 +106,15 @@ const LAST = (k) => (a, b) => (a[k] || '').localeCompare(b[k] || '')
 const SORT = { name: ['Nazwisko', (a, b) => a.name.split(' ').at(-1).localeCompare(b.name.split(' ').at(-1), 'pl')], workout: ['Najdawniejszy trening', LAST('last_workout')], report: ['Najdawniejszy raport', LAST('last_report')] }
 function Clients() {
   const q = useApi('/clients'), loc = useLocation(), nav = useNavigate(), [text, setText] = useState(''), [arch, setArch] = useState(0), [run, busy] = useAction(), [by, setBy] = useState(() => SORT[store.get('morfoza-lista')] ? store.get('morfoza-lista') : 'name')
-  const [form, setForm] = useState(loc.search === '?nowy'), [made, setMade] = useState(null), [tag, setTag] = useState('')
+  const [form, setForm] = useState(loc.search === '?nowy'), [made, setMade] = useState(null), [tag, setTag] = useState(''), [many, setMany] = useState(false), kits = useApi(many ? '/kits' : null)
   const create = async (b) => { const r = await run(() => post('/clients', b)); if (r) { setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
   return <><Head title="Podopieczni" about="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
     <div className="filters"><input type="search" placeholder="Szukaj osoby" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div>{groupsOf(q.data || []).length > 0 && <select aria-label="Grupa" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">Wszystkie grupy</option>{groupsOf(q.data).map((g) => <option key={g}>{g}</option>)}</select>}<select aria-label="Kolejność" value={by} onChange={(e) => { setBy(e.target.value); store.set('morfoza-lista', e.target.value) }}>{Object.entries(SORT).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && (!tag || c.tag === tag) && fold(c.name).includes(fold(text.trim()))).sort(SORT[by][1])
       return !list.length ? <Empty title={text || tag ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} photo={c.photo} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{c.tag && !tag && <span className="tag">{c.tag}</span>}{!c.joined && <span className="tag">jeszcze bez konta</span>}{c.away && <span className="tag">przerwa do {dShort(c.away)}</span>}</span>
         <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col wk"><small>Ten tydzień</small>{c.week_goal ? <span className={c.week >= c.week_goal ? 'hit' : ''}>{c.week >= c.week_goal && <Icon n="check" size={14} />}{c.week} z {c.week_goal}</span> : c.week}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
-    {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
+    {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><button type="button" className="btn big-btn manybtn" onClick={() => { setForm(false); setMany(true) }}><Icon n="people" /> Mam całą listę, wkleję ją</button><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
+    {many && q.data && <PasteClients have={q.data} kits={kits.data || []} urlOf={inviteUrl} onDone={q.reload} onClose={() => setMany(false)} />}
     {made && <Modal title="Wyślij zaproszenie" onClose={() => setMade(null)}><InviteBox client={made} /><div className="actions"><button className="btn" onClick={() => nav(`/podopieczni/${made.id}`)}>Przejdź do profilu</button></div></Modal>}</>
 }
 export function InviteBox({ client }) {
