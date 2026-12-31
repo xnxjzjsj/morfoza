@@ -24,7 +24,7 @@ function agent() {
     assert.equal(r.status, want, `${method} ${path}: ${JSON.stringify(data)}`)
     return data
   }
-  return { cookie: () => cookie, get: (p, w) => call('GET', p, null, w), post: (p, b, w = 201) => call('POST', p, b, w), put: (p, b, w) => call('PUT', p, b, w), patch: (p, b, w) => call('PATCH', p, b, w), del: (p, w) => call('DELETE', p, null, w) }
+  return { cookie: () => cookie, get: (p, w) => call('GET', p, null, w), post: (p, b, w = 201) => call('POST', p, b, w), put: (p, b, w) => call('PUT', p, b, w), patch: (p, b, w) => call('PATCH', p, b, w), del: (p, w, b) => call('DELETE', p, b, w) }
 }
 let n = 0
 async function pair() {
@@ -144,7 +144,7 @@ test('kod odzyskiwania ustawia nowe hasło raz i wylogowuje; usunięcie konta wy
   await fresh.post('/recover', { email, code: code.toLowerCase(), password: 'nowehaslo1' }, 200)
   await t.get('/me', 401)
   await agent().post('/recover', { email, code, password: 'nowehaslo1' }, 401)
-  await fresh.del('/me', 400); await c.del('/me', 403)
+  await fresh.del('/me', 400); await c.del('/me', 400)
   const second = agent(); await second.post('/login', { email, password: 'nowehaslo1' }, 200)
   assert.equal((await fresh.post('/me/logout-others', {}, 200)).count, 1); await second.get('/me', 401)
 })
@@ -986,4 +986,58 @@ test('wiadomość zaplanowana wychodzi o swojej porze', async () => {
   await other.t.get(`/later/${id}`, 404); await other.t.del(`/later/${list[0].id}`, 404); await c.get(`/later/${id}`, 403); await t.del(`/later/${list[1].id}`)
   mem.run('UPDATE later SET at = ? WHERE id = ?', '2026-01-02T07:00:00.000Z', list[0].id); assert.equal((await c.get('/unread')).n, 1); assert.deepEqual(await msgs(), ['Jutro rano']); assert.equal((await c.get(`/messages/${id}`))[0].sent, '2026-01-02T07:00:00.000Z'); assert.deepEqual(await t.get(`/later/${id}`), [])
   await t.post('/broadcast', { ids: [id], text: 'Nie wyjdzie', date: back(-1), time: '08:00' }); await t.patch(`/clients/${id}`, { name: 'Anna', start_date: back(0), report_every: 7, archived: true }); assert.equal(mem.all('SELECT * FROM later WHERE client_id = ?', id).length, 0)
+})
+
+test('podopieczny sam usuwa konto, a trenerowi zostają tylko opłacone płatności', async () => {
+  const { t, c, id, k } = await pair(), other = await pair()
+  const paid = await t.post('/payments', { clientId: id, title: 'Styczeń', amount: 200, due: '2026-01-10' }); await t.patch(`/payments/${paid.id}`, { paid: '2026-01-05' })
+  await t.post('/payments', { clientId: id, title: 'Luty', amount: 200, due: '2026-02-10' })
+  await c.post(`/messages/${id}`, { text: 'hej' }); await c.put('/my/weight', { value: 80, date: new Date().toISOString().slice(0, 10) })
+  await c.del('/me', 400, { password: 'zle-haslo' }); await c.del('/me', 200, { password: 'haslo1234' }); await c.get('/me', 401)
+  await agent().post('/login', { email: `c${k}@x.pl`, password: 'haslo1234' }, 401); await t.get(`/clients/${id}`, 404)
+  for (const x of ['messages', 'payments', 'workouts', 'weights', 'plans']) assert.equal(mem.get(`SELECT COUNT(*) AS n FROM ${x} WHERE client_id = ?`, id).n, 0, x)
+  const [g] = await t.get('/gone'); assert.equal(g.name, 'Klient'); assert.deepEqual(g.paid.map((p) => [p.title, p.amount]), [['Styczeń', 20000]]); assert.ok(g.paid[0].paid)
+  const { alerts } = await t.get('/dashboard'); assert.ok(alerts.some((a) => a.kind === 'gone' && a.name === 'Klient' && a.tab === '/konto'))
+  assert.deepEqual(await other.t.get('/gone'), []); await other.t.del(`/gone/${g.id}`, 404)
+  await t.del(`/gone/${g.id}`); assert.deepEqual(await t.get('/gone'), [])
+})
+
+test('blokada rozmowy: nikt nie pisze, a zdejmuje ją ten, kto ją założył', async () => {
+  const { t, c, id } = await pair()
+  assert.deepEqual(await c.get(`/messages/${id}/block`), { mine: false, other: false })
+  await c.put(`/messages/${id}/block`, { on: true }); assert.deepEqual(await t.get(`/messages/${id}/block`), { mine: false, other: true })
+  await t.post(`/messages/${id}`, { text: 'x' }, 403); await c.post(`/messages/${id}`, { text: 'x' }, 403)
+  await t.put(`/messages/${id}/block`, { on: false }); await t.post(`/messages/${id}`, { text: 'x' }, 403) // cudzej blokady nie zdejmie
+  assert.equal((await t.post('/broadcast', { ids: [id], text: 'do wszystkich' })).count, 0)
+  mem.insert('later', { client_id: id, text: 'na później', at: '2020-01-01T00:00:00.000Z' }); await t.get('/me')
+  assert.equal((await c.get(`/messages/${id}`)).length, 0); assert.equal(mem.get('SELECT COUNT(*) AS n FROM later WHERE client_id = ?', id).n, 1)
+  await c.put(`/messages/${id}/block`, { on: false }); await t.get('/me'); assert.deepEqual((await c.get(`/messages/${id}`)).map((m) => m.text), ['na później'])
+  await t.post(`/messages/${id}`, { text: 'x' })
+})
+
+test('zgłoszenia, kontakt i konto testowe widzi tylko właściciel aplikacji', async () => {
+  const db = openDb(':memory:'), srv = createApp(db, { authLimit: 1000, registration: false }).listen(0); await new Promise((r) => srv.once('listening', r)); const at = `http://localhost:${srv.address().port}`
+  const who = () => { let cookie = ''; return async (m, p, b, want) => { const r = await fetch(at + '/api' + p, { method: m, headers: { 'content-type': 'application/json', cookie }, body: m === 'GET' ? undefined : JSON.stringify(b ?? {}) }); const x = r.headers.get('set-cookie'); if (x) cookie = x.split(';')[0]; const j = await r.json(); if (want) assert.equal(r.status, want, `${m} ${p}: ${JSON.stringify(j)}`); else assert.ok(r.ok, `${m} ${p} ${r.status}: ${JSON.stringify(j)}`); return j } }
+  const boss = who(), c = who()
+  await boss('POST', '/register', { name: 'Właściciel', email: 'w@x.pl', password: 'haslo1234' }); assert.equal((await boss('GET', '/me')).owner, true)
+  const { id } = await boss('POST', '/clients', { name: 'Klient' }); await c('POST', '/join', { code: (await boss('GET', `/clients/${id}`)).invite, email: 'c@x.pl', password: 'haslo1234', consent: 'on' }); assert.equal((await c('GET', '/me')).owner, undefined)
+  // zgłoszenie z kopią wiadomości, także po jej usunięciu
+  const m = await boss('POST', `/messages/${id}`, { text: 'brzydkie słowo' }), own = await c('POST', `/messages/${id}`, { text: 'moje' })
+  await c('POST', `/messages/${id}/flag`, { message: m.id, reason: 'xx' }, 400); await c('POST', `/messages/${id}/flag`, { message: own.id, reason: 'abuse' }, 404); await c('POST', `/messages/${id}/flag`, { message: m.id, reason: 'abuse', note: 'nie chcę' }); await boss('POST', `/messages/${id}/flag`, { reason: 'spam' })
+  await boss('DELETE', `/messages/${id}/${m.id}`)
+  const { flags } = await boss('GET', '/owner'); assert.deepEqual(flags.map((f) => [f.reporter, f.about, f.text, f.reason, f.note]), [['Właściciel', 'Klient', '', 'spam', ''], ['Klient', 'Właściciel', 'brzydkie słowo', 'abuse', 'nie chcę']])
+  assert.equal((await boss('GET', '/dashboard')).alerts.filter((a) => a.kind === 'flag').length, 2); await boss('DELETE', `/owner/flags/${flags[0].id}`); assert.equal((await boss('GET', '/owner')).flags.length, 1)
+  // publiczne strony: działają bez logowania, a wpisany kontakt nie wykona się jako kod
+  const page = async (p) => { const r = await fetch(at + p); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/); return r.text() }
+  assert.ok(!(await page('/prywatnosc')).includes('w@x.pl')); await boss('PUT', '/owner/contact', { contact: 'Firma <script>x</script>\nkontakt@firma.pl' })
+  for (const p of ['/prywatnosc', '/zasady', '/usun-konto']) { const h = await page(p); assert.ok(h.includes('Morfoza') && h.includes('mailto:kontakt@firma.pl') && h.includes('&lt;script&gt;') && !h.includes('<script'), p) }
+  assert.match(await page('/usun-konto'), /href="\/konto"/)
+  // konto testowe jest osobne i nie otwiera rejestracji ani nie przejmuje roli właściciela
+  const s = await boss('POST', '/owner/store'); assert.ok(s.password.length >= 12); const g = who(), gc = who()
+  assert.equal((await g('POST', '/login', { email: s.trainer, password: s.password })).owner, undefined); await gc('POST', '/login', { email: s.client, password: s.password }); assert.ok((await gc('GET', '/my/home')).plan)
+  const seen = await g('GET', '/clients'); assert.ok(seen.length >= 4 && seen.every((x) => x.id !== id)); await g('GET', '/owner', null, 403); await g('GET', `/clients/${id}`, null, 404); assert.equal((await boss('GET', '/clients')).length, 1)
+  const again = await boss('POST', '/owner/store', { keep: true }); assert.equal(again.password, undefined); await who()('POST', '/login', { email: s.trainer, password: s.password })
+  const next = await boss('POST', '/owner/store'); await who()('POST', '/login', { email: s.trainer, password: s.password }, 401); await who()('POST', '/login', { email: s.trainer, password: next.password })
+  await c('GET', '/owner', null, 403); await boss('DELETE', '/me', { password: 'haslo1234' }); assert.equal(db.get('SELECT COUNT(*) AS n FROM users').n, 0)
+  srv.close()
 })

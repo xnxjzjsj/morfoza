@@ -192,3 +192,6 @@ export function photo(s, max = 2e6) {
 }
 // Kod kreskowy z opakowania (EAN-8, UPC-A, EAN-13) z poprawną cyfrą kontrolną
 export const validCode = (s) => /^(\d{8}|\d{12,13})$/.test(s) && [...s].reverse().reduce((n, d, k) => n + d * (k % 2 ? 3 : 1), 0) % 10 === 0
+
+export const FLAGS = { abuse: 'Obraźliwa treść lub nękanie', sex: 'Treść seksualna', harm: 'Niebezpieczna porada lub zagrożenie zdrowia', spam: 'Spam lub oszustwo', other: 'Coś innego' }
+export const flagReason = (x) => Object.hasOwn(FLAGS, x) ? x : bad('Wybierz powód zgłoszenia.')

@@ -203,6 +203,11 @@ const MIGRATIONS = [
   `ALTER TABLE workouts ADD COLUMN pain TEXT NOT NULL DEFAULT '[]'`,
   // O ile tygodni przesunęły plan przerwy, które już minęły (ostatnią przerwę liczy się na bieżąco)
   `ALTER TABLE plans ADD COLUMN held INTEGER NOT NULL DEFAULT 0; ALTER TABLE diets ADD COLUMN held INTEGER NOT NULL DEFAULT 0;`,
+  // Wymogi sklepu z aplikacjami. contact: publiczny kontakt właściciela, sandbox: konto testowe z fikcyjnymi osobami,
+  // chat_off: kto zablokował rozmowę (1 podopieczny, 2 trener). Zgłoszenia trafiają do właściciela, a gone zostaje trenerowi po koncie usuniętym przez podopiecznego.
+  `ALTER TABLE users ADD COLUMN contact TEXT NOT NULL DEFAULT ''; ALTER TABLE users ADD COLUMN sandbox INTEGER NOT NULL DEFAULT 0; ALTER TABLE users ADD COLUMN chat_off INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE flags (id INTEGER PRIMARY KEY, reporter TEXT NOT NULL, about TEXT NOT NULL, text TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL, created TEXT NOT NULL);
+   CREATE TABLE gone (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, at TEXT NOT NULL, paid TEXT NOT NULL);`,
 ]
 
 export function openDb(path) {

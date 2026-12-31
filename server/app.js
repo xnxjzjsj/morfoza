@@ -5,6 +5,8 @@ import * as v from './validate.js'
 import { HttpError } from './validate.js'
 import { EXERCISES } from './library.js'
 import { privacyText } from './privacy.js'
+import { PAGES } from './pages.js'
+import { fillDemo } from './demo.js'
 import { DIETS, PLANS } from './templates.js'
 import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
 import { countPacks } from './packs.js'
@@ -50,6 +52,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     next()
   })
 
+  // Właściciel instalacji: pierwszy prawdziwy trener. Odpowiada za publiczne strony, zgłoszenia i konto testowe.
+  const owner = () => db.get("SELECT * FROM users WHERE role = 'trainer' AND sandbox = 0 ORDER BY id LIMIT 1")
+  for (const [path, html] of Object.entries(PAGES)) app.get(path, (req, res) => { res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.send(html(owner()?.contact || '')) })
+
   const api = express.Router()
   app.use('/api', api)
   api.use((req, res, next) => {
@@ -77,7 +83,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
 
   api.get('/health', (req, res) => { db.get('SELECT 1'); res.json({ ok: true }) })
   // Zamknięta rejestracja przepuszcza tylko pierwsze konto, żeby właściciel nie odciął się od pustej instalacji
-  const canRegister = () => registration || !db.get("SELECT 1 FROM users WHERE role = 'trainer'")
+  const canRegister = () => registration || !owner()
   api.get('/status', (req, res) => res.json({ registration: canRegister() }))
 
   // --- konto ---
@@ -87,7 +93,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const faceOf = (id) => db.get('SELECT id FROM photos WHERE user_id = ?', id)?.id
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
-    push: push?.key, muted: JSON.parse(u.muted),
+    push: push?.key, muted: JSON.parse(u.muted), owner: u.role === 'trainer' && owner()?.id === u.id || undefined,
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
     photo: faceOf(u.id), trainerPhoto: u.trainer_id ? faceOf(u.trainer_id) : undefined,
   })
@@ -165,11 +171,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Zaplanowane wiadomości wychodzą co minutę, a po uśpieniu serwera przy pierwszym wejściu kogokolwiek, z godziną ustawioną przez trenera
   app.deliver = () => {
     if (paused() || !db.get('SELECT 1 FROM later WHERE at <= ? LIMIT 1', now())) return
-    const list = db.tx(() => db.all('SELECT l.*, t.name AS trainer FROM later l JOIN users u ON u.id = l.client_id JOIN users t ON t.id = u.trainer_id WHERE l.at <= ? ORDER BY l.at, l.id', now()).map((l) => { db.run('DELETE FROM later WHERE id = ?', l.id); db.insert('messages', { client_id: l.client_id, from_trainer: 1, text: l.text, sent: l.at }); return l }))
+    const list = db.tx(() => db.all('SELECT l.*, t.name AS trainer FROM later l JOIN users u ON u.id = l.client_id JOIN users t ON t.id = u.trainer_id WHERE l.at <= ? AND u.chat_off = 0 ORDER BY l.at, l.id', now()).map((l) => { db.run('DELETE FROM later WHERE id = ?', l.id); db.insert('messages', { client_id: l.client_id, from_trainer: 1, text: l.text, sent: l.at }); return l }))
     for (const l of list) notify(l.client_id, 'Nowa wiadomość', `Od: ${l.trainer}`, '/czat', `czat-${l.client_id}`)
   }
   const byUser = (req) => req.user.id
-  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser), codes = limiter(40, 10 * 60e3, byUser)
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser), codes = limiter(40, 10 * 60e3, byUser), flagged = limiter(20, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
   // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
   if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
@@ -206,11 +212,17 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('UPDATE users SET recovery = ? WHERE id = ?', sha(code), req.user.id)
     res.json({ code: code.match(/.{4}/g).join('-') })
   })
-  // Konto trenera znika razem z danymi wszystkich jego podopiecznych (kaskada w bazie)
+  // Konto trenera znika razem z danymi wszystkich jego podopiecznych (kaskada w bazie). Po podopiecznym trenerowi zostają
+  // tylko nazwisko i opłacone płatności, bo tego wymagają przepisy podatkowe.
   api.delete('/me', slow, async (req, res) => {
-    if (req.user.role !== 'trainer') throw new HttpError(403, 'O usunięcie konta poproś trenera.')
     await confirmed(req)
-    db.run('DELETE FROM users WHERE id = ?', req.user.id)
+    const u = req.user
+    db.tx(() => {
+      if (u.role === 'client') db.insert('gone', { trainer_id: u.trainer_id, name: u.name, at: now(), paid: JSON.stringify(db.all('SELECT title, amount, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY paid', u.id)) })
+      else if (owner()?.id === u.id) db.run('DELETE FROM users WHERE sandbox = 1')
+      db.run('DELETE FROM users WHERE id = ?', u.id)
+    })
+    if (u.role === 'client') notify(u.trainer_id, 'Usunięte konto', u.name, '/konto', `konto-${u.id}`)
     endSession(db, req, res)
     res.json({})
   })
@@ -218,7 +230,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { bol: 'report', czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
+  const KIND = { bol: 'report', konto: 'report', zgloszenie: 'report', czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
   const KINDS = { trainer: ['chat', 'report', 'event', 'day'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
   const hourOf = v.hour
   const eventRow = (b) => {
@@ -297,7 +309,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const voice = !jpeg && req.body.audio ? { ...v.voice(req.body.audio), seconds: v.num(req.body.seconds, 'czas', { min: 1, max: 125, int: true }) } : null
     const film = !jpeg && !voice && req.body.video ? { ...v.clip(req.body.video), seconds: v.num(req.body.seconds, 'czas', { min: 1, max: 35, int: true }) } : null, clip = voice || film
     if ((jpeg || clip) && req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
-    const text = v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!(jpeg || clip) })
+    const text = v.text(req.body.text, 'wiadomość', { max: 4000, optional: !!(jpeg || clip) }), shut = blockOf(req, c)
+    if (shut.mine || shut.other) throw new HttpError(403, shut.mine ? 'Rozmowa jest zablokowana. Odblokuj ją, żeby napisać.' : 'Druga strona zablokowała rozmowę.')
     const save = (file) => {
       const mid = db.insert('messages', { client_id: c.id, from_trainer: req.user.role === 'trainer' ? 1 : 0, text, sent: now() })
       if (jpeg) db.insert('photos', { message_id: mid, jpeg })
@@ -318,6 +331,23 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const e = db.get(`SELECT e.*, u.name AS client, t.name AS trainer FROM events e LEFT JOIN users u ON u.id = e.client_id JOIN users t ON t.id = e.trainer_id WHERE e.id = ? AND e.${col} = ?`, idOf(req.params.id), req.user.id) || missing()
     const who = req.user.role === 'trainer' ? e.client : e.trainer
     attach(res, 'spotkanie.ics', 'text/calendar; charset=utf-8', ics({ uid: `spotkanie-${e.id}@morfoza`, title: who ? `${e.title} (${who})` : e.title, start: utc(e.date, e.time), minutes: e.minutes }))
+  })
+  // Blokada działa w obie strony, a zdejmuje ją ten, kto ją założył. Zgłoszenie dostaje właściciel aplikacji, razem z treścią wiadomości.
+  const bit = (req) => req.user.role === 'trainer' ? 2 : 1
+  const blockOf = (req, c) => ({ mine: !!(c.chat_off & bit(req)), other: !!(c.chat_off & (3 - bit(req))) })
+  api.get('/messages/:client/block', (req, res) => res.json(blockOf(req, clientOf(req, req.params.client))))
+  api.put('/messages/:client/block', (req, res) => {
+    const c = clientOf(req, req.params.client), off = req.body.on ? c.chat_off | bit(req) : c.chat_off & ~bit(req)
+    db.run('UPDATE users SET chat_off = ? WHERE id = ?', off, c.id)
+    res.json(blockOf(req, { chat_off: off }))
+  })
+  api.post('/messages/:client/flag', flagged, (req, res) => {
+    const c = clientOf(req, req.params.client), mine = req.user.role === 'trainer' ? 1 : 0
+    const m = req.body.message == null ? null : db.get('SELECT m.text, p.id AS photo, p.audio FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.id = ? AND m.client_id = ? AND m.from_trainer = ?', idOf(req.body.message), c.id, 1 - mine) || missing()
+    const kind = m?.photo && (m.audio?.startsWith('video') ? 'film' : m.audio ? 'nagranie głosowe' : 'zdjęcie')
+    db.insert('flags', { reporter: req.user.name, about: mine ? c.name : trainerOf(c).name, text: m ? [kind && `[${kind}]`, m.text].filter(Boolean).join(' ') : '', reason: v.flagReason(req.body.reason), note: v.text(req.body.note, 'opis', { max: 1000, optional: true }), created: now() })
+    const boss = owner(); if (boss) notify(boss.id, 'Nowe zgłoszenie', 'Ktoś zgłosił treść lub rozmówcę.', '/konto', 'zgloszenie-nowe')
+    res.status(201).json({})
   })
   api.delete('/messages/:client/:id', (req, res) => {
     const c = clientOf(req, req.params.client)
@@ -679,9 +709,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       db.tx(() => { for (const c of to) db.insert('later', { client_id: c.id, text: msg, at }) })
       return res.status(201).json({ count: to.length, at })
     }
-    db.tx(() => { for (const c of to) db.insert('messages', { client_id: c.id, from_trainer: 1, text: msg, sent: now() }) })
-    for (const c of to) notify(c.id, 'Nowa wiadomość', `Od: ${req.user.name}`, '/czat', `czat-${c.id}`)
-    res.status(201).json({ count: to.length })
+    const open = to.filter((c) => !db.get('SELECT chat_off FROM users WHERE id = ?', c.id).chat_off) // kto zablokował rozmowę, nic nie dostaje
+    db.tx(() => { for (const c of open) db.insert('messages', { client_id: c.id, from_trainer: 1, text: msg, sent: now() }) })
+    for (const c of open) notify(c.id, 'Nowa wiadomość', `Od: ${req.user.name}`, '/czat', `czat-${c.id}`)
+    res.status(201).json({ count: open.length })
   })
 
   api.get('/later/:client', (req, res) => res.json(db.all('SELECT id, text, at FROM later WHERE client_id = ? ORDER BY at, id', clientOf(req, req.params.client).id)))
@@ -700,6 +731,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
       (SELECT MAX(p.since, substr(p.updated, 1, 10)) FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS fresh, EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.starts IS NOT NULL) AS next
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
+    if (owner()?.id === t) for (const f of db.all('SELECT reporter, about, created FROM flags ORDER BY id')) add('flag', { id: 0, name: f.about }, f.reporter, '/konto')
+    for (const g of db.all('SELECT name, at FROM gone WHERE trainer_id = ? ORDER BY id', t)) add('gone', { id: 0, name: g.name }, g.at.slice(0, 10), '/konto')
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
       add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
@@ -792,7 +825,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -1024,7 +1057,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const have = new Set(db.all('SELECT name FROM habits WHERE client_id = ?', c.id).map((h) => h.name.toLowerCase()))
     for (const h of k.habits) if (!have.has(h.name.toLowerCase())) db.insert('habits', { client_id: c.id, name: h.name, target: h.target, unit: h.unit, dow: JSON.stringify(h.dow) })
     for (const x of k.tasks) db.insert('tasks', { client_id: c.id, text: x.text, due: x.days === null ? null : addDays(day(), x.days), created: now() })
-    if (k.message) db.insert('messages', { client_id: c.id, from_trainer: 1, text: k.message.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0]), sent: now() })
+    if (k.message && !c.chat_off) db.insert('messages', { client_id: c.id, from_trainer: 1, text: k.message.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0]), sent: now() })
   }
   const kitRow = (req) => {
     const b = req.body, ref = (t, id) => id ? (template(req, t, idOf(id)) || missing()).id : null
@@ -1177,6 +1210,23 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     eventNews(n > 1 ? `Odwołane spotkania (${n})` : e.answer === 'ask' ? 'Ten termin nie pasuje trenerowi' : 'Spotkanie odwołane', e)
     res.json({ count: n })
   })
+  api.get('/gone', (req, res) => res.json(db.all('SELECT id, name, at, paid FROM gone WHERE trainer_id = ? ORDER BY id DESC', req.user.id).map((g) => parse(g, 'paid'))))
+  api.delete('/gone/:id', (req, res) => { if (!db.run('DELETE FROM gone WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
+  // --- właściciel aplikacji ---
+  const boss = express.Router()
+  api.use('/owner', (req, res, next) => { if (owner()?.id !== req.user.id) throw new HttpError(403, 'Brak dostępu.'); next() }, boss)
+  const STORE = { trainer: 'sklep-trener@example.com', client: 'sklep-klient@example.com' }
+  boss.get('/', (req, res) => res.json({ contact: req.user.contact, flags: db.all('SELECT * FROM flags ORDER BY id DESC'), store: db.get('SELECT 1 FROM users WHERE sandbox = 1') ? STORE : null }))
+  boss.put('/contact', (req, res) => { const contact = v.text(req.body.contact, 'kontakt', { max: 500, optional: true }); db.run('UPDATE users SET contact = ? WHERE id = ?', contact, req.user.id); res.json({ contact }) })
+  boss.delete('/flags/:id', (req, res) => { if (!db.run('DELETE FROM flags WHERE id = ?', idOf(req.params.id)).changes) missing(); res.json({}) })
+  // Konto testowe dla osoby sprawdzającej w sklepie: osobny trener z fikcyjnymi podopiecznymi. keep odświeża dane bez zmiany hasła.
+  boss.post('/store', slow, async (req, res) => {
+    const was = req.body.keep ? db.get('SELECT pass FROM users WHERE sandbox = 1')?.pass : null, password = was ? undefined : inviteCode(12), pass = was || await hashPassword(password)
+    db.tx(() => { db.run('DELETE FROM users WHERE sandbox = 1'); fillDemo(db, { pass, sandbox: 1, mail: (m) => m === 'trener@demo.pl' ? STORE.trainer : m === 'klient@demo.pl' ? STORE.client : `sklep-${m.split('@')[0]}@example.com` }) })
+    res.status(201).json({ ...STORE, password })
+  })
+  boss.delete('/store', (req, res) => { db.run('DELETE FROM users WHERE sandbox = 1'); res.json({}) })
+
   api.get('/privacy', (req, res) => res.json({ text: privacyText(req.user), own: !!req.user.privacy }))
   api.put('/privacy', (req, res) => { db.run('UPDATE users SET privacy = ? WHERE id = ?', v.text(req.body.text, 'informacja o danych', { max: 20000, optional: true }), req.user.id); res.json({}) })
   api.get('/pay-info', (req, res) => res.json({ text: req.user.pay_info }))

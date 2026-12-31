@@ -4,6 +4,7 @@ import { store } from '../offline.js'
 import { EFFORT, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
+import { Gone, Owner } from './Owner.jsx'
 import { Account, Chat, DownloadLink, Phrases, PushNotice, WhenFields } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
@@ -44,7 +45,7 @@ export default function Trainer({ user, setUser, onLogout }) {
       <Route path="baza" element={<Library />} />
       <Route path="wyzwania" element={<TrainerChallenges />} />
       <Route path="platnosci" element={<Payments />} />
-      <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} />} />
+      <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} foot={<><Gone />{user.owner && <Owner />}</>} />} />
       {/* skróty pod ikoną aplikacji są wspólne dla obu ról */}
       {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na stronę główną</Link></Empty>} />
@@ -62,6 +63,7 @@ function Finder({ onClose }) {
 }
 
 const ALERT = {
+  flag: ['alert', 'Zgłoszenie do sprawdzenia', (d) => `zgłasza: ${d}`], gone: ['user', 'Konto usunięte przez podopiecznego', (d) => dLong(d)],
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], ask: ['cal', 'Prosi o spotkanie', (d) => dWeek(d)], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
   task: ['check', 'Zadanie po terminie', (d) => `termin: ${dLong(d)}`],
   pack: ['cal', 'Kończy się pakiet spotkań', (n) => n ? 'zostało jedno spotkanie' : 'wszystkie spotkania wykorzystane'],

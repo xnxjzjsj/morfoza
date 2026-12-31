@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, Navigate, RouterProvider, Route, Routes, useLocation, useNavigate, useParams, useRouteError } from 'react-router-dom'
 import { appBadge, get, post, useApi } from './lib.js'
-import { AskProvider, Consent, Field, formData, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
+import { AskProvider, Consent, Field, formData, Legal, Load, ToastProvider, useAction, useTitle, Waiting } from './ui.jsx'
 import { pushSync } from './push.js'
 import { barColor, copy, outdated, showText, showTheme } from './offline.js'
 import { Paints } from './look.jsx'
@@ -32,17 +32,17 @@ function Login({ onDone }) {
   const open = useApi('/status').data?.registration
   return <Auth title="Zaloguj się" foot={open && <>Prowadzisz podopiecznych? <Link to="/rejestracja">Załóż konto trenera</Link></>}>
   <AuthForm path="/login" onDone={onDone} submit="Zaloguj się"><Email /><Field label="Hasło" name="password" type="password" autoComplete="current-password" required /></AuthForm>
-  <details className="muted"><summary>Nie pamiętasz hasła?</summary><p>Podopieczny: poproś trenera o link do nowego hasła.</p><p>Trener: <Link to="/odzyskaj">użyj kodu odzyskiwania</Link>.</p></details></Auth>
+  <details className="muted"><summary>Nie pamiętasz hasła?</summary><p>Podopieczny: poproś trenera o link do nowego hasła.</p><p>Trener: <Link to="/odzyskaj">użyj kodu odzyskiwania</Link>.</p></details><Legal /></Auth>
 }
 const Recover = ({ onDone }) => <Auth title="Odzyskaj konto trenera" lead="Wpisz kod zapisany wcześniej w ustawieniach konta i ustaw nowe hasło." foot={<Link to="/">Wróć do logowania</Link>}>
   <AuthForm path="/recover" onDone={onDone} submit="Ustaw nowe hasło"><Email /><Field label="Kod odzyskiwania" name="code" required autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX" /><NewPass /></AuthForm></Auth>
 const Register = ({ onDone }) => <Auth title="Załóż konto trenera" lead="Podopieczni dołączają potem z linku, który im wyślesz." foot={<>Masz już konto? <Link to="/">Zaloguj się</Link></>}>
-  <AuthForm path="/register" onDone={onDone} submit="Załóż konto"><Field label="Imię i nazwisko" name="name" autoComplete="name" required maxLength={80} /><Email /><NewPass /></AuthForm></Auth>
+  <AuthForm path="/register" onDone={onDone} submit="Załóż konto"><Field label="Imię i nazwisko" name="name" autoComplete="name" required maxLength={80} /><Email /><NewPass /><Legal join /></AuthForm></Auth>
 function Join({ onDone }) {
   const { code } = useParams(), q = useApi(`/invite/${encodeURIComponent(code)}`)
   if (q.error) return <Auth title="Zaproszenie nie działa" foot={<Link to="/">Przejdź do logowania</Link>}><p>{q.error.message}</p></Auth>
   return <Load q={q}>{(i) => <Auth title={`Cześć, ${i.name.split(' ')[0]}!`} lead={`${i.trainer} zaprasza Cię do wspólnej pracy. Ustaw dane logowania.`}>
-    <AuthForm path="/join" extra={{ code }} onDone={onDone} submit="Zaczynamy"><Email defaultValue={i.email || ''} /><NewPass />{!i.consent && <Consent text={i.privacy} trainer={i.trainer} />}</AuthForm></Auth>}</Load>
+    <AuthForm path="/join" extra={{ code }} onDone={onDone} submit="Zaczynamy"><Email defaultValue={i.email || ''} /><NewPass />{!i.consent && <Consent text={i.privacy} trainer={i.trainer} />}<Legal join /></AuthForm></Auth>}</Load>
 }
 
 function App() {

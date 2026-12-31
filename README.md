@@ -65,6 +65,15 @@ Po pierwszym wejściu pliki aplikacji zostają na urządzeniu (`public/sw.js`), 
 
 Aplikacja przechowuje dane o zdrowiu i zdjęcia sylwetki, więc podopieczny przy zakładaniu konta czyta informację o danych i wyraża zgodę. Osoby z wcześniejszych wersji dostają prośbę na ekranie głównym. Trener zmienia treść informacji w Koncie; wzór z `server/privacy.js` nie zastępuje porady prawnika. Po wycofaniu zgody aplikacja nie przyjmuje nowych treningów, raportów ani zdjęć, a trener widzi na Pulpicie prośbę o usunięcie danych. Usunięcie osoby kasuje jej dane i zdjęcia; ze starych kopii bazy znikają one dopiero wtedy, gdy wygasną kopie.
 
+### Google Play
+
+Sklep wymaga kilku rzeczy poza samą paczką z katalogu `android`:
+
+- Publiczne strony bez logowania: `/prywatnosc`, `/zasady` i `/usun-konto` (`server/pages.js`). Teksty to wzór, nie porada prawna. Kontakt widoczny na tych stronach wpisuje właściciel, czyli pierwszy trener, w zakładce Konto.
+- Każdy usuwa swoje konto sam, w zakładce Konto. Po podopiecznym trenerowi zostają nazwisko i opłacone płatności; ten wpis też może usunąć.
+- W rozmowie można zgłosić wiadomość lub rozmówcę i zablokować rozmowę. Zgłoszenia z kopią treści widzi właściciel w zakładce Konto.
+- Właściciel tworzy tam konto testowe dla osoby sprawdzającej: osobnego trenera z fikcyjnymi podopiecznymi (`server/demo.js`) i losowym hasłem.
+
 ### Render, plan darmowy
 
 `render.yaml` (New → Blueprint) uruchamia aplikację bez opłat. Darmowy serwer nie ma trwałego dysku i usypia po 15 minutach bezczynności, więc `deploy/start.sh` przy starcie odtwarza bazę z magazynu zgodnego z S3, a potem Litestream kopiuje do niego zmiany co sekundę. Bez działającego magazynu aplikacja celowo nie wystartuje.

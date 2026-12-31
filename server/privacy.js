@@ -7,7 +7,7 @@ Po co: żeby ułożyć plan i dietę, śledzić postępy, rozmawiać z Tobą i r
 
 Podanie danych jest dobrowolne, ale bez nich nie poprowadzę współpracy. Zdjęcia i dodatkowe pomiary są opcjonalne.
 
-Kto ma dostęp: tylko ja oraz dostawcy serwera i kopii zapasowej, którzy przechowują dane na moje zlecenie. Nie sprzedaję danych i nie podejmuję na ich podstawie zautomatyzowanych decyzji.
+Kto ma dostęp: tylko ja oraz dostawcy serwera i kopii zapasowej, którzy przechowują dane na moje zlecenie. Jeśli zgłosisz wiadomość lub rozmowę, zgłoszenie zobaczy osoba prowadząca aplikację. Nie sprzedaję danych i nie podejmuję na ich podstawie zautomatyzowanych decyzji.
 
 Jak długo: do końca współpracy albo do wycofania zgody. Dane o płatnościach przechowuję tak długo, jak wymagają tego przepisy podatkowe.
 

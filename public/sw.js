@@ -22,6 +22,8 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((l) => P
 self.addEventListener('fetch', (e) => {
   const { request: r } = e, u = new URL(r.url)
   if (r.method !== 'GET' || u.origin !== self.location.origin || u.pathname.startsWith('/api/')) return
+  // Publiczne strony daje serwer, a nie aplikacja
+  if (r.mode === 'navigate' && /^\/(prywatnosc|zasady|usun-konto)$/.test(u.pathname)) return
   if (r.mode === 'navigate') {
     const fresh = refresh().catch(() => {})
     e.waitUntil(fresh)
