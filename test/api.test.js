@@ -793,6 +793,15 @@ test('arkusze: treningi seria po serii i pomiary dzień po dniu', async () => {
   await other.t.get(`/clients/${id}/treningi.csv`, 404); await c.get(`/clients/${id}/pomiary.csv`, 403)
 })
 
+test('materiały: przeczytane i odsłaniane po dniach', async () => {
+  const { t, c } = await pair(), other = await pair(), me = (await t.get('/clients'))[0].id, start = (n) => t.patch(`/clients/${me}`, { start_date: back(n) })
+  const a = await t.post('/materials', { title: 'A', text: 'x' }), b = await t.post('/materials', { title: 'B', text: 'x', from: 8 }); await t.post('/materials', { title: 'C', text: 'x', from: 0 }, 400)
+  await start(6); assert.deepEqual((await c.get('/my/materials')).map((m) => [m.title, m.read, m.after]), [['A', null, undefined]]); await c.put(`/my/materials/${b.id}/read`, { on: true }, 404); assert.equal((await t.post(`/materials/${b.id}/tell`, {}, 200)).count, 0)
+  assert.deepEqual((await t.get(`/materials/${b.id}/reads`)).map((x) => x.opens), [back(-1)]); assert.deepEqual((await t.get('/materials')).map((m) => [m.open, m.reads]), [[1, 0], [0, 0]])
+  await start(7); assert.equal((await c.get('/my/home')).unreadMaterials, 2); await c.put(`/my/materials/${b.id}/read`, { on: true }); await c.put(`/my/materials/${b.id}/read`, { on: true }); assert.equal((await c.get('/my/home')).unreadMaterials, 1); assert.deepEqual((await t.get('/materials')).map((m) => m.reads), [0, 1]); assert.ok((await t.get(`/materials/${b.id}/reads`))[0].at)
+  await other.c.put(`/my/materials/${a.id}/read`, { on: true }, 404); await other.t.get(`/materials/${a.id}/reads`, 404); await c.put(`/my/materials/${b.id}/read`, { on: false }); assert.equal((await c.get('/my/home')).unreadMaterials, 2)
+  await c.put(`/my/materials/${a.id}/read`, { on: true }); await t.del(`/materials/${a.id}`); assert.equal((await c.get('/my/home')).unreadMaterials, 1)
+})
 test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => {
   const { t, c, id } = await pair(), other = await pair(), ex = await t.get('/exercises'), a = ex.find((x) => !x.unit), b = ex.find((x) => !x.unit && x.id !== a.id), plank = ex.find((x) => x.unit === 's')
   await t.post('/materials', { title: 'A', text: 'x', topic: 'Żywienie' }); assert.equal((await c.get('/my/materials'))[0].topic, 'Żywienie'); await t.post('/materials', { title: 'A', text: 'x', topic: 'x'.repeat(61) }, 400)

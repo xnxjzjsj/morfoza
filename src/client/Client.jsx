@@ -44,7 +44,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
       <Route path="wyzwania" element={wrap((d) => <Challenges d={d} user={user} reload={q.reload} />)} />
-      <Route path="materialy" element={<Guides />} />
+      <Route path="materialy" element={<Guides reload={q.reload} />} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={data && <Privacy d={data} user={user} reload={q.reload} />}></Account></>} />
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
     </Routes></main>

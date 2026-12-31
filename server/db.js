@@ -176,6 +176,11 @@ const MIGRATIONS = [
   `CREATE TABLE later (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, at TEXT NOT NULL);
    CREATE INDEX later_at ON later (at);
    CREATE INDEX later_client ON later (client_id);`,
+  // Kto przeczytał materiał, od którego dnia współpracy go widać i kiedy ostatnio przypomnieliśmy o nowym
+  `CREATE TABLE material_reads (material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, at TEXT NOT NULL, PRIMARY KEY (material_id, client_id));
+   CREATE INDEX material_reads_client ON material_reads (client_id);
+   ALTER TABLE materials ADD COLUMN after INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN lesson TEXT;`,
 ]
 
 export function openDb(path) {

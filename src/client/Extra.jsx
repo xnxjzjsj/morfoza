@@ -91,9 +91,9 @@ function AddFood({ food, onPick, onClose }) {
 }
 // Poradniki i linki od trenera; ostatnia wersja zostaje w telefonie, więc działa też bez internetu
 const KEEP = { get: () => copy.get('materialy'), set: (d) => copy.set('materialy', d) }
-export function Guides() {
-  const q = useApi('/my/materials', 0, KEEP)
-  return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(all) => all.length ? byTopic(all).map(({ topic, list }, k, groups) => <section key={topic}>{groups.length > 1 && <h2 className="sec">{topic || 'Pozostałe'}</h2>}<div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b></summary>{x.text && <p className="pre">{linkify(x.text)}</p>}{x.url && <div className="actions start"><a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a></div>}</details>)}</div></section>) : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
+export function Guides({ reload }) {
+  const q = useApi('/my/materials', 0, KEEP), [run, busy] = useAction(), mark = (x) => run(async () => { await put(`/my/materials/${x.id}/read`, { on: !x.read }); await q.reload(); reload() }, x.read ? 'Wróciło do nieprzeczytanych' : 'Przeczytane')
+  return <><Head title="Materiały" sub="Od Twojego trenera" /><Load q={q}>{(all) => all.length ? byTopic(all).map(({ topic, list }, k, groups) => <section key={topic}>{groups.length > 1 && <h2 className="sec">{topic || 'Pozostałe'}</h2>}<div className="stack tight">{list.map((x) => <details className="panel wcard guide" key={x.id}><summary><b>{x.title}</b>{x.read ? <Icon n="check" /> : <span className="mini-tag">Nowe</span>}{x.read && <span className="sr">przeczytane</span>}</summary>{x.text && <p className="pre">{linkify(x.text)}</p>}<div className="actions start gap">{x.url && <a className="btn" href={x.url} target="_blank" rel="noreferrer noopener">Otwórz link</a>}<button type="button" className={x.read ? 'btn' : 'btn primary'} disabled={busy} onClick={() => mark(x)}>{x.read ? 'Oznacz jako nowe' : 'Przeczytane'}</button></div></details>)}</div></section>) : <Empty title="Nie ma jeszcze materiałów">Pojawią się tutaj, gdy trener je doda.</Empty>}</Load></>
 }
 
 // Przełożenie treningu ze stałym dniem; kalendarz, karta na Dziś i przypomnienia idą za nową datą

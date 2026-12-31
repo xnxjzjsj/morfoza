@@ -348,7 +348,10 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const rows = boardOf(c), joined = rows.some((r) => r.id === u.id)
     return { ...c, joined, count: rows.length, rows: joined ? rows.map((r) => ({ nick: r.nick, value: r.value, ...(r.id === u.id && { me: true }) })) : [], logs: joined ? Object.fromEntries(db.all('SELECT date, value FROM challenge_logs WHERE challenge_id = ? AND client_id = ?', c.id, u.id).map((l) => [l.date, l.value])) : {} }
   })
-  const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, topic, updated FROM materials WHERE trainer_id = ? ORDER BY title COLLATE NOCASE LIMIT 200', trainerId)
+  const materialsOf = (trainerId) => db.all('SELECT id, title, text, url, topic, after, updated FROM materials WHERE trainer_id = ? ORDER BY after, title COLLATE NOCASE LIMIT 200', trainerId)
+  // Materiał „od 8. dnia współpracy” ma after = 7; bez daty startu widać wszystko
+  const dayNo = (u) => u.start_date ? Math.round((Date.parse(day()) - Date.parse(u.start_date)) / 864e5) : 1e6, opened = (m, u) => !m.after || m.after <= dayNo(u)
+  const guidesOf = (u) => { const read = new Map(db.all('SELECT material_id, at FROM material_reads WHERE client_id = ?', u.id).map((r) => [r.material_id, r.at])); return materialsOf(u.trainer_id).filter((m) => opened(m, u)).map(({ after, ...m }) => ({ ...m, read: read.get(m.id) || null })) }
   const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => parse(r, 'items'))
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
@@ -393,7 +396,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
-    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
@@ -453,7 +456,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
     res.json({
-      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), materials: db.get('SELECT COUNT(*) AS n FROM materials WHERE trainer_id = ?', u.trainer_id).n, food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
+      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
@@ -531,7 +534,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('INSERT INTO supp_logs VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET done = excluded.done, total = excluded.total', id, date, JSON.stringify([...done]), all.length)
     res.json({})
   })
-  my.get('/materials', (req, res) => res.json(materialsOf(req.user.trainer_id)))
+  my.get('/materials', (req, res) => res.json(guidesOf(req.user)))
+  my.put('/materials/:id/read', (req, res) => {
+    const m = guidesOf(req.user).find((x) => x.id === idOf(req.params.id)) || missing()
+    if (req.body.on) db.run('INSERT INTO material_reads VALUES (?, ?, ?) ON CONFLICT DO NOTHING', m.id, req.user.id, now())
+    else db.run('DELETE FROM material_reads WHERE material_id = ? AND client_id = ?', m.id, req.user.id)
+    res.json({})
+  })
   my.put('/food', (req, res) => {
     const date = v.recent(req.body.date, day(), 7), t = v.text(req.body.text, 'opis', { max: 1000, optional: true })
     // Starsza wersja aplikacji wysyła sam opis: produkty zostają wtedy bez zmian
@@ -723,7 +732,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id: db.insert('users', { ...f, email: mail, role: 'client', trainer_id: req.user.id, invite: inviteCode(), invite_until: Date.now() + INVITE_MS }) })
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, reminded, trained, pay_info, privacy, intake, phrases, muted, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -866,15 +875,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const u of to) notify(u.id, 'Nowe wyzwanie', c.name, '/wyzwania', `wyzwanie-${c.id}`)
     res.json({ count: to.length })
   })
-  api.get('/materials', (req, res) => res.json(materialsOf(req.user.id)))
+  // Podopieczni, którzy już korzystają z aplikacji
+  const using = (trainerId) => db.all('SELECT id, name, start_date FROM users WHERE trainer_id = ? AND archived = 0 AND pass IS NOT NULL AND consent_off IS NULL ORDER BY name COLLATE NOCASE', trainerId)
+  api.get('/materials', (req, res) => {
+    const who = using(req.user.id), read = db.all('SELECT r.material_id, r.client_id FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE m.trainer_id = ?', req.user.id)
+    res.json(materialsOf(req.user.id).map((m) => { const see = new Set(who.filter((u) => opened(m, u)).map((u) => u.id)); return { ...m, open: see.size, reads: read.filter((r) => r.material_id === m.id && see.has(r.client_id)).length } }))
+  })
+  api.get('/materials/:id/reads', (req, res) => {
+    const m = db.get('SELECT id, after FROM materials WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing(), at = new Map(db.all('SELECT client_id, at FROM material_reads WHERE material_id = ?', m.id).map((r) => [r.client_id, r.at]))
+    res.json(using(req.user.id).map((u) => ({ id: u.id, name: u.name, at: at.get(u.id) || null, opens: opened(m, u) ? null : addDays(u.start_date, m.after) })))
+  })
   api.post('/materials/:id/tell', (req, res) => {
-    const m = db.get('SELECT id FROM materials WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
-    const to = db.all("SELECT id FROM users WHERE trainer_id = ? AND archived = 0 AND pass IS NOT NULL AND consent_off IS NULL", req.user.id)
+    const m = db.get('SELECT id, after FROM materials WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
+    const to = using(req.user.id).filter((u) => opened(m, u))
     for (const c of to) notify(c.id, 'Nowy materiał od trenera', 'Otwórz, żeby przeczytać.', '/materialy', `material-${m.id}`)
     res.json({ count: to.length })
   })
   editable('materials', (b) => {
-    const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), topic: v.text(b.topic, 'dział', { max: 60, optional: true }), updated: now() }
+    const row = { title: v.text(b.title, 'tytuł', { max: 120 }), text: v.text(b.text, 'treść', { max: 10000, optional: true }), url: v.url(b.url), topic: v.text(b.topic, 'dział', { max: 60, optional: true }), after: Math.max(0, v.num(b.from ?? 1, 'dzień współpracy', { min: 1, max: 366, int: true }) - 1), updated: now() }
     return row.text || row.url ? row : v.bad('Dodaj treść albo link.')
   })
   editable('exercises', (b) => ({ name: v.text(b.name, 'nazwa', { max: 120 }), muscle: v.text(b.muscle, 'partia', { max: 40 }), equipment: v.text(b.equipment, 'sprzęt', { max: 60, optional: true }), tip: v.text(b.tip, 'wskazówka', { max: 1000, optional: true }), video: v.url(b.video), figure: EXERCISES.some(([n]) => n === b.figure) ? b.figure : '', unit: ['s', 'min', 'm'].includes(b.unit) ? b.unit : '' }))
@@ -1067,6 +1085,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const msg = err instanceof HttpError ? err.message : status === 413 ? 'Przesłane pliki są za duże.' : status < 500 ? 'Nieprawidłowe żądanie.' : 'Błąd serwera. Spróbuj ponownie.'
     res.status(status).json({ error: msg })
   })
+  const guidesDue = (u) => !!db.get('SELECT 1 FROM materials m WHERE trainer_id = ? AND after = ? AND NOT EXISTS (SELECT 1 FROM material_reads r WHERE r.material_id = m.id AND r.client_id = ?)', u.trainer_id, dayNo(u), u.id)
   // Przypomnienia o raporcie, spotkaniu i płatności: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
     if (!push || paused() || hour < 8 || hour >= 21) return
@@ -1078,6 +1097,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
         db.run('UPDATE users SET trained = ? WHERE id = ?', today, u.id)
         notify(u.id, 'Masz dziś trening', 'Otwórz, żeby zobaczyć ćwiczenia.', '/trening', 'trening')
       }
+      // Materiał, który otwiera się dzisiaj
+      const fresh = u.lesson !== today && !u.consent_off && !isAway(u) && dayNo(u) > 0 && guidesDue(u)
+      if (fresh) { db.run('UPDATE users SET lesson = ? WHERE id = ?', today, u.id); notify(u.id, 'Nowy materiał od trenera', 'Otwórz, żeby przeczytać.', '/materialy', 'material') }
       const due = nextReport(u, u.last)
       if (due > day() || u.reminded === due) continue
       db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)
