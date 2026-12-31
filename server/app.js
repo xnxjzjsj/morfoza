@@ -218,8 +218,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun' }
-  const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
+  const KIND = { czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
+  const KINDS = { trainer: ['chat', 'report', 'event', 'day'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
   const hourOf = v.hour
   const eventRow = (b) => {
     hourOf(b.time)
@@ -697,6 +697,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       // Po przerwie tydzień liczy się od powrotu
       if (c.plan && [c.workout || c.start_date, c.away_from <= today ? c.away_to : ''].sort()[1] < day(-7)) add('idle', c, c.workout, 'trening')
     }
+    // Wczoraj był dzień treningu z planu, a treningu nie ma; kto nie ćwiczy od tygodnia, jest już wyżej
+    for (const x of agendaOf(t, day(-1), day(-1))) if (x.state === 'missed' && clients.some((c) => c.id === x.id && c.joined) && !alerts.some((a) => a.clientId === x.id && a.kind === 'idle')) add('skip', x, x.day, 'trening')
     // Jeden wpis na osobę, z najstarszym terminem
     for (const x of db.all('SELECT x.client_id, u.name, MIN(x.due) AS due FROM tasks x JOIN users u ON u.id = x.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND x.done IS NULL AND x.due < ? GROUP BY u.id ORDER BY due', t, today))
       add('task', { id: x.client_id, name: x.name }, x.due, 'nawyki')
@@ -1091,11 +1093,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   api.get('/events', (req, res) => res.json(db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time',
     req.user.id, v.date(req.query.from), v.date(req.query.to))))
   // Treningi wszystkich podopiecznych w wybranych dniach: zrobione i te ze stałym dniem w planie, a do tego przerwy
-  api.get('/agenda', (req, res) => {
-    const from = v.date(req.query.from), to = v.date(req.query.to), today = day(), days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5)
-    if (days < 0 || days > 31) v.bad('Wybierz najwyżej 31 dni.')
-    const people = db.all('SELECT u.id, u.name, u.away_from, u.away_to, p.data, p.moves, p.since FROM users u LEFT JOIN plans p ON p.client_id = u.id AND p.active = 1 WHERE u.trainer_id = ? AND u.archived = 0 AND u.consent_off IS NULL ORDER BY u.name COLLATE NOCASE', req.user.id)
-    const done = db.all('SELECT w.client_id, w.date, w.day FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.id', req.user.id, from, to), out = []
+  // Zrobione, zaplanowane, opuszczone i przerwy wszystkich podopiecznych, dzień po dniu
+  const agendaOf = (trainerId, from, to) => {
+    const today = day(), days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5)
+    const people = db.all('SELECT u.id, u.name, u.away_from, u.away_to, p.data, p.moves, p.since FROM users u LEFT JOIN plans p ON p.client_id = u.id AND p.active = 1 WHERE u.trainer_id = ? AND u.archived = 0 AND u.consent_off IS NULL ORDER BY u.name COLLATE NOCASE', trainerId)
+    const done = db.all('SELECT w.client_id, w.date, w.day FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.id', trainerId, from, to), out = []
     for (const u of people) {
       const mine = done.filter((w) => w.client_id === u.id), plan = u.data ? JSON.parse(u.data).days.filter((x) => x.dow?.length && x.items.length) : [], moves = plan.length ? movesOf(u) : []
       for (let i = 0; i <= days; i++) {
@@ -1106,7 +1108,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
         if (!u.since || date >= u.since) for (const x of plan) if (onDay(x, date, moves) && !did.some((w) => w.day === x.name) && !(did.length && date < today)) add(date < today ? 'missed' : 'plan', x.name)
       }
     }
-    res.json(out)
+    return out
+  }
+  api.get('/agenda', (req, res) => {
+    const from = v.date(req.query.from), to = v.date(req.query.to), days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5)
+    if (days < 0 || days > 31) v.bad('Wybierz najwyżej 31 dni.')
+    res.json(agendaOf(req.user.id, from, to))
   })
   const eventFor = (req) => ({ client_id: req.body.clientId ? clientOf(req, req.body.clientId).id : null, ...eventRow(req.body), ...(req.body.pack !== undefined && { counts: req.body.pack === 'on' || req.body.pack === true ? 1 : 0 }) })
   const eventNews = (title, e) => { if (e.client_id && e.date >= day()) notify(e.client_id, title, eventText(e), '/', 'spotkanie') }
@@ -1222,6 +1229,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (due > day() || u.reminded === due) continue
       db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)
       notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.', '/raport', 'termin')
+    }
+    // Trener dostaje rano jedno podsumowanie wczorajszego dnia; nic się nie działo, nie ma powiadomienia
+    if (hour < 13) for (const t of db.all("SELECT id FROM users WHERE role = 'trainer' AND trained IS NOT ? AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = users.id)", day())) {
+      db.run('UPDATE users SET trained = ? WHERE id = ?', day(), t.id)
+      const l = agendaOf(t.id, day(-1), day(-1)), done = l.filter((x) => x.state === 'done').length, out = [...new Set(l.filter((x) => x.state === 'missed').map((x) => x.name))]
+      if (done || out.length) notify(t.id, `Wczorajsze treningi: ${done}`, out.length ? `Bez treningu: ${out.slice(0, 3).join(', ')}${out.length > 3 ? ` i jeszcze ${out.length - 3}` : ''}.` : 'Nikt nie opuścił treningu z planu.', '/', 'dzien')
     }
     const due = (t, when) => db.all(`SELECT x.* FROM ${t} x JOIN users u ON u.id = x.client_id WHERE ${when} AND x.reminded = 0 AND u.archived = 0`, day()).map((x) => { db.run(`UPDATE ${t} SET reminded = 1 WHERE id = ?`, x.id); return x })
     const clock = clockNow()

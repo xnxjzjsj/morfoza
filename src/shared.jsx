@@ -319,7 +319,7 @@ function PushAsk({ user }) {
   return <section className="notice push" aria-label="Powiadomienia"><Icon n="bell" /><span><b>Włącz powiadomienia</b><small>{user.role === 'trainer' ? 'Dowiesz się od razu o wiadomości i raporcie od podopiecznego.' : 'Dowiesz się od razu, gdy trener odpisze lub zmieni plan.'}</small></span>
     <button className="btn small" disabled={p.busy} onClick={p.on}>Włącz</button><IconBtn n="x" label="Nie pokazuj więcej" onClick={() => { try { localStorage.setItem(seen(user.id), 1) } catch { /* zniknie do odświeżenia */ } setHidden(true) }} /></section>
 }
-const PUSH_KINDS = { trainer: { chat: 'Wiadomości', report: 'Raporty i ankiety', event: 'Odpowiedzi na spotkania' }, client: { chat: 'Wiadomości od trenera', plan: 'Nowy plan lub dieta', train: 'Trening w dniu z planu', report: 'Termin raportu i odpowiedź trenera', event: 'Spotkania', pay: 'Płatności', guide: 'Materiały', task: 'Zadania od trenera', fun: 'Wyzwania' } }
+const PUSH_KINDS = { trainer: { chat: 'Wiadomości', report: 'Raporty i ankiety', event: 'Odpowiedzi na spotkania', day: 'Rano: kto wczoraj trenował' }, client: { chat: 'Wiadomości od trenera', plan: 'Nowy plan lub dieta', train: 'Trening w dniu z planu', report: 'Termin raportu i odpowiedź trenera', event: 'Spotkania', pay: 'Płatności', guide: 'Materiały', task: 'Zadania od trenera', fun: 'Wyzwania' } }
 function PushPanel({ user, setUser }) {
   const p = usePush(user), [run, busy] = useAction()
   const pick = (k, on) => run(async () => { const muted = await put('/push/kinds', { muted: on ? user.muted.filter((x) => x !== k) : [...user.muted, k] }); setUser({ ...user, muted }) })
