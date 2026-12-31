@@ -192,6 +192,8 @@ const MIGRATIONS = [
   // Zestaw startowy: szablon planu i diety, nawyki, zadania i powitanie dla nowej osoby
   `CREATE TABLE kits (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, data TEXT NOT NULL);
    CREATE INDEX kits_trainer ON kits (trainer_id);`,
+  // Komentarz trenera do treningu
+  `ALTER TABLE workouts ADD COLUMN reply TEXT NOT NULL DEFAULT ''; ALTER TABLE workouts ADD COLUMN replied TEXT;`,
 ]
 
 export function openDb(path) {

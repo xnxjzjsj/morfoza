@@ -218,7 +218,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { czat: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun' }
+  const KIND = { czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun' }
   const KINDS = { trainer: ['chat', 'report', 'event'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
   const hourOf = v.hour
   const eventRow = (b) => {
@@ -410,7 +410,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const exportOf = (u, extra) => ({
     wygenerowano: now(), osoba: Object.fromEntries(['name', 'email', 'phone', 'goal', 'goal_kg', 'weekly', 'start_date'].map((k) => [k, u[k]])), przerwa: awayOf(u), ankieta: intakeOf(u),
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
-    treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5 FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
+    treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5, reply AS komentarz_trenera FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'items')),
     raporty: db.all('SELECT date, data, note, reply FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r)),
     wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
@@ -723,7 +723,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
       people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weighed(c.id) })),
-      recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),
+      recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, w.replied IS NOT NULL AS answered, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),
       events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
     })
   })
@@ -867,6 +867,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   for (const t of ['notes', 'habits', 'tasks']) api.delete(`/${t}/:id`, (req, res) => {
     const r = db.run(`DELETE FROM ${t} WHERE id = ? AND client_id IN (SELECT id FROM users WHERE trainer_id = ?)`, idOf(req.params.id), req.user.id)
     if (!r.changes) missing()
+    res.json({})
+  })
+  // Pusty komentarz usuwa poprzedni; o poprawkach nie powiadamiamy drugi raz
+  api.put('/workouts/:id/reply', (req, res) => {
+    const w = db.get('SELECT id, client_id, day, reply, replied FROM workouts WHERE id = ?', idOf(req.params.id)) || missing(), reply = v.text(req.body.reply, 'komentarz', { max: 2000, optional: true })
+    clientOf(req, w.client_id)
+    db.run('UPDATE workouts SET reply = ?, replied = ? WHERE id = ?', reply, reply ? w.replied || now() : null, w.id)
+    if (reply && !w.reply) notify(w.client_id, 'Trener skomentował trening', w.day, `/trening#trening-${w.id}`, `komentarz-${w.id}`)
     res.json({})
   })
   api.put('/reports/:id/reply', (req, res) => {

@@ -10,7 +10,7 @@ import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../o
 import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
 import { MoveDay, SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
-import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, ShareWorkout, WorkoutCard } from '../shared.jsx'
+import { Account, Chat, DietView, Month, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -39,7 +39,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="platnosci" element={wrap((d) => <Payments list={d.payments} info={d.payInfo} />)} />
       <Route path="trener" element={wrap((d) => <Coach d={d} user={user} unread={n} reload={q.reload} />)} />
       <Route path="postepy" element={wrap((d) => <><Head title="Postępy" /><div className="stack"><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div></>)} />
-      <Route path="raporty" element={wrap((d) => <><Head title="Raporty" sub={d.nextReport <= iso() ? 'Czas na kolejny' : `Następny: ${dLong(d.nextReport)}`} />{!d.reports.length && <Empty title="Nie ma jeszcze raportów">Pierwszy będzie punktem startu, z którym porównasz kolejne.</Empty>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More><Link className="btn primary wide-btn" to="/raport"><Icon n="plus" size={18} /> Dodaj raport</Link></>)} />
+      <Route path="raporty" element={wrap((d) => <><Seen kind="r" list={d.reports} /><Head title="Raporty" sub={d.nextReport <= iso() ? 'Czas na kolejny' : `Następny: ${dLong(d.nextReport)}`} />{!d.reports.length && <Empty title="Nie ma jeszcze raportów">Pierwszy będzie punktem startu, z którym porównasz kolejne.</Empty>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]}>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More><Link className="btn primary wide-btn" to="/raport"><Icon n="plus" size={18} /> Dodaj raport</Link></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
@@ -101,7 +101,7 @@ function DietPage({ d }) {
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, drop }) {
-  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB), [move, setMove] = useState(null)
+  const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB), [move, setMove] = useState(null), fresh = useSeen('w', d.workouts)
   const about = (i) => ({ name: i.name, ...lib.data?.find((x) => x.id === i.exerciseId) })
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${weekOf(d.plan.since)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${weekOf(d.plan.since) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
@@ -112,7 +112,7 @@ function Training({ d, draftKey, reload, drop }) {
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
     {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}
-    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><Month workouts={d.workouts} days={days}>{(list) => <More list={list}>{(w) => <WorkoutCard key={w.id} w={w}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><ShareWorkout w={w} /><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More>}</Month></>}</>
+    {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><Month workouts={d.workouts} days={days}>{(list) => <More list={list}>{(w) => <WorkoutCard key={w.id} w={w} open={fresh.includes(w.id)}>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><ShareWorkout w={w} /><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More>}</Month></>}</>
 }
 
 function Session(p) { const { day } = useParams(); return <SessionStart key={day} at={day} {...p} /> }

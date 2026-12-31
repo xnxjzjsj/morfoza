@@ -177,8 +177,21 @@ export function ReportCard({ r, prev, children, onEdit }) {
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
     {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
 }
-export const WorkoutCard = ({ w, children }) => <details className="panel wcard"><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + real(i.sets).length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{children}</details>
+// Komentarze trenera, których podopieczny jeszcze nie widział na tym telefonie: kind 'w' to treningi, 'r' raporty
+const SEEN = 'morfoza-komentarze'
+export const unseen = (kind, list) => { const at = store.get(SEEN)?.[kind] || ''; return list.filter((x) => x.replied > at && x.reply && x.replied > addDays(iso(), -7)) }
+export function useSeen(kind, list) {
+  const [fresh] = useState(() => unseen(kind, list).map((x) => x.id)), last = list.reduce((m, x) => x.replied > m ? x.replied : m, '')
+  useEffect(() => { if (last) store.set(SEEN, { ...store.get(SEEN), [kind]: last }) }, [last])
+  return fresh
+}
+export const Seen = ({ kind, list }) => { useSeen(kind, list); return null }
+export const WorkoutCard = ({ w, open, children }) => {
+  const { hash } = useLocation(), here = hash === `#trening-${w.id}`, box = useRef()
+  useEffect(() => { if (!here) return; const t = setTimeout(() => box.current?.scrollIntoView({ block: 'center' }), 60); return () => clearTimeout(t) }, [here])
+  return <details className="panel wcard" id={`trening-${w.id}`} ref={box} open={here || open || undefined}><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + real(i.sets).length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}{w.reply && <span className="tag">komentarz trenera</span>}</span></summary>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{w.reply && <div className="reply"><strong>Komentarz trenera</strong><p className="pre">{w.reply}</p></div>}{children}</details>
+}
 
 // Urlop albo choroba: na ten czas znikają przypomnienia i alarmy, a termin raportu przesuwa się na powrót
 export function Away({ at, path, reload, trainer }) {

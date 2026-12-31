@@ -834,6 +834,14 @@ test('wklejona lista osób: wszyscy albo nikt', async () => {
   const r = await t.post('/clients/many', { list: [{ name: 'Ola', email: a, phone: '600', goal: 'siła', tag: 'Online' }, { name: 'Jan', email: '', health: 'x' }] })
   assert.deepEqual([r.length, r.every((x) => x.invite.length > 8), await n()], [2, true, was + 2]); assert.deepEqual((({ email, phone, goal, tag }) => [email, phone, goal, tag])(await t.get(`/clients/${r[0].id}`)), [a, '600', 'siła', 'Online'])
 })
+test('komentarz do treningu: jeden na trening, poprawka i usunięcie', async () => {
+  const { t, c } = await pair(), other = await pair(), w = await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 50, r: 5 }] }] }), get = async () => (({ reply, replied }) => [reply, !!replied])((await c.get('/my/home')).workouts[0])
+  assert.deepEqual(await get(), ['', false]); await other.t.put(`/workouts/${w.id}/reply`, { reply: 'x' }, 404); await c.put(`/workouts/${w.id}/reply`, { reply: 'x' }, 403); await t.put(`/workouts/${w.id}/reply`, { reply: 'x'.repeat(2001) }, 400)
+  await t.put(`/workouts/${w.id}/reply`, { reply: 'Świetne tempo' }); const at = (await c.get('/my/home')).workouts[0].replied; await t.put(`/workouts/${w.id}/reply`, { reply: 'Świetne tempo!' }); assert.deepEqual(await get(), ['Świetne tempo!', true]); assert.equal((await c.get('/my/home')).workouts[0].replied, at)
+  // Poprawienie treningu przez podopiecznego nie gubi komentarza
+  await c.put(`/my/workouts/${w.id}`, { date: back(0), items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 55, r: 5 }] }] }); assert.deepEqual(await get(), ['Świetne tempo!', true]); assert.equal((await t.get('/dashboard')).recent[0].answered, 1)
+  await t.put(`/workouts/${w.id}/reply`, { reply: ' ' }); assert.deepEqual(await get(), ['', false])
+})
 test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
   const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, item = { exerciseId: 1, name: 'Przysiad', sets: 3, reps: '8', rest: 90 }
   const p = await t.post('/plans', { name: 'Start', data: { note: '', days: [{ name: 'A', items: [item] }] } }), foreign = await other.t.post('/plans', { name: 'Obcy', data: { note: '', days: [{ name: 'A', items: [item] }] } })

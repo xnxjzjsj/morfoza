@@ -6,7 +6,7 @@ import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { ChallengeStrips } from '../Challenge.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, useKind } from '../shared.jsx'
+import { Away, DownloadLink, goalWay, KindPick, linkify, MealCheck, PackSum, PushNotice, unseen, useKind } from '../shared.jsx'
 
 export const LIB = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
 // Trening zaczęty na starej wersji planu można dokończyć: szkic pamięta swoje ćwiczenia
@@ -20,11 +20,13 @@ export function waitingFor(d) {
   return [d.privacy && !d.consent && ['/konto', 'alert', d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu', d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'],
     d.nextReport <= today && ['/raport', 'report', 'Czas na raport', d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`],
     d.consent && !d.intake && d.workouts.length < 5 && ['/ankieta', 'edit', 'Wypełnij ankietę startową', 'Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.'],
+    ...unseen('w', d.workouts).slice(0, 1).map((w) => [`/trening#trening-${w.id}`, 'chat', `Trener skomentował: ${w.day}`, w.reply]),
+    ...unseen('r', d.reports).slice(0, 1).map((r) => ['/raporty', 'chat', 'Trener odpowiedział na raport', r.reply]),
     ...d.payments.filter((p) => !p.paid && p.due <= addDays(today, 3)).map((p) => ['/platnosci', 'money', `${p.title}: ${zl(p.amount)}`, `Termin: ${dLong(p.due)}`]),
     ...d.events.filter((e) => e.answer !== 'ask' && !e.answer).slice(0, 3).map((e) => ['/spotkania', 'cal', `Potwierdź: ${e.title}`, `${dWeek(e.date)}, ${e.time}`]),
     left.length > 0 && ['/nawyki', 'check', left.length > 1 ? `Zadania od trenera: ${left.length}` : left[0].text, left.length > 1 ? left[0].text : taskWhen(left[0])]].filter(Boolean)
 }
-const Strip = ({ x: [to, icon, title, sub] }) => <Link className="notice dark" to={to}><Icon n={icon} /><span><b>{title}</b><small>{sub}</small></span><Icon n="right" /></Link>
+const Strip = ({ x: [to, icon, title, sub] }) => <Link className="notice dark" to={to}><Icon n={icon} /><span><b>{title}</b><small className="twoline">{sub}</small></span><Icon n="right" /></Link>
 
 export function Today({ d, user, draftKey, unread }) {
   useTitle('')
