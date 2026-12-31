@@ -114,6 +114,7 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),
     ...(['w', 'd', 'f'].includes(s.t) && { t: s.t }), // rozgrzewkowa, drop set, do upadku
+    ...(['l', 'r'].includes(s.side) && { side: s.side }), // lewa albo prawa strona osobno
     ...(s.rir != null && s.rir !== '' && { rir: num(s.rir, 'zapas', { max: 10, int: true }) }),
   })),
 })).filter((i) => i.sets.length)

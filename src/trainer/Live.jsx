@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { blankSets, real, daysIn, dLong, iso, newId, nextDay, post, put, repText, setText, useApi, weekOf } from '../lib.js'
+import { blankSets, real, setCount, daysIn, dLong, iso, newId, nextDay, post, put, repText, setText, useApi, weekOf } from '../lib.js'
 import { Field, IconBtn, Load, Modal, useAction } from '../ui.jsx'
 import { Demo, Thumb } from '../Figure.jsx'
 import { copy } from '../offline.js'
@@ -37,5 +37,5 @@ function LiveForm({ c, w, from, days, reload, onClose }) {
     <Field textarea label="Notatka" suffix="podopieczny ją zobaczy" name="note" value={s.note} onChange={field('note')} maxLength={2000} />
     <p className="muted">Serie bez wpisanych powtórzeń nie zostaną zapisane.</p>
     <div className="actions">{!w && done > 0 && <button type="button" className="btn" onClick={() => { copy.set(key(c), null); setS(begin(nextDay(days, c.workouts))) }}>Zacznij od nowa</button>}<button className="btn primary" disabled={busy || !done}>Zapisz trening</button></div></form>
-    {demo && <Demo x={demo} onClose={() => setDemo(null)} />}{past && <Past workouts={c.workouts} item={past} onClose={() => setPast(null)} />}{more && <AddExercise lib={lib.data} used={s.items.map((i) => i.exerciseId)} onClose={() => setMore(false)} onPick={(x) => { setS((o) => ({ ...o, items: [...o.items, { exerciseId: x.id, name: x.name, u: x.unit, sets: rows(x.id, last(x.id).length || (x.muscle === 'Cardio' ? 1 : 3)) }] })); setMore(false) }} />}</>
+    {demo && <Demo x={demo} onClose={() => setDemo(null)} />}{past && <Past workouts={c.workouts} item={past} onClose={() => setPast(null)} />}{more && <AddExercise lib={lib.data} used={s.items.map((i) => i.exerciseId)} onClose={() => setMore(false)} onPick={(x) => { setS((o) => ({ ...o, items: [...o.items, { exerciseId: x.id, name: x.name, u: x.unit, sets: rows(x.id, setCount(last(x.id)) || (x.muscle === 'Cardio' ? 1 : 3)) }] })); setMore(false) }} />}</>
 }

@@ -392,6 +392,12 @@ test('zdjęcia trafiają do magazynu, a po usunięciu osoby znikają na dobre', 
   } finally { console.error = err; s.close(); s3.close(); base = old }
 })
 
+test('lewa i prawa strona osobno: zapis, eksport, obce wartości znikają', async () => {
+  const { t, c, id } = await pair(), ex = (await t.get('/exercises'))[0]
+  await c.post('/my/workouts', { date: back(0), day: 'A', items: [{ exerciseId: ex.id, name: ex.name, sets: [{ w: 10, r: 8, side: 'l' }, { w: 12, r: 8, side: 'r' }, { w: 12, r: 8, side: 'x' }] }] })
+  assert.deepEqual((await c.get('/my/home')).workouts[0].items[0].sets, [{ w: 10, r: 8, side: 'l' }, { w: 12, r: 8, side: 'r' }, { w: 12, r: 8 }])
+})
+
 test('cykl: trener widzi go tylko za zgodą, wyłączenie usuwa wpisy', async () => {
   const { t, c, id } = await pair(), add = (n, days = 5, code) => c.put('/my/cycle', { date: back(n), days }, code), mode = (m, code) => c.put('/my/cycle', { mode: m }, code), his = async () => (await t.get(`/clients/${id}`)).cycle, mine = async () => (await c.get('/my/home')).cycle
   assert.equal(await mine(), null); await add(3, 5, 400); await mode(3, 400); await mode(1)
@@ -811,8 +817,8 @@ test('przełożenie treningu: zasady, powrót na swój dzień, widok trenera i p
 test('arkusze: treningi seria po serii i pomiary dzień po dniu', async () => {
   const { t, c, id } = await pair(), other = await pair(), csv = async (x) => new TextDecoder().decode(await t.get(`/clients/${id}/${x}.csv`)).replace('\ufeff', '').split('\r\n')
   assert.equal((await csv('treningi')).length, 1); assert.equal((await csv('pomiary')).length, 1)
-  await c.post('/my/workouts', { date: back(1), day: '=HACK()', minutes: 50, items: [{ exerciseId: 1, name: 'Przysiad "low"', note: 'ok', sets: [{ w: 40, r: 5, t: 'w' }, { w: 62.5, r: 5, rir: 0 }] }] })
-  const l = await csv('treningi'); assert.equal(l.length, 3); assert.equal(l[2], `"${back(1)}";"'=HACK()";"Przysiad ""low""";"2";"";"62,5";"5";"powtórzenia";"0";"50";"";"ok";""`); assert.match(l[1], /"rozgrzewkowa";"40"/)
+  await c.post('/my/workouts', { date: back(1), day: '=HACK()', minutes: 50, items: [{ exerciseId: 1, name: 'Przysiad "low"', note: 'ok', sets: [{ w: 40, r: 5, t: 'w' }, { w: 62.5, r: 5, rir: 0 }, { w: 20, r: 8, side: 'r' }] }] })
+  const l = await csv('treningi'); assert.equal(l.length, 4); assert.match(l[3], /"prawa";"20"/); assert.equal(l[2], `"${back(1)}";"'=HACK()";"Przysiad ""low""";"2";"";"";"62,5";"5";"powtórzenia";"0";"50";"";"ok";""`); assert.match(l[1], /"rozgrzewkowa";"";"40"/)
   await c.put('/my/weight', { date: back(2), value: 80.4 }); await t.put(`/clients/${id}/measures`, { date: back(2), data: { waist: 90 } }); await c.post('/my/reports', { date: back(0), data: { weight: 79, ...scores } })
   assert.deepEqual((await csv('pomiary')).slice(1), [`"${back(2)}";"80,4";"90";"";"";"";""`, `"${back(0)}";"79";"";"";"";"";""`])
   await other.t.get(`/clients/${id}/treningi.csv`, 404); await c.get(`/clients/${id}/pomiary.csv`, 403)

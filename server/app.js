@@ -816,8 +816,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Arkusze dla trenera: jeden wiersz to jedna seria albo jeden dzień pomiarów
   api.get('/clients/:id/treningi.csv', (req, res) => {
     const c = clientOf(req, req.params.id), kinds = { w: 'rozgrzewkowa', d: 'drop set', f: 'do upadku' }, rows = []
-    for (const w of db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date, id', c.id)) for (const i of JSON.parse(w.items)) i.sets.forEach((s, n) => rows.push([w.date, w.day, i.name, n + 1, kinds[s.t] || '', pl(s.w), pl(s.r), { s: 'sekundy', min: 'minuty', m: 'metry' }[i.u] || 'powtórzenia', s.rir, w.minutes, w.effort, i.note, w.note]))
-    sheet(res, `treningi-${c.id}.csv`, ['Data', 'Trening', 'Ćwiczenie', 'Seria', 'Rodzaj serii', 'Ciężar, kg', 'Wynik', 'Jednostka', 'Zapas (RIR)', 'Czas treningu, min', 'Wysiłek 1–5', 'Uwaga do ćwiczenia', 'Uwaga do treningu'], rows)
+    for (const w of db.all('SELECT * FROM workouts WHERE client_id = ? ORDER BY date, id', c.id)) for (const i of JSON.parse(w.items)) i.sets.forEach((s, n) => rows.push([w.date, w.day, i.name, n + 1, kinds[s.t] || '', { l: 'lewa', r: 'prawa' }[s.side] || '', pl(s.w), pl(s.r), { s: 'sekundy', min: 'minuty', m: 'metry' }[i.u] || 'powtórzenia', s.rir, w.minutes, w.effort, i.note, w.note]))
+    sheet(res, `treningi-${c.id}.csv`, ['Data', 'Trening', 'Ćwiczenie', 'Seria', 'Rodzaj serii', 'Strona', 'Ciężar, kg', 'Wynik', 'Jednostka', 'Zapas (RIR)', 'Czas treningu, min', 'Wysiłek 1–5', 'Uwaga do ćwiczenia', 'Uwaga do treningu'], rows)
   })
   api.get('/clients/:id/pomiary.csv', (req, res) => {
     const c = clientOf(req, req.params.id), by = {}, cols = [['weight', 'Waga, kg'], ['waist', 'Talia, cm'], ['hips', 'Biodra, cm'], ['chest', 'Klatka, cm'], ['arm', 'Ramię, cm'], ['thigh', 'Udo, cm']]

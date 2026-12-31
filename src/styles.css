@@ -388,3 +388,5 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .rows.todo > li { flex-wrap: nowrap } .rows.todo > li > a { flex: 1 1 0; min-width: 0 }
 .chart .band { fill: #d667b4; opacity: .16 } .bandkey { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px } .bandkey i { width: 14px; height: 14px; border-radius: 4px; background: #d667b4; opacity: .35 }
 #cykl .seg, .cycle .actions { margin-top: 12px }
+.rate.three > div { grid-template-columns: repeat(3, 1fr) }
+.edsets .link + .link { margin-left: 20px }

@@ -49,7 +49,7 @@ export function ago(s) {
 // Podwójna progresja: gdy ostatnio wszystkie serie doszły do górnej granicy powtórzeń, podpowiadamy większy ciężar
 export function nextLoad({ sets, reps }, last) {
   const m = String(reps).trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/), top = m && Number(m[2] || m[1]), w = Math.min(...last.map((s) => s.w))
-  if (!top || last.length < sets || !(w > 0) || last.some((s) => s.r < top || s.w !== w)) return null
+  if (!top || setCount(last) < sets || !(w > 0) || last.some((s) => s.r < top || s.w !== w)) return null
   return { from: w, top, to: w + (w < 10 ? 1 : w < 100 ? 2.5 : 5) }
 }
 // Tydzień od poniedziałku. row: ile tygodni z rzędu cel był wykonany; bieżący liczy się dopiero, gdy jest gotowy
@@ -90,7 +90,25 @@ export const SET_KINDS = { w: ['R', 'Rozgrzewkowa', 'Nie liczy się do rekordów
 export const real = (sets) => sets.filter((s) => s.t !== 'w')
 export const setInfo = (s) => [SET_KINDS[s.t]?.[3], s.rir != null && s.rir !== '' && `RIR ${s.rir}`].filter(Boolean).join(', ')
 // Serie na start: ciężar z ostatniego razu; last to rodzaj ostatniej serii z planu
-export const blankSets = (n, prev, last) => Array.from({ length: n }, (_, k) => ({ w: String((prev[k] || prev.at(-1))?.w || ''), r: '', ...(last && k === n - 1 && { t: last }) }))
+export const blankSets = (n, prev, last) => {
+  const row = (l, k) => ({ w: String((l[k] || l.at(-1))?.w || ''), r: '', ...(last && k === n - 1 && { t: last }) }), of = (side) => prev.filter((s) => !s.side || s.side === side)
+  return Array.from({ length: n }, (_, k) => prev.some((s) => s.side) ? ['l', 'r'].map((side) => ({ ...row(of(side), k), side })) : [row(prev, k)]).flat()
+}
+// Lewa i prawa strona osobno (side: l albo r). Lewa z prawą zaraz po niej to jedna seria: 1L i 1P.
+export const SIDE = { l: ['L', 'lewa'], r: ['P', 'prawa'] }
+const paired = (sets, n) => sets[n]?.side === 'r' && sets[n - 1]?.side === 'l'
+const setIndex = (sets) => { let k = -1; return sets.map((_, n) => paired(sets, n) ? k : ++k) }
+export const setCount = (sets) => new Set(setIndex(sets)).size
+export const setNumber = (sets, n) => setIndex(real(sets.slice(0, n + 1))).at(-1) + 1
+export const setLabel = (sets, n) => sets[n].side ? `seria ${setNumber(sets, n)}, ${SIDE[sets[n].side][1]}` : `seria ${sets.some((s) => s.side) ? setNumber(sets, n) : n + 1}`
+export const oneSided = (name) => /jednor|jednon|bułgarsk|wykrok|zakrok/i.test(name)
+// Rozdzielenie i połączenie dotyczy serii, których jeszcze nie zrobiono
+export const splitSides = (sets, done) => sets.flatMap((x) => done(x) || x.side || x.t === 'w' ? [x] : ['l', 'r'].map((side) => ({ ...x, side })))
+export const joinSides = (sets, done) => sets.flatMap((x, n) => { const free = (k) => !done(sets[k]); return paired(sets, n) && free(n) && free(n - 1) ? [] : paired(sets, n + 1) && free(n) && free(n + 1) ? [{ ...x, side: undefined }] : [x] })
+export const addSet = (sets, make) => { const k = sets.length - 1; return [...sets, ...(paired(sets, k) ? [{ ...make(sets[k - 1]), side: 'l' }, { ...make(sets[k]), side: 'r' }] : [make(sets[k])])] }
+export const dropLast = (sets, done) => sets.slice(0, paired(sets, sets.length - 1) && !done(sets.at(-2)) ? -2 : -1)
+// Wynik tej samej serii (i strony) z poprzedniego razu
+export const prevOf = (prev, sets, n) => { const x = sets[n], at = setIndex(prev), k = setNumber(sets, n) - 1; return x.t === 'w' ? null : prev.find((s, i) => at[i] === k && (!s.side || !x.side || s.side === x.side)) }
 export const PARTS = { warm: 'Rozgrzewka', cool: 'Na koniec' }
 // Nagłówek części, gdy to ćwiczenie zaczyna inną niż poprzednie; plan bez podziału nie ma nagłówków
 // Tempo 3-1-1-0 słowami: opuszczanie, pauza na dole, podnoszenie, pauza u góry; X to ruch dynamiczny. Inny zapis zostaje bez opisu.
@@ -144,7 +162,7 @@ export function weekMean(pts, to = iso()) {
 // Szacowany ciężar na jedno powtórzenie (wzór Epleya); powyżej 12 powtórzeń przestaje być wiarygodny
 export const UNITS = { '': 'Powtórzenia', s: 'Sekundy', min: 'Minuty', m: 'Metry' }, UNIT_HEAD = { s: 'Sek.', min: 'Min', m: 'Metry' }
 export const repText = (r, u) => u && !/[a-z]/i.test(r) ? `${r} ${u}` : `${r}`
-export const setText = (s, u) => (s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)) + (setInfo(s) && ` (${setInfo(s)})`)
+export const setText = (s, u) => { const about = [SIDE[s.side]?.[1], setInfo(s)].filter(Boolean).join(', '); return (s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)) + (about && ` (${about})`) }
 export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {
@@ -256,7 +274,8 @@ export const groupsOf = (list) => [...new Set(list.map((c) => c.tag).filter(Bool
 
 // Zmiana ciężaru w serii przechodzi na następne, jeszcze niewykonane, które miały ten sam ciężar.
 // Ile ich jest, liczymy raz, przy wejściu w pole, żeby w trakcie wpisywania nie złapać przypadkiem innej serii.
-export const alike = (sets, n, done) => { let k = n + 1; while (k < sets.length && sets[k].w === sets[n].w && !done(sets[k])) k++; return k - n - 1 }
-export const setLoad = (sets, n, w, more, done) => sets.map((x, k) => k === n || (k > n && k <= n + more && !done(x)) ? { ...x, w } : x)
+const sameSide = (a, b) => !a.side || !b.side || a.side === b.side
+export const alike = (sets, n, done) => { let m = n; for (let k = n + 1; k < sets.length; k++) { if (!sameSide(sets[k], sets[n])) continue; if (sets[k].w !== sets[n].w || done(sets[k])) break; m = k } return m - n }
+export const setLoad = (sets, n, w, more, done) => sets.map((x, k) => k === n || (k > n && k <= n + more && !done(x) && sameSide(x, sets[n])) ? { ...x, w } : x)
 // Dotknięcie zakładki, na której już jesteśmy, przewija na górę (jak w aplikacjach)
 export const tabTop = (e) => { if (e.target.closest('a')?.pathname === location.pathname) window.scrollTo({ top: 0, behavior: 'smooth' }) }
