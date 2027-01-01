@@ -1211,3 +1211,13 @@ test('edytor planu: ostatni wynik i zamiana tej osoby', async () => {
   const r = await t.get(`/clients/${id}/last`); assert.deepEqual(r.last[a.id], { date: back(2), sets: [{ w: 55, r: 6 }], pain: true }); assert.deepEqual(r.last[b.id].date, back(5)); assert.deepEqual(r.swaps, { [b.name]: { date: back(2), name: z.name } })
   await go(1, 'ostatni-wynik-3', [item(b, { w: 22, r: 10 })]); assert.deepEqual((await t.get(`/clients/${id}/last`)).swaps, {}); await other.t.get(`/clients/${id}/last`, 404)
 })
+
+test('podopieczny wybiera dni treningów, dopóki nie ustali ich trener', async () => {
+  const { t, c, id } = await pair(), [e] = await t.get('/exercises'), items = [{ exerciseId: e.id, name: e.name, sets: 3, reps: '8', rir: '', rest: 60, note: '' }], data = { days: [{ name: 'A', items }, { name: 'B', items }, { name: 'Pusty', items: [] }] }
+  const { id: p } = await t.post('/plans', { name: 'Plan', clientId: id, data }); await t.post(`/plans/${p}/activate`, {}, 200)
+  const plan = async () => (await c.get('/my/home')).plan
+  mem.run('UPDATE plans SET since = ? WHERE id = ?', back(20), p); const first = await plan(); await c.put('/my/plan/days', { days: [[1]] }, 409); await c.put('/my/plan/days', { days: [[8], [], []] }, 400)
+  await c.put('/my/plan/days', { days: [[3, 1], [5], [7]], updated: first.updated }); const got = await plan(); assert.deepEqual(got.data.days.map((x) => x.dow), [[1, 3], [5], undefined]); assert.equal(got.data.mine, back(0)); assert.equal((await t.get(`/agenda?from=${back(14)}&to=${back(1)}`)).length, 0); mem.run('UPDATE plans SET data = json_set(data, \'$.mine\', ?) WHERE id = ?', back(20), p); assert.ok((await t.get(`/agenda?from=${back(14)}&to=${back(1)}`)).length > 3)
+  await c.put('/my/plan/days', { days: [[2], [], []], updated: first.updated }, 409); await c.put('/my/plan/days', { days: [[], [], []] }); assert.equal((await plan()).data.mine, undefined)
+  await t.put(`/plans/${p}`, { name: 'Plan', data: { days: [{ name: 'A', items, dow: [2] }, { name: 'B', items }] } }); await c.put('/my/plan/days', { days: [[1], [2]] }, 400)
+})

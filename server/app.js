@@ -536,6 +536,17 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('UPDATE plans SET moves = ? WHERE id = ?', JSON.stringify(moves), p.id)
     res.json({ moves })
   })
+  // Gdy trener nie przypisał treningów do dni tygodnia, podopieczny ustala je sam i może je potem zmienić
+  my.put('/plan/days', (req, res) => {
+    const p = db.get('SELECT id, data, moves, updated FROM plans WHERE client_id = ? AND active = 1', req.user.id) || missing(), { mine, ...data } = JSON.parse(p.data), list = v.weekDays(req.body.days)
+    if (!mine && data.days.some((x) => x.items.length && x.dow?.length)) v.bad('Dni treningów ustala trener. Możesz przełożyć pojedynczy trening.')
+    if ((req.body.updated && req.body.updated !== p.updated) || list.length !== data.days.length) throw new HttpError(409, 'Trener właśnie zmienił plan. Odśwież ekran.')
+    data.days = data.days.map(({ dow: _, ...x }, i) => x.items.length && list[i].length ? { ...x, dow: list[i] } : x)
+    const any = data.days.some((x) => x.dow), names = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd']
+    db.run('UPDATE plans SET data = ?, moves = ?, updated = ? WHERE id = ?', JSON.stringify(v.planData({ ...data, mine: any && day() })), JSON.stringify(movesOf(p).filter((m) => m.to < day())), now(), p.id)
+    if (any) notify(req.user.trainer_id, `${req.user.name}: dni treningów`, data.days.filter((x) => x.dow).map((x) => `${x.name}: ${x.dow.map((n) => names[n - 1]).join(', ')}`).join('; '), `/podopieczni/${req.user.id}/trening`, `termin-dni-${req.user.id}`)
+    res.json({})
+  })
   // Nazwisk innych zapisanych osób nie wysyłamy, tylko liczbę wolnych miejsc
   const openSlots = (u) => slotsOf(u.trainer_id, day(), day(60)).filter((s) => !s.busy && (!s.tag || s.tag === u.tag) && untilStart(s) > 0 && !s.people.some((p) => p.id === u.id) && (s.seats > 1 || !s.people.length)).slice(0, 80)
     .map((s) => ({ id: s.id, title: s.title, date: s.date, time: s.time, minutes: s.minutes, seats: s.seats, free: Math.max(0, s.seats - s.people.length), cutoff: s.cutoff }))
@@ -1294,7 +1305,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
         for (const w of did) add('done', w.day)
         if (off) { if (!did.length) add('away', ''); continue }
         // Wczorajszy i starszy bez wpisu to opuszczony; przed startem obecnego planu nie wiadomo, co było zaplanowane
-        if (!u.since || date >= u.since) for (const x of plan) if (onDay(x, date, moves) && !did.some((w) => w.day === x.name) && !(did.length && date < today)) add(date < today ? 'missed' : 'plan', x.name)
+        if ((!u.since || date >= u.since) && (date >= today || !(JSON.parse(u.data || '{}').mine >= date))) for (const x of plan) if (onDay(x, date, moves) && !did.some((w) => w.day === x.name) && !(did.length && date < today)) add(date < today ? 'missed' : 'plan', x.name)
       }
     }
     return out
@@ -1474,7 +1485,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const lostDay = (u, plan) => {
     const d = day(-1), moves = movesOf(plan)
     if (plan.since && plan.since >= d || u.away_from <= d && u.away_to >= d) return false
-    const days = JSON.parse(plan.data).days
+    const { days, mine } = JSON.parse(plan.data)
+    if (mine >= d) return false
     return !days.some((x) => onDay(x, day(), moves)) && days.some((x) => onDay(x, d, moves) && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date >= ? AND (day = ? OR date >= ?)', u.id, day(-3), x.name, d))
   }
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {

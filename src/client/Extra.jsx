@@ -5,7 +5,7 @@ import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, use
 
 import { Thumb } from '../Figure.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { linkify } from '../shared.jsx'
+import { DowPick, linkify } from '../shared.jsx'
 import { canScan, Scan, Source, useCode } from '../Scan.jsx'
 import { Recipes } from './Recipes.jsx'
 
@@ -115,6 +115,15 @@ export function Guides({ reload }) {
 }
 
 // Przełożenie treningu ze stałym dniem; kalendarz, karta na Dziś i przypomnienia idą za nową datą
+// Podział na dni do zatwierdzenia jednym dotknięciem: najczęstszy układ przy danej liczbie treningów
+const SPREAD = { 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 7] }
+export function PickDays({ plan, reload, onClose }) {
+  const all = plan.data.days, full = all.filter((x) => x.items.length), [l, setL] = useState(() => all.map((x) => plan.data.mine ? x.dow || [] : SPREAD[full.length]?.[full.indexOf(x)] ? [SPREAD[full.length][full.indexOf(x)]] : [])), [run, busy] = useAction()
+  const save = async () => { if (await run(async () => { await put('/my/plan/days', { days: l, updated: plan.updated }); await reload() }, 'Zapisano dni treningów')) onClose() }
+  return <Modal title="Dni treningów" onClose={onClose}><p className="muted">W te dni trening czeka na ekranie głównym i przychodzi przypomnienie. Trener też je zobaczy.</p>
+    {all.map((x, i) => x.items.length > 0 && <div className="field" key={i}><span>{x.name}</span><DowPick label={`Dni: ${x.name}`} value={l[i]} onChange={(dow) => setL(l.map((y, k) => k === i ? dow : y))} /></div>)}
+    <div className="actions gap"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button type="button" className="btn primary" disabled={busy || (!plan.data.mine && !l.some((x) => x.length))} onClick={save}>Zapisz dni</button></div></Modal>
+}
 export function MoveDay({ x, from, days, reload, onClose }) {
   const [run, busy] = useAction(), today = iso(), origin = x.moved?.find((m) => m.to === from)?.from
   const go = async (to) => { if (await run(async () => { await put('/my/plan/move', { day: x.name, from, to }); await reload() }, to === origin ? 'Wraca na swój dzień' : 'Przełożono')) onClose() }

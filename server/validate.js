@@ -48,9 +48,11 @@ const opt = (max) => ({ max, optional: true })
 export const few = (v, label, max) => list(v ?? [], label, max)
 export const dow = (x) => [...new Set(list(x, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort()
 const CIRCUITS = ['amrap', 'emom', 'time'], oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
+export const weekDays = (v) => list(v, 'dni', 14).map(dow)
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
+  ...(d?.mine && { mine: date(d.mine) }), // tego dnia podopieczny sam wybrał dni tygodnia: może je zmienić, a wcześniejsze dni nie są opuszczone
   days: list(d?.days, 'dni', 14).map((day) => ({
     name: text(day.name, 'nazwa dnia'),
     // Dni tygodnia, 1 = poniedziałek; bez nich podopieczny robi treningi po kolei
