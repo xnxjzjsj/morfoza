@@ -1,6 +1,6 @@
 import { canClip, Clip, ClipDialog } from './Clip.jsx'
 import { canRecord, RecordRow, useRecorder, VoiceNote } from './Voice.jsx'
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fibText, muscleSets, planText, scoreText, setsText, timedText, partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, fold, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
@@ -51,6 +51,12 @@ function ChatSearch({ clientId, onClose }) {
     {list && (list.length ? <ul className="rows found">{list.map((m) => <li key={m.id}><span><small>{m.mine ? 'Ty' : 'Druga strona'}, {dLong(iso(new Date(m.sent)))}</small><span className="pre">{m.text}</span></span></li>)}</ul> : <Empty title="Nic nie znaleziono" />)}</Modal>
 }
 const PAGE = 200 // tyle wiadomości naraz oddaje serwer
+// „Film 0:03” w wiadomości to skok do tej sekundy. Godzina wysłania stoi tam tylko wtedy, gdy potem był już nowszy film.
+const AT = /Film (?:z (\d{1,2}:\d\d), )?(\d):(\d\d)(?=:)/
+const markText = (sec, sent) => `Film ${sent ? `z ${dTime(sent)}, ` : ''}${Math.floor(sec / 60)}:${String(Math.floor(sec) % 60).padStart(2, '0')}: `
+function Words({ text, films, onJump }) {
+  return text.split('\n').map((line, k) => { const x = AT.exec(line), f = x && films.findLast((m) => !x[1] || dTime(m.sent) === x[1]); return <Fragment key={k}>{k > 0 && '\n'}{f ? <>{linkify(line.slice(0, x.index))}<button type="button" className="link num" onClick={() => onJump(f.id, x[2] * 60 + Number(x[3]))}>{x[0]}</button>{linkify(line.slice(x.index + x[0].length))}</> : linkify(line)}</Fragment> })
+}
 export function Chat({ clientId, onRead, trainer }) {
   const q = useApi(`/messages/${clientId}`, 5000), at = useLocation(), nav = useNavigate(), about = at.state?.about
   // Niedokończona wiadomość czeka po wyjściu z czatu
@@ -66,7 +72,8 @@ export function Chat({ clientId, onRead, trainer }) {
   // Gdy wysunie się klawiatura, rozmowa zostaje na ostatniej wiadomości; wysłanie nie chowa klawiatury
   useEffect(() => { const b = box.current; if (!b || !window.ResizeObserver) return; let h = b.clientHeight; const o = new ResizeObserver(() => { if (b.scrollHeight - b.scrollTop - h < 60) b.scrollTop = b.scrollHeight; h = b.clientHeight }); o.observe(b); return () => o.disconnect() }, [])
   const send = async (e) => { e?.preventDefault(); if ((text.trim() || pic) && await run(() => post(`/messages/${clientId}`, { text, photo: pic || undefined }, { timeout: pic ? 120e3 : undefined }))) { setText(''); setPic(null); q.reload() } }
-  const [film, setFilm] = useState(null)
+  const [film, setFilm] = useState(null), [jump, setJump] = useState(null)
+  const mark = (m, sec, newer) => { setText((o) => (o.trim() ? o.trimEnd() + '\n' : '') + markText(sec, newer && m.sent)); const f = document.querySelector('.compose textarea'); f?.focus(); setTimeout(() => f?.setSelectionRange(1e5, 1e5)) }
   const pick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f?.type.startsWith('video/')) setFilm(f); else if (f) run(async () => setPic(await toJpeg(f))) }
   const rec = useRecorder(), say = () => run(async () => { const voice = await rec.finish(); await post(`/messages/${clientId}`, { text: '', ...voice }, { timeout: 120e3 }); rec.cancel(); q.reload() })
   const shut = useApi(`/messages/${clientId}/block`, 60e3), [flag, setFlag] = useState(null), off = shut.data?.mine || shut.data?.other
@@ -78,7 +85,7 @@ export function Chat({ clientId, onRead, trainer }) {
       {!ms.length && <Empty title="Nie ma jeszcze wiadomości">Napisz pierwszą.</Empty>}
       {ms.map((m, i) => { const d = iso(new Date(m.sent)); return <div key={m.id} className="msgrow">
         {(!i || iso(new Date(ms[i - 1].sent)) !== d) && <div className="msgday">{dLong(d)}</div>}
-        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <Photo id={m.photo} label={`Zdjęcie, ${dTime(m.sent)}`} onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} />}{m.video && <Clip id={m.video} seconds={m.seconds} />}{m.voice && <VoiceNote id={m.voice} seconds={m.seconds} />}{m.text && <p>{linkify(m.text)}</p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : <> · <button className="link" onClick={() => setFlag(m)}>Zgłoś</button></>}</small></div></div> })}
+        <div className={'msg' + (m.mine ? ' mine' : '')}>{m.photo && <Photo id={m.photo} label={`Zdjęcie, ${dTime(m.sent)}`} onLoad={() => i === ms.length - 1 && end.current?.scrollIntoView({ block: 'nearest' })} />}{m.video && <Clip id={m.video} seconds={m.seconds} seek={jump?.id === m.id ? jump : null} onMark={off ? null : (sec) => mark(m, sec, ms.slice(i + 1).some((x) => x.video))} />}{m.voice && <VoiceNote id={m.voice} seconds={m.seconds} />}{m.text && <p><Words text={m.text} films={ms.slice(0, i).filter((x) => x.video)} onJump={(id, at) => setJump({ id, at })} /></p>}<small>{dTime(m.sent)}{m.mine ? <>{m.read ? ' · odczytano' : ' · wysłano'} · <button className="link" onClick={() => drop(m)}>Usuń</button></> : <> · <button className="link" onClick={() => setFlag(m)}>Zgłoś</button></>}</small></div></div> })}
       <div ref={end} /></> }}</Load></div>
     {pic && <div className="attached"><img src={pic} alt="Zdjęcie do wysłania" /><button type="button" className="btn small" onClick={() => setPic(null)}>Usuń zdjęcie</button></div>}
     {film && <ClipDialog file={film} clientId={clientId} about={text} onSent={() => { setText(''); q.reload() }} onClose={() => setFilm(null)} />}

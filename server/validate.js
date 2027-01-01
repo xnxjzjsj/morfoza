@@ -47,7 +47,9 @@ const opt = (max) => ({ max, optional: true })
 // Dni tygodnia: 1 to poniedziałek, pusta lista oznacza każdy dzień
 export const few = (v, label, max) => list(v ?? [], label, max)
 export const dow = (x) => [...new Set(list(x, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort()
-const CIRCUITS = ['amrap', 'emom', 'time'], oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
+const CIRCUITS = ['amrap', 'emom', 'time', 'work'], oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
+// Interwały: sekundy pracy i odpoczynku obok liczby rund
+const spans = (x) => x.t === 'work' && { on: num(x.on, 'praca', { min: 5, max: 600, int: true }), off: num(x.off, 'odpoczynek', { max: 600, int: true }) }
 export const weekDays = (v) => list(v, 'dni', 14).map(dow)
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
@@ -74,7 +76,7 @@ export const planData = (d) => ({
       // Zamienniki wskazane przez trenera: numery ćwiczeń z bazy
       ...(i.subs?.length && { subs: [...new Set(list(i.subs, 'zamienniki', 5).map((x) => num(x, 'zamiennik', { min: 1, max: 1e12, int: true })))] }),
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
-      ...(i.timed && { timed: { t: oneOf(i.timed.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.timed.n, i.timed.t === 'time' ? 'rundy' : 'minuty', { min: 1, max: 60, int: true }) } }), // obwód na czas, przy pierwszym ćwiczeniu grupy
+      ...(i.timed && { timed: { t: oneOf(i.timed.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.timed.n, ['time', 'work'].includes(i.timed.t) ? 'rundy' : 'minuty', { min: 1, max: 60, int: true }), ...spans(i.timed) } }), // obwód na czas, przy pierwszym ćwiczeniu grupy
     })).map((i, k, l) => { if (!l[k - 1]?.ss) return i; const { timed: _, ...x } = i; return x }),
   })),
 })
@@ -128,7 +130,7 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   ...(i.was && { was: text(i.was, 'ćwiczenie') }), // zamienione w trakcie treningu
   ...(i.note && { note: text(i.note, 'notatka do ćwiczenia', opt(500)) }),
   // Wynik obwodu na czas, przy pierwszym ćwiczeniu grupy
-  ...(i.score && { score: { t: oneOf(i.score.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.score.n, 'obwód', { min: 1, max: 60, int: true }), rounds: num(i.score.rounds, 'rundy', { max: 60, int: true }), extra: num(i.score.extra || 0, 'powtórzenia', { max: 1000, int: true }), sec: num(i.score.sec || 0, 'czas', { max: 86400, int: true }) } }),
+  ...(i.score && { score: { t: oneOf(i.score.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.score.n, 'obwód', { min: 1, max: 60, int: true }), ...spans(i.score), ...(i.score.t === 'work' && { of: num(i.score.of, 'odcinki', { min: 1, max: 2400, int: true }) }), rounds: num(i.score.rounds, 'rundy', { max: i.score.t === 'work' ? 2400 : 60, int: true }), extra: num(i.score.extra || 0, 'powtórzenia', { max: 1000, int: true }), sec: num(i.score.sec || 0, 'czas', { max: 86400, int: true }) } }),
   sets: list(i.sets, 'serie', 61).map((s) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),

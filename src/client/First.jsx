@@ -10,7 +10,7 @@ const HOW = [['lift', 'Trening', 'Dotknij „Zacznij trening”. Przy każdej se
   ['report', 'Raport', 'W umówionym dniu wyślij wagę, obwody i zdjęcia. Trener odpisze pod raportem.'],
   ['chat', 'Czat', 'Tu zapytasz trenera o wszystko. Możesz wysłać zdjęcie albo nagrać głos.'],
   ['check', 'Bez internetu', 'Na siłowni bez zasięgu zapisuj jak zwykle. Wszystko wyśle się samo, gdy wróci internet.']]
-export const HowTo = ({ onClose }) => <Modal title="Jak korzystać z Morfozy" onClose={onClose}><ul className="howto">{HOW.map(([n, t, s]) => <li key={t}><span className="chip"><Icon n={n} size={18} /></span><span><b>{t}</b><small>{s}</small></span></li>)}</ul><div className="actions"><button type="button" className="btn primary" onClick={onClose}>Rozumiem</button></div></Modal>
+const HowTo = ({ onClose }) => <Modal title="Jak korzystać z Morfozy" onClose={onClose}><ul className="howto">{HOW.map(([n, t, s]) => <li key={t}><span className="chip"><Icon n={n} size={18} /></span><span><b>{t}</b><small>{s}</small></span></li>)}</ul><div className="actions"><button type="button" className="btn primary" onClick={onClose}>Rozumiem</button></div></Modal>
 export function Help() { const [open, setOpen] = useState(false); return <section className="panel"><h2>Pomoc</h2><p className="muted">Krótka ściąga: trening, dieta, nawyki, raport i czat.</p><div className="actions start gap"><button type="button" className="btn" onClick={() => setOpen(true)}>Jak korzystać z Morfozy</button></div>{open && <HowTo onClose={() => setOpen(false)} />}</section> }
 
 const KEY = 'morfoza-kroki', toWeigh = () => { const x = document.querySelector('.weigh input'); x?.closest('li').scrollIntoView({ block: 'center' }); x?.focus({ preventScroll: true }) }

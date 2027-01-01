@@ -17,7 +17,7 @@ export const resumable = (dr, d) => !!dr && (!!dr.items?.length || !!dr.own || (
 const openTasks = (d) => (d.tasks || []).filter((t) => !t.done)
 export const taskWhen = (t) => t.done ? `Zrobione ${dLong(t.done)}` : !t.due ? 'Bez terminu' : t.due < iso() ? `Po terminie: ${dLong(t.due)}` : t.due === iso() ? 'Termin mija dzisiaj' : `Do: ${dWeek(t.due)}`
 // Rzeczy, które czekają na podopiecznego: najważniejsza na stronie głównej, wszystkie pod dzwonkiem
-export function waitingFor(d) {
+function waitingFor(d) {
   const today = iso()
   return [d.privacy && !d.consent && ['/konto', 'alert', d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu', d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'],
     ...unseen('w', d.workouts).slice(0, 1).map((w) => [`/trening#trening-${w.id}`, 'chat', `Trener skomentował: ${w.day}`, w.reply]),

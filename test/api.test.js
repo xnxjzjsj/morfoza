@@ -1067,7 +1067,7 @@ test('wolne terminy: limit miejsc, rezygnacja, zajęty trener, grupa', async () 
 })
 
 test('obwód na czas: serie z rund i wynik słowami', async () => {
-  const { circuitSets, scoreText, setsText, timedOf } = await import('../src/lib.js'), { planData, workoutItems } = await import('../server/validate.js')
+  const { circuitSets, scoreText, setsText, timedOf, timedText } = await import('../src/lib.js'), { planData, workoutItems } = await import('../server/validate.js')
   const g = [{ w: 0, r: 5 }, { w: 20, r: 10 }], n = (l) => l.map((x) => x.map((s) => s.r))
   assert.deepEqual(n(circuitSets(g, 'amrap', { rounds: 2, extra: 7 })), [[5, 5, 5], [10, 10, 2]]); assert.deepEqual(n(circuitSets(g, 'time', { rounds: 1, extra: 7 })), [[5, 5], [10, 2]])
   assert.deepEqual(n(circuitSets(g, 'emom', { mins: 5, missed: [2] })), [[5, 5], [10, 10]])
@@ -1075,6 +1075,9 @@ test('obwód na czas: serie z rund i wynik słowami', async () => {
   assert.equal(setsText(Array(7).fill({ w: 20, r: 10 })), '20 kg × 10 (7 serii)'); assert.equal(setsText([{ w: 0, r: 8 }, { w: 0, r: 8 }]), '8, 8')
   const it = (x) => ({ exerciseId: 1, name: 'x', sets: 1, reps: '5', rest: 0, ...x }), t = { t: 'amrap', n: 10 }, d = planData({ days: [{ name: 'a', items: [it({ ss: true, timed: t }), it({ timed: t })] }] }).days[0].items
   assert.deepEqual([d[0].timed, d[1].timed, timedOf(d, 1)], [t, undefined, t]); assert.throws(() => planData({ days: [{ name: 'a', items: [it({ timed: { t: 'zly', n: 10 } })] }] }))
+  // Interwały: serie z kolejnych odcinków, podpis i granice
+  const w = { t: 'work', n: 2, on: 20, off: 10 }; assert.deepEqual(n(circuitSets(g, 'work', { mins: 4, missed: [1] })), [[5, 5], [10]]); assert.equal(timedText(w), 'Tabata 20/10 s, 2 rundy'); assert.equal(scoreText({ ...w, on: 40, off: 20, rounds: 3, of: 4 }), 'Interwały 40/20 s, 2 rundy: zrobione 3 z 4')
+  assert.deepEqual(planData({ days: [{ name: 'a', items: [it({ timed: w })] }] }).days[0].items[0].timed, w); for (const bad of [{ on: 3 }, { off: -1 }, { on: '' }]) assert.throws(() => planData({ days: [{ name: 'a', items: [it({ timed: { ...w, ...bad } })] }] })); assert.deepEqual(workoutItems([{ exerciseId: 1, name: 'x', sets: [{ w: 0, r: 20 }], score: { ...w, of: 4, rounds: 3 } }])[0].score, { ...w, of: 4, rounds: 3, extra: 0, sec: 0 })
   assert.equal(workoutItems([{ exerciseId: 1, name: 'x', sets: Array(60).fill({ w: 0, r: 5 }), score: { ...t, rounds: 60 } }])[0].score.rounds, 60)
 })
 

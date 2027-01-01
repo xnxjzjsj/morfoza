@@ -1,5 +1,5 @@
 // Plan wklejony z Excela, Worda albo wiadomości → dni i ćwiczenia. Czysty tekst na wejściu, bez zgadywania po cichu: trener widzi podgląd.
-import { fold, TIMED } from './lib.js'
+import { fold, newTimed } from './lib.js'
 
 const NUM = '\\d{1,3}(?:\\s*[-–/]\\s*\\d{1,3})?', TIME = '(?:sekund\\w*|sek\\.?|s|minut\\w*|min\\.?|metr\\w*|m)(?![\\p{L}])'
 const SETS = new RegExp(`(\\d{1,2})\\s*(?:seri[ei]?i?|s)?\\s*(?:[x×*]|\\bpo\\b)\\s*(${NUM}(?:\\s*${TIME})?|max|amrap|maks\\.?)(?:\\s*powt\\S*)?`, 'iu')
@@ -39,13 +39,14 @@ function fromLine(t) {
 // A1, A2 albo 1a, 1b na początku linii: ta sama litera lub numer po kolei to superseria
 const TAG = /^\s*(?:([a-h])\s?\d|(\d{1,2})[a-h])(?:\s*[.):–-]\s*|\s+|$)/i
 // Nagłówek grupy: „AMRAP 12 min”, „EMOM 10”, „5 rund na czas”, „Obwód, 4 rundy”, „Superseria”. Gdy w linii zostaje coś jeszcze, to nie nagłówek.
-const LEFT = /\b(amrap|emom|rft|na czas|for time|obwody?|circuit|superseri\w*|superset\w*|triset\w*|gigaseri\w*|serie? laczon\w*|rund\w*|rounds?|powtorz|razy|przez|min\w*|w|x)\b|\d+|[^a-z0-9]+/g
+const LEFT = /\b(amrap|emom|rft|tabata|interwal\w*|intervals?|prac\w*|przerw\w*|odpoczyn\w*|sek\w*|s|na czas|for time|obwody?|circuit|superseri\w*|superset\w*|triset\w*|gigaseri\w*|serie? laczon\w*|rund\w*|rounds?|powtorz|razy|przez|min\w*|w|x)\b|\d+|[^a-z0-9]+/g
 function groupHead(line) {
   const rest = line.match(REST), t = fold(line.replace(REST, ' ')), n = Number(t.match(/\d{1,2}/)?.[0]) || 0, has = (re) => re.test(t)
-  const kind = has(/\bamrap\b/) ? 'amrap' : has(/\bemom\b/) ? 'emom' : has(/\brft\b/) || (has(/\brund|\brounds?\b/) && has(/na czas|for time/)) ? 'time' : ''
+  const span = t.match(/(\d{1,3})\s*(?:s|sek\w*)?\s*(?:prac\w*)?\s*\/\s*(\d{1,3})/), bare = span ? t.replace(span[0], ' ') : t, many = Number(bare.match(/(\d{1,2})\s*(?:x\b|rund|rounds?)/)?.[1] || bare.match(/x\s*(\d{1,2})/)?.[1])
+  const kind = has(/\btabata\b/) || (span && has(/\binterwal|\bintervals?\b/)) ? 'work' : has(/\bamrap\b/) ? 'amrap' : has(/\bemom\b/) ? 'emom' : has(/\brft\b/) || (has(/\brund|\brounds?\b/) && has(/na czas|for time/)) ? 'time' : ''
   if (!kind && !has(/\bobwod|\bcircuit|superse|triset|gigaser|serie? laczon/) && !(n && has(/\brund|\brounds?\b/))) return null
   if (t.replace(LEFT, ' ').replace(/\b[a-h]\b/g, ' ').trim()) return null
-  return { ...(kind ? { timed: { t: kind, n: Math.min(60, n || TIMED[kind][3]) } } : { rounds: has(/\brund|\brounds?\b/) ? n : 0 }), rest: rest ? seconds(rest[1], rest[2]) : undefined }
+  return { ...(kind ? { timed: { ...newTimed(kind), ...(kind !== 'work' ? n && { n: Math.min(60, n) } : { ...(many && { n: Math.min(60, many) }), ...(span && { on: Math.min(600, Math.max(5, +span[1])), off: Math.min(600, +span[2]) }) }) } } : { rounds: has(/\brund|\brounds?\b/) ? n : 0 }), rest: rest ? seconds(rest[1], rest[2]) : undefined }
 }
 // W obwodzie przy ćwiczeniu stoi zwykle jedna liczba: „10 burpees”, „Pompki 15”, „200 m bieg”
 const FIRST = new RegExp(`^(?:x\\s*)?(${NUM}(?:\\s*${TIME})?)\\s*(?:[x×]|powt\\S*)?\\s+(\\p{L}.*)$`, 'iu'), LAST = new RegExp(`^(.*?\\p{L}.*?)[\\s:,–-]+(?:x\\s*)?(${NUM}(?:\\s*${TIME})?|max)\\s*(?:x|powt\\S*)?\\s*(?:\\((.*)\\))?$`, 'iu')

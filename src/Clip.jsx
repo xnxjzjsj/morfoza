@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { post } from './lib.js'
-import { Icon, Modal, useAction } from './ui.jsx'
+import { Icon, IconBtn, Modal, useAction } from './ui.jsx'
 
 // Film z telefonu ma dziesiątki megabajtów, więc przed wysłaniem telefon nagrywa go drugi raz: mniejszy, bez dźwięku, do 30 s
 const MAX = 30, SIDE = 854, TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm']
@@ -70,10 +70,19 @@ export function ClipDialog({ file, clientId, about = '', onSent, onClose }) {
     <div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button type="button" className="btn primary" disabled={busy || bad || !len} onClick={send}>Wyślij film</button></div></Modal>
 }
 
-// Film w rozmowie pobiera się dopiero po dotknięciu; z pamięci, bo iPhone nie odtworzy pliku bez pobierania kawałkami
-export function Clip({ id, seconds }) {
-  const [url, setUrl] = useState(null), [run, busy] = useAction()
+// Film w rozmowie pobiera się dopiero po dotknięciu; z pamięci, bo iPhone nie odtworzy pliku bez pobierania kawałkami.
+// Pod filmem: zwolnienie, krok o klatkę i komentarz do tej chwili. seek: { at } po dotknięciu czasu w wiadomości.
+const FRAME = 1 / 30
+export function Clip({ id, seconds, onMark, seek }) {
+  const [url, setUrl] = useState(null), [run, busy] = useAction(), vid = useRef(), [rate, setRate] = useState(1)
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   const open = () => run(async () => { const r = await fetch(`/api/photos/${id}`).catch(() => null); if (!r?.ok) throw new Error('Nie udało się pobrać filmu. Spróbuj ponownie.'); setUrl(URL.createObjectURL(await r.blob())) })
-  return url ? <video className="clip-in" src={url} controls autoPlay loop muted playsInline aria-label="Film z techniką" /> : <button type="button" className="clip-in off" disabled={busy} aria-label={`Odtwórz film, ${seconds} s`} onClick={open}><Icon n="play" size={30} /><small className="num">{busy ? 'Pobieram…' : `Film, ${seconds} s`}</small></button>
+  const hold = (at) => { const v = vid.current; if (!v) return; v.pause(); v.currentTime = Math.max(0, Math.min(Number.isFinite(v.duration) ? v.duration - .01 : seconds, at)) }
+  useEffect(() => { if (!seek) return; if (!url) open(); else { hold(seek.at); vid.current.scrollIntoView({ block: 'center', behavior: 'smooth' }) } }, [seek])
+  const speed = (x) => { setRate(x); if (vid.current) { vid.current.defaultPlaybackRate = vid.current.playbackRate = x; vid.current.play().catch(() => {}) } }
+  if (!url) return <button type="button" className="clip-in off" disabled={busy} aria-label={`Odtwórz film, ${seconds} s`} onClick={open}><Icon n="play" size={30} /><small className="num">{busy ? 'Pobieram…' : `Film, ${seconds} s`}</small></button>
+  return <div className="clipbox"><video ref={vid} className="clip-in" src={url} controls autoPlay={!seek} loop muted playsInline aria-label="Film z techniką" onLoadedMetadata={() => seek && hold(seek.at)} />
+    <div className="cliptools"><div className="seg" role="group" aria-label="Szybkość">{[[1, '1×'], [.5, '½×'], [.25, '¼×']].map(([x, l]) => <button type="button" key={x} aria-pressed={rate === x} aria-label={`Szybkość ${l}`} onClick={() => speed(x)}>{l}</button>)}</div>
+      <IconBtn n="left" label="Klatka wstecz" onClick={() => hold(vid.current.currentTime - FRAME)} /><IconBtn n="right" label="Klatka dalej" onClick={() => hold(vid.current.currentTime + FRAME)} /></div>
+    {onMark && <button type="button" className="btn small" onClick={() => { vid.current.pause(); onMark(vid.current.currentTime) }}><Icon n="pin" size={16} /> Skomentuj tę chwilę</button>}</div>
 }

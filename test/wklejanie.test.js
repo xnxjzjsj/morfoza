@@ -35,6 +35,8 @@ test('superserie i obwody', () => {
     [['Przysiad|5|5||', 'Burpees|1|10|+|amrap12', 'Pompki|1|15|+|', 'bieg|1|200 m||', 'Wznosy bokiem|1|12|+|emom10', 'Plank|1|30 s||', 'Podciąganie|3|5||']])
   assert.deepEqual(form('5 rund na czas\nPrzysiad 10\nPompki 10\n\nObwód, 4 rundy, przerwa 90 s\nWykroki 12\nPlank 40 s\n\nSuperseria\nPrzysiad 3x8\nPompki 3x10'),
     [['Przysiad|1|10|+|time5', 'Pompki|1|10||', 'Wykroki|4|12|+|', 'Plank|4|40 s||', 'Przysiad|3|8|+|', 'Pompki|3|10||']])
+  const span = (h) => { const { t, n, on, off } = readPlan(`Dzień A\n${h}\n10 Burpees\nPompki 15`)[0].items[0].timed; return [t, n, on, off].join() }
+  for (const [h, want] of [['Tabata', 'work,8,20,10'], ['Interwały 40/20 x 5', 'work,5,40,20'], ['Interwały 40 s / 20 s, 6 rund', 'work,6,40,20'], ['Tabata 3 rundy', 'work,3,20,10']]) assert.equal(span(h), want)
   assert.deepEqual(form('A1\tPrzysiad\t4x8\t90 s\nA2\tPompki\t4x10\t90 s\n12-minutowy trening\nPompki 3xAMRAP')[0], ['Przysiad|4|8|+|', 'Pompki|4|10||']); assert.deepEqual(form('Pompki 3xAMRAP'), [['Pompki|3|AMRAP||']])
   assert.equal(readPlan('A1. Przysiad 4x8\nDzień B\nA2. Pompki 3x5')[0].items[0].ss, undefined); assert.equal(readPlan('Obwód, 4 rundy, przerwa 90 s\nWykroki 12')[0].items[0].rest, 90)
 })

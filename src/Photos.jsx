@@ -4,7 +4,7 @@ import { IconBtn } from './ui.jsx'
 
 // Zdjęcie na cały ekran wewnątrz aplikacji: przesunięcie palcem lub strzałki zmieniają zdjęcie, dotknięcie powiększa.
 // list: [{ id, label }]
-export function Viewer({ list, start = 0, onClose }) {
+function Viewer({ list, start = 0, onClose }) {
   const [at, setAt] = useState(start), [zoom, setZoom] = useState(false), box = useRef(), ref = useRef(), from = useRef(null), x = list[at]
   useEffect(() => { const d = ref.current; d.showModal(); return () => d.close() }, [])
   const go = (n) => { if (list[at + n]) { setZoom(false); setAt(at + n) } }

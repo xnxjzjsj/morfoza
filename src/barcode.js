@@ -10,7 +10,7 @@ const FIRST = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGG
 export { validCode }
 
 // Granice pasków z dokładnością do ułamka piksela; próg liczony z okolicy, więc cień na opakowaniu nie przeszkadza
-export function edges(row, reach) {
+function edges(row, reach) {
   const n = row.length, out = []; let dark = null
   for (let i = 1, lo, hi; i < n; i++) {
     lo = 255; hi = 0

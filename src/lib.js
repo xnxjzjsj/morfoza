@@ -130,19 +130,20 @@ export const addSet = (sets, make) => { const k = sets.length - 1; return [...se
 export const dropLast = (sets, done) => sets.slice(0, paired(sets, sets.length - 1) && !done(sets.at(-2)) ? -2 : -1)
 // Wynik tej samej serii (i strony) z poprzedniego razu
 export const prevOf = (prev, sets, n) => { const x = sets[n], at = setIndex(prev), k = setNumber(sets, n) - 1; return x.t === 'w' ? null : prev.find((s, i) => at[i] === k && (!s.side || !x.side || s.side === x.side)) }
-// Obwód na czas: rodzaj stoi przy pierwszym ćwiczeniu grupy (grupa to superseria). n: minuty albo liczba rund.
-export const TIMED = { amrap: ['AMRAP', 'Jak najwięcej rund w wyznaczonym czasie.', 'Minuty', 12], emom: ['EMOM', 'Co minutę kolejne ćwiczenie, do końca minuty odpoczynek.', 'Minuty', 10], time: ['Na czas', 'Wszystkie rundy jak najszybciej.', 'Rundy', 5] }
+// Obwód na czas: rodzaj stoi przy pierwszym ćwiczeniu grupy (grupa to superseria). n: minuty albo liczba rund; interwały mają też on i off, czyli sekundy pracy i odpoczynku.
+export const TIMED = { amrap: ['AMRAP', 'Jak najwięcej rund w wyznaczonym czasie.', 'Minuty', 12], emom: ['EMOM', 'Co minutę kolejne ćwiczenie, do końca minuty odpoczynek.', 'Minuty', 10], time: ['Na czas', 'Wszystkie rundy jak najszybciej.', 'Rundy', 5], work: ['Interwały', 'Praca i odpoczynek na zmianę, ćwiczenia po kolei. Zegar sam mówi, kiedy start, a kiedy przerwa.', 'Rundy', 8] }
+export const newTimed = (t) => ({ t, n: TIMED[t][3], ...(t === 'work' && { on: 20, off: 10 }) })
 export const groupAt = (items, i) => { let a = i, b = i; while (a && items[a - 1].ss) a--; while (items[b]?.ss && items[b + 1]) b++; return [a, b] }
 export const timedOf = (items, i) => items[groupAt(items, i)[0]]?.timed
-export const timedText = ({ t, n }) => t === 'time' ? `Na czas, ${plural(n, 'runda', 'rundy', 'rund')}` : `${TIMED[t][0]} ${n} min`
+export const timedText = ({ t, n, on, off }) => t === 'work' ? `${+on === 20 && +off === 10 ? 'Tabata' : TIMED[t][0]} ${on}/${off} s, ${plural(n, 'runda', 'rundy', 'rund')}` : t === 'time' ? `Na czas, ${plural(n, 'runda', 'rundy', 'rund')}` : `${TIMED[t][0]} ${n} min`
 export const planText = (items, i) => { const it = items[i], r = repText(it.reps, it.u); return timedOf(items, i) ? r : `${it.sets} × ${r}` }
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
 // Wynik obwodu: rundy i powtórzenia z ostatniej, niepełnej; sec to czas całości albo moment przerwania
-export const scoreText = ({ t, n, rounds, extra, sec }) => t === 'time' ? `${timedText({ t, n })}: ${rounds < n ? `zrobione ${rounds}, ` : ''}${mmss(sec)}`
+export const scoreText = ({ t, n, rounds, extra, sec, on, off, of }) => t === 'work' ? `${timedText({ t, n, on, off })}: ${rounds < of ? `zrobione ${rounds} z ${of}` : 'całość zrobiona'}` : t === 'time' ? `${timedText({ t, n })}: ${rounds < n ? `zrobione ${rounds}, ` : ''}${mmss(sec)}`
   : t === 'emom' ? `${timedText({ t, n })}: udane minuty ${rounds} z ${n}` : `${timedText({ t, n })}: ${plural(rounds, 'runda', 'rundy', 'rund')}${extra ? ` i ${extra} powt.` : ''}${sec ? `, przerwane po ${mmss(sec)}` : ''}`
-// Serie z obwodu. group: [{ w, r }] na jedną rundę; mins: ile minut EMOM minęło, missed: numery nieudanych
+// Serie z obwodu. group: [{ w, r }] na jedną rundę; mins: ile minut EMOM albo odcinków interwału minęło, missed: numery nieudanych
 export function circuitSets(group, t, { rounds = 0, extra = 0, mins = 0, missed = [] }) {
-  if (t === 'emom') return group.map((x, k) => Array.from({ length: mins }, (_, m) => m).filter((m) => m % group.length === k && !missed.includes(m)).map(() => ({ ...x })))
+  if (t === 'emom' || t === 'work') return group.map((x, k) => Array.from({ length: mins }, (_, m) => m).filter((m) => m % group.length === k && !missed.includes(m)).map(() => ({ ...x })))
   let left = extra
   return group.map((x) => { const part = Math.min(left, x.r); left -= part; return [...Array.from({ length: rounds }, () => ({ ...x })), ...(part ? [{ ...x, r: part }] : [])] })
 }
