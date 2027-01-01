@@ -1273,3 +1273,11 @@ test('zdjęcia posiłków: widzi trener, obcy nie, limit dnia i kasowanie po 60 
   for (let i = 0; i < 7; i++) await c.post('/my/dishes', { date, photo }); await c.post('/my/dishes', { date, photo }, 400); await c.del(`/my/dishes/${a.id}`); assert.equal((await c.get('/my/home')).dishes.length, 7)
   mem.run('UPDATE photos SET food_date = ? WHERE food_client = ?', back(61), id); await t.get('/leads'); assert.deepEqual((await c.get('/my/home')).dishes, [])
 })
+
+test('treningi do wyboru: widzą je wszyscy podopieczni tego trenera, a kopia w planie nic nie zmienia', async () => {
+  const { t, c, id } = await pair(), other = await pair(), open = { ...plan, open: true, days: [{ ...plan.days[0], name: 'Rozciąganie' }] }
+  const p = await t.post('/plans', { name: 'Na wyjazd', data: open }); await t.post('/plans', { name: 'Zwykły', data: plan })
+  const copy = await t.post('/plans', { name: 'Kopia', data: open, clientId: id }); assert.ok(copy.id)
+  const l = (await c.get('/my/home')).extras; assert.deepEqual(l.map((x) => [x.id, x.name, x.days[0].name, x.days[0].items.length]), [[p.id, 'Na wyjazd', 'Rozciąganie', 1]]); assert.deepEqual((await other.c.get('/my/home')).extras, [])
+  await t.put(`/plans/${p.id}`, { name: 'Na wyjazd', data: { ...open, open: false } }); assert.deepEqual((await c.get('/my/home')).extras, [])
+})

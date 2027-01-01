@@ -438,3 +438,4 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 @media (min-width: 700px) { .leads .rows li { grid-template-columns: minmax(0, 1fr) auto; align-items: center } .leads .rows .actions { margin: 0 } }
 .dishes { display: flex; gap: 10px; margin: 0 0 14px; padding: 2px 0; list-style: none; overflow-x: auto } .dishes li { position: relative; flex: none; width: 104px } .dishes .shot, .dishes img { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 14px } .dishes small { display: block; margin-top: 4px; color: var(--mute) }
 .dishes .iconbtn { position: absolute; top: 4px; right: 4px; width: 34px; height: 34px; min-height: 0; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff } .food .dishes { margin: 10px 0 0 }
+.openplan { margin: 0 0 16px } .rows .tag { justify-self: start; display: inline-block; margin-top: 4px }

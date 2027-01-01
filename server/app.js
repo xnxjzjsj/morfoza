@@ -598,7 +598,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const active = (t) => parse(db.get(`SELECT id, name, data, updated, since, held FROM ${t} WHERE client_id = ? AND active = 1`, u.id)) || null
     const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
+    const extras = db.all("SELECT id, name, data FROM plans WHERE trainer_id = ? AND client_id IS NULL AND json_extract(data, '$.open') = 1 ORDER BY name COLLATE NOCASE LIMIT 20", u.trainer_id).map((r) => { const { id, name, data } = timed(parse(r)); return { id, name, days: data.days.map(({ name, items }) => ({ name, items })) } })
     res.json({
+      extras,
       plan: shifted(timed(active('plans'))), diet: withFibre(active('diets')), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), dishes: dishesOf(u.id), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), photosDue: photosDue(u), cues: cuesOf(u.id), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać

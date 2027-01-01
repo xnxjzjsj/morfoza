@@ -52,6 +52,7 @@ export const weekDays = (v) => list(v, 'dni', 14).map(dow)
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
+  ...(d?.open === true && { open: true }), // szablon do wyboru: każdy podopieczny zacznie z niego trening, kiedy chce
   ...(d?.mine && { mine: date(d.mine) }), // tego dnia podopieczny sam wybrał dni tygodnia: może je zmienić, a wcześniejsze dni nie są opuszczone
   days: list(d?.days, 'dni', 14).map((day) => ({
     name: text(day.name, 'nazwa dnia'),
