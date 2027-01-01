@@ -19,6 +19,7 @@ export async function checkPassword(pw, stored) {
   return ok && !!stored
 }
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+export const feedKey = () => randomBytes(24).toString('hex')
 export const INVITE_MS = 14 * 864e5
 export const inviteCode = (length = 10) => Array.from({ length }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
 

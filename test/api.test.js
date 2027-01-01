@@ -1166,3 +1166,15 @@ test('pulpit: trenuje rzadziej niż zwykle, zanim zupełnie przestanie', async (
   db.run('DELETE FROM workouts WHERE client_id = ? AND date > ?', id, back(8)); assert.deepEqual(await slow(), []); w(2); assert.deepEqual(await slow(), [[2, 5]]) // tydzień ciszy to osobna sprawa
   db.run('UPDATE users SET away_from = ?, away_to = ? WHERE id = ?', back(20), back(16), id); assert.deepEqual(await slow(), []); db.run('UPDATE users SET away_from = NULL, away_to = NULL, start_date = ? WHERE id = ?', back(30), id); assert.deepEqual(await slow(), [])
 })
+
+test('kalendarz telefonu: tajny adres, spotkania i treningi z planu, unieważnienie', async () => {
+  const { t, c, id } = await pair(), read = async (feed) => { const r = await fetch(new URL(`/cal/${feed}.ics`, base)), x = await r.text(); return { s: r.status, x, h: r.headers, flat: x.replace(/\r\n /g, '') } }, dow = (k) => (new Date(back(-k) + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
+  await t.post('/plans', { name: 'P', clientId: id, active: true, data: { note: '', days: [{ name: 'Nogi, pośladki', dow: [dow(1)], items: [{ exerciseId: 1, name: 'SEKRETNE', sets: 3, reps: '8', rest: 90 }] }] } })
+  await t.post('/events', { clientId: id, title: 'Konsultacja żywieniowa, bardzo długa nazwa, żeby linia się zawinęła', date: back(-2), time: '18:00', minutes: 45 })
+  assert.equal((await c.get('/me')).feed, undefined); const { feed } = await c.put('/me/calendar', { on: true }); assert.match(feed, /^[0-9a-f]{48}$/); assert.equal((await c.get('/me')).feed, feed)
+  const r = await read(feed); assert.equal(r.s, 200); assert.match(r.h.get('content-type'), /^text\/calendar/); assert.equal(r.h.get('cache-control'), 'private, no-store'); assert.ok(r.x.split('\r\n').every((l) => Buffer.byteLength(l) <= 75))
+  assert.equal(r.flat.match(/SUMMARY:Nogi\\, pośladki/g).length, 4); assert.ok(r.flat.includes(`DTSTART;VALUE=DATE:${back(-1).replaceAll('-', '')}`)); assert.ok(r.flat.includes('SUMMARY:Konsultacja żywieniowa\\, bardzo')); assert.ok(!r.x.includes('SEKRETNE')); assert.equal(new Set(r.flat.match(/UID:.*/g)).size, 5)
+  const mine = (await t.put('/me/calendar', { on: true })).feed, tr = (await read(mine)).flat; assert.ok(tr.includes('(Klient)') && !tr.includes('Nogi')); assert.equal('feed' in await t.get(`/clients/${id}`), false)
+  await c.put('/my/away', { from: back(0), to: back(-10) }); assert.equal((await read(feed)).flat.match(/SUMMARY:Nogi/g).length, 2)
+  const next = (await c.put('/me/calendar', { on: true })).feed; assert.notEqual(next, feed); assert.equal((await read(feed)).s, 404); await c.put('/me/calendar', { on: false }); assert.equal((await read(next)).s, 404); assert.equal((await read('x')).s, 404)
+})

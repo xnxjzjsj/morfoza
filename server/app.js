@@ -8,7 +8,7 @@ import { privacyText } from './privacy.js'
 import { PAGES } from './pages.js'
 import { fillDemo } from './demo.js'
 import { DIETS, PLANS } from './templates.js'
-import { hashPassword, checkPassword, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
+import { hashPassword, checkPassword, feedKey, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
 import { countPacks } from './packs.js'
 
 const now = () => new Date().toISOString()
@@ -35,11 +35,14 @@ const utc = (date, time) => {
   const off = (at) => Date.parse(shown.format(at).replace(' ', 'T') + 'Z') - at
   return guess - off(guess - off(guess))
 }
-const ics = ({ uid, title, start, minutes }) => {
-  const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, ''), text = title.replace(/[\r\n]+/g, ' ').replace(/[\\;,]/g, '\\$&')
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Morfoza//PL', 'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(start + minutes * 6e4)}`, `SUMMARY:${text}`,
-    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
-}
+const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, ''), plain = (t) => t.replace(/[\r\n]+/g, ' ').replace(/[\\;,]/g, '\\$&')
+// Linie kalendarza mają najwyżej 75 bajtów, dalszy ciąg zaczyna się spacją
+const wrapped = (line) => { let out = '', n = 0; for (const ch of line) { const k = Buffer.byteLength(ch); if (n + k > 74) { out += '\r\n '; n = 1 } out += ch; n += k } return out }
+// Wpis z godziną (start, minutes) albo całodniowy (date), który nie zajmuje czasu
+const vevent = ({ uid, title, start, minutes, date, alarm }) => ['BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp(Date.now())}`,
+  ...(date ? [`DTSTART;VALUE=DATE:${date.replaceAll('-', '')}`, `DTEND;VALUE=DATE:${addDays(date, 1).replaceAll('-', '')}`, 'TRANSP:TRANSPARENT'] : [`DTSTART:${stamp(start)}`, `DTEND:${stamp(start + minutes * 6e4)}`]), `SUMMARY:${plain(title)}`,
+  ...(alarm ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${plain(title)}`, 'TRIGGER:-PT1H', 'END:VALARM'] : []), 'END:VEVENT']
+const ics = (list, head = []) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Morfoza//PL', ...head, ...list.flatMap(vevent), 'END:VCALENDAR', ''].map(wrapped).join('\r\n')
 
 export function createApp(db, { authLimit = 30, writeLimit = 400, registration = process.env.REGISTRATION !== 'closed', handoff = '', push = null, pushEndpoint, files = null, lookup = null } = {}) {
   const app = express()
@@ -59,6 +62,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const owner = () => db.get("SELECT * FROM users WHERE role = 'trainer' AND sandbox = 0 ORDER BY id LIMIT 1")
   for (const [path, html] of Object.entries(PAGES)) app.get(path, (req, res) => { res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.send(html(owner()?.contact || '')) })
 
+  // Kalendarz do telefonu: pobiera go Google albo Apple, bez logowania, więc kluczem jest długi, tajny adres
+  app.get('/cal/:file', limiter(120, 10 * 60e3), (req, res) => {
+    const key = req.params.file.match(/^([0-9a-f]{48})\.ics$/)?.[1], u = key && db.get('SELECT * FROM users WHERE feed = ? AND archived = 0 AND consent_off IS NULL', key)
+    if (!u) return res.status(404).type('text').send('Nie ma takiego kalendarza.')
+    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' }).send(feedOf(u))
+  })
   const api = express.Router()
   app.use('/api', api)
   api.use((req, res, next) => {
@@ -96,7 +105,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const faceOf = (id) => db.get('SELECT id FROM photos WHERE user_id = ?', id)?.id
   const me = (u) => ({
     id: u.id, role: u.role, name: u.name, email: u.email, recovery: u.role === 'trainer' ? !!u.recovery : undefined,
-    push: push?.key, muted: JSON.parse(u.muted), owner: u.role === 'trainer' && owner()?.id === u.id || undefined,
+    push: push?.key, muted: JSON.parse(u.muted), owner: u.role === 'trainer' && owner()?.id === u.id || undefined, feed: u.feed || undefined,
     trainer: u.trainer_id ? db.get('SELECT name FROM users WHERE id = ?', u.trainer_id).name : undefined,
     photo: faceOf(u.id), trainerPhoto: u.trainer_id ? faceOf(u.trainer_id) : undefined,
   })
@@ -205,6 +214,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (req.user.consent_off) throw new HttpError(403, 'Zgoda na przetwarzanie danych jest wycofana. Przywrócisz ją w zakładce Konto.')
     const jpeg = v.photo(req.body.photo, 2e5)
     res.json({ photo: db.tx(() => { db.run('DELETE FROM photos WHERE user_id = ?', req.user.id); return db.insert('photos', { user_id: req.user.id, jpeg }) }) })
+  })
+  // Włączenie, nowy adres (stary przestaje działać) albo wyłączenie
+  api.put('/me/calendar', (req, res) => {
+    const feed = req.body.on ? feedKey() : null
+    db.run('UPDATE users SET feed = ? WHERE id = ?', feed, req.user.id); res.json({ feed })
   })
   api.delete('/me/photo', (req, res) => { db.run('DELETE FROM photos WHERE user_id = ?', req.user.id); res.json({}) })
   api.post('/me/logout-others', (req, res) => res.json({ count: Number(endOthers(db, req).changes) }))
@@ -342,7 +356,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const col = req.user.role === 'trainer' ? 'trainer_id' : 'client_id'
     const e = db.get(`SELECT e.*, u.name AS client, t.name AS trainer FROM events e LEFT JOIN users u ON u.id = e.client_id JOIN users t ON t.id = e.trainer_id WHERE e.id = ? AND e.${col} = ?`, idOf(req.params.id), req.user.id) || missing()
     const who = req.user.role === 'trainer' ? e.client : e.trainer
-    attach(res, 'spotkanie.ics', 'text/calendar; charset=utf-8', ics({ uid: `spotkanie-${e.id}@morfoza`, title: who ? `${e.title} (${who})` : e.title, start: utc(e.date, e.time), minutes: e.minutes }))
+    attach(res, 'spotkanie.ics', 'text/calendar; charset=utf-8', ics([{ uid: `spotkanie-${e.id}@morfoza`, title: who ? `${e.title} (${who})` : e.title, start: utc(e.date, e.time), minutes: e.minutes, alarm: true }]))
   })
   // Blokada działa w obie strony, a zdejmuje ją ten, kto ją założył. Zgłoszenie dostaje właściciel aplikacji, razem z treścią wiadomości.
   const bit = (req) => req.user.role === 'trainer' ? 2 : 1
@@ -488,7 +502,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (req.body.given) db.run('UPDATE users SET consent = ?, consent_off = NULL WHERE id = ?', now(), u.id)
     else if (!u.consent_off) {
       db.tx(() => {
-        db.run('UPDATE users SET consent = NULL, consent_off = ? WHERE id = ?', now(), u.id)
+        db.run('UPDATE users SET consent = NULL, feed = NULL, consent_off = ? WHERE id = ?', now(), u.id)
         db.insert('messages', { client_id: u.id, from_trainer: 0, text: 'Wycofuję zgodę na przetwarzanie moich danych o zdrowiu i proszę o ich usunięcie.', sent: now() })
       })
       notify(u.trainer_id, 'Wycofana zgoda', `Od: ${u.name}`, `/podopieczni/${u.id}`, `zgoda-${u.id}`)
@@ -525,6 +539,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Nazwisk innych zapisanych osób nie wysyłamy, tylko liczbę wolnych miejsc
   const openSlots = (u) => slotsOf(u.trainer_id, day(), day(60)).filter((s) => !s.busy && (!s.tag || s.tag === u.tag) && untilStart(s) > 0 && !s.people.some((p) => p.id === u.id) && (s.seats > 1 || !s.people.length)).slice(0, 80)
     .map((s) => ({ id: s.id, title: s.title, date: s.date, time: s.time, minutes: s.minutes, seats: s.seats, free: Math.max(0, s.seats - s.people.length), cutoff: s.cutoff }))
+  // Spotkania od miesiąca wstecz, a u podopiecznego także treningi ze stałym dniem na cztery tygodnie naprzód. Same nazwy, bez ćwiczeń i wyników.
+  const feedOf = (u) => {
+    const trainer = u.role === 'trainer', list = db.all(`SELECT e.id, e.title, e.date, e.time, e.minutes, c.name AS client FROM events e LEFT JOIN users c ON c.id = e.client_id WHERE e.${trainer ? 'trainer_id' : 'client_id'} = ? AND e.date >= ? AND e.answer NOT IN ('no', 'ask') ORDER BY e.date, e.time LIMIT 1000`, u.id, day(-30))
+      .map((e) => ({ uid: `spotkanie-${e.id}@morfoza`, title: trainer && e.client ? `${e.title} (${e.client})` : e.title, start: utc(e.date, e.time), minutes: e.minutes }))
+    const plan = !trainer && db.get('SELECT data, moves FROM plans WHERE client_id = ? AND active = 1', u.id), moves = plan ? movesOf(plan) : []
+    if (plan) for (let k = 0; k < 28; k++) { const date = day(k); if (!(u.away_from <= date && u.away_to >= date)) JSON.parse(plan.data).days.forEach((x, n) => { if (onDay(x, date, moves)) list.push({ uid: `trening-${date}-${n}-${u.id}@morfoza`, title: x.name, date }) }) }
+    return ics(list, ['X-WR-CALNAME:Morfoza', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'])
+  }
   my.get('/home', (req, res) => {
     const u = req.user
     const timed = (p) => { if (p) { const unit = units(); p.data.days = p.data.days.map((x) => ({ ...x, items: x.items.map(unit) })) } return p }
@@ -897,7 +919,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, reminded_on, missed, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, reminded_on, missed, feed, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({

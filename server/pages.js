@@ -25,6 +25,7 @@ export const PAGES = {
 <li>Osoba prowadząca aplikację: zgłoszenia, które wyślesz, razem ze zgłoszoną wiadomością, oraz uwagi o aplikacji z typem telefonu.</li>
 <li>Dostawcy, którzy przechowują dane na nasze zlecenie, na serwerach w Unii Europejskiej: Render (serwer) i Backblaze (kopie zapasowe, zdjęcia i nagrania).</li>
 <li>Producent Twojej przeglądarki lub telefonu (na przykład Google albo Apple), który dostarcza powiadomienia. Treść jest po drodze zaszyfrowana.</li>
+<li>Dostawca Twojego kalendarza (na przykład Google albo Apple), ale tylko wtedy, gdy włączysz „Kalendarz w telefonie” i dodasz tam swój adres. Widzi nazwy i godziny spotkań oraz nazwy treningów.</li>
 <li>Open Food Facts dostaje sam numer kodu kreskowego, bez informacji, kto pyta.</li></ul>
 <h2>Bezpieczeństwo</h2><p>Dane przesyłamy wyłącznie szyfrowanym połączeniem. Hasła nie da się odczytać z bazy. Każdy trener widzi tylko swoich podopiecznych.</p>
 <h2>Jak długo</h2><p>Dane trzymamy do końca współpracy albo do usunięcia konta. Po usunięciu znikają od razu z aplikacji, a w ciągu kilku dni z kopii zapasowych. Trener zachowuje tylko listę opłaconych płatności, bo wymagają jej przepisy podatkowe.</p>
