@@ -213,6 +213,8 @@ export const repText = (r, u) => u && !/[a-z]/i.test(r) ? `${r} ${u}` : `${r}`
 export const setText = (s, u) => { const about = [SIDE[s.side]?.[1], setInfo(s)].filter(Boolean).join(', '); return (s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)) + (about && ` (${about})`) }
 // Wiele takich samych serii pod rząd, jak w obwodzie, zapisujemy raz
 export const setsText = (sets, u) => sets.map((s) => setText(s, u)).reduce((l, x) => { if (l.at(-1)?.x === x) l.at(-1).n++; else l.push({ x, n: 1 }); return l }, []).map(({ x, n }) => n > 4 ? `${x} (${plural(n, 'seria', 'serie', 'serii')})` : Array(n).fill(x).join(', ')).join(', ')
+// Ten sam ciężar we wszystkich seriach wystarczy napisać raz: 52,5 kg × 7, 7, 6
+export const shortSets = (sets, u) => !u && sets.length > 1 && sets.every((s) => s.w > 0 && s.w === sets[0].w && !s.t && !s.side) ? `${nf(sets[0].w, 2)} kg × ${sets.map((s) => s.r).join(', ')}` : setsText(sets, u)
 export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {

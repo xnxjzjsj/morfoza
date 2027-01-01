@@ -1052,6 +1052,19 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (reply && !w.reply) notify(w.client_id, 'Trener skomentował trening', w.day, `/trening#trening-${w.id}`, `komentarz-${w.id}`)
     res.json({})
   })
+  // Do edytora planu: ostatni wynik w każdym ćwiczeniu i to, na co ta osoba zamieniła ćwiczenie z planu
+  api.get('/clients/:id/last', (req, res) => {
+    const last = {}, swaps = {}, met = new Set()
+    for (const w of db.all('SELECT date, items, pain FROM workouts WHERE client_id = ? ORDER BY date DESC, id DESC LIMIT 60', clientOf(req, req.params.id).id)) {
+      const pain = JSON.parse(w.pain || '[]')
+      for (const i of JSON.parse(w.items)) {
+        const sets = v.real(i.sets), plan = i.was || i.name
+        if (sets.length) last[i.exerciseId] ??= { date: w.date, sets, ...(pain.includes(i.name) && { pain: true }) }
+        if (!met.has(plan)) { met.add(plan); if (i.was) swaps[plan] = { date: w.date, name: i.name } }
+      }
+    }
+    res.json({ last, swaps })
+  })
   // Kto czeka na odpowiedź, od najdłużej czekającej osoby: po wysłaniu jednej trener przechodzi prosto do następnej
   api.get('/reports/waiting', (req, res) => res.json(db.all('SELECT u.id, u.name, MIN(r.date) AS date FROM reports r JOIN users u ON u.id = r.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND r.replied IS NULL GROUP BY u.id ORDER BY date, u.id', req.user.id)))
   api.put('/reports/:id/reply', (req, res) => {

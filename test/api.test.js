@@ -1203,3 +1203,11 @@ test('wykonane serie na partię: ten tydzień obok średniej z poprzednich', asy
   assert.deepEqual(muscleSets([w(0, [1, 4]), w(6, [1, 2], [9, 1])], lib, today), [{ m: 'Nogi', now: 6, was: null }, { m: 'Inne', now: 1, was: null }])
   assert.deepEqual(muscleSets([w(0, [1, 4]), w(7, [1, 3], [2, 6]), w(14, [1, 3]), w(20, [2, 2]), w(40, [2, 50])], lib, today), [{ m: 'Nogi', now: 4, was: 3 }, { m: 'Plecy', now: 0, was: 4 }])
 })
+
+test('edytor planu: ostatni wynik i zamiana tej osoby', async () => {
+  const { t, c, id } = await pair(), ex = await t.get('/exercises'), [a, b, z] = ex.filter((x) => !x.unit), other = await pair(), item = (x, ...sets) => ({ exerciseId: x.id, name: x.name, sets })
+  const go = (n, uid, items, more) => c.post('/my/workouts', { uid, date: back(n), day: 'A', items, seconds: 600, ...more })
+  await go(5, 'ostatni-wynik-1', [item(a, { w: 50, r: 8 }), item(b, { w: 20, r: 10 })]); await go(2, 'ostatni-wynik-2', [item(a, { w: 20, r: 8, t: 'w' }, { w: 55, r: 6 }), { ...item(z, { w: 30, r: 9 }), was: b.name }], { pain: [a.name] })
+  const r = await t.get(`/clients/${id}/last`); assert.deepEqual(r.last[a.id], { date: back(2), sets: [{ w: 55, r: 6 }], pain: true }); assert.deepEqual(r.last[b.id].date, back(5)); assert.deepEqual(r.swaps, { [b.name]: { date: back(2), name: z.name } })
+  await go(1, 'ostatni-wynik-3', [item(b, { w: 22, r: 10 })]); assert.deepEqual((await t.get(`/clients/${id}/last`)).swaps, {}); await other.t.get(`/clients/${id}/last`, 404)
+})
