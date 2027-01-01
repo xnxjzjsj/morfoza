@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { nf } from './lib.js'
-import { Avatar, Icon, MenuBtn } from './ui.jsx'
+import { dDay, iso, nf } from './lib.js'
+import { Avatar, Head, Icon } from './ui.jsx'
 
 // Przestrzenne ikony kafelków. Kolory podaje rola (--i1, --i2, --i3), a wspólne przejścia barw rysuje raz <Paints />.
 const A = 'url(#ia)', B = 'url(#ib)', K = 'url(#ik)', W = 'url(#iw)'
@@ -31,29 +30,17 @@ export const Paints = () => <svg className="paints" width="0" height="0" aria-hi
   <linearGradient id="ik" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stopColor="#5d6575" /><stop offset=".45" stopColor="#272b35" /><stop offset="1" stopColor="#0c0e12" /></linearGradient>
   <linearGradient id="iw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".75" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs></svg>
 export const Art = ({ n, size = 42 }) => <svg className="art" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">{ART[n]}</svg>
-// Kafelki: [adres, ikona, podpis, plakietka]
-export const Tiles = ({ list, label, className = '', children }) => <nav className={'tiles ' + className} aria-label={label}>{list.map(([to, n, l, badge]) => <Link key={to} to={to}><Art n={n} /><span>{l}</span>{badge > 0 && <b className="count">{badge}<span className="sr"> do sprawdzenia</span></b>}</Link>)}{children}</nav>
-
 export function Ring({ value, size = 52, tone, children }) {
   const v = Math.round(Math.max(0, Math.min(1, value || 0)) * 100)
   return <span className="ring" style={{ width: size, height: size, '--tone': tone }}><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17.500" />{v > 0 && <circle className="on" cx="20" cy="20" r="17.500" pathLength="100" strokeDasharray={`${v} 100`} />}</svg><b className="num">{children ?? `${v}%`}</b></span>
 }
-// Czarny kwadratowy przycisk u góry strony głównej
-export const Key = ({ n, label, count, to, onClick }) => { const inside = <><Icon n={n} size={20} />{count > 0 && <b className="count">{count}</b>}</>, name = count > 0 ? `${label}: ${count}` : label; return to ? <Link className="key" to={to} aria-label={name}>{inside}</Link> : <button type="button" className="key" aria-label={name} onClick={onClick}>{inside}</button> }
-export const Top = ({ name, photo, line, children }) => <><div className="topbar">{children}<MenuBtn /></div>
-  <header className="hello"><h1>{name},<small>{line}</small></h1><Link to="/konto" aria-label="Konto"><Face name={name} photo={photo} /></Link></header></>
+// Nagłówek strony głównej: data, duże zdanie z imieniem w kolorze, dzwonek i zdjęcie
+export const Hello = ({ date, say, name, photo, count, bell, onBell, children }) => <header className="hello"><div><p>{dDay(date || iso())}</p><h1>{children || <>{say}, <em>{name}.</em></>}</h1></div><span><button type="button" className="key" aria-label={count > 0 ? `${bell}: ${count}` : bell} onClick={onBell}><Icon n="bell" size={22} />{count > 0 && <b className="count">{count}</b>}</button><Link to="/konto" aria-label="Konto"><Face name={name} photo={photo} /></Link></span></header>
+// Strona „Więcej”. Wiersz: [adres, ikona, tytuł, opis, plakietka]
+export const Hub = ({ title, who, groups, children }) => <div className="hub"><Head title={title} />{who && <section className="panel coach"><Face name={who.name} photo={who.photo} /><span><b>{who.name}</b><small>{who.text}</small></span>{who.to && <Link className="btn accent" to={who.to}><Icon n="chat" size={18} /> Napisz{who.unread > 0 && ` (${who.unread})`}</Link>}</section>}
+  {groups.map(([g, list]) => <section key={g} aria-label={g}><h2 className="sec">{g}</h2><nav className="panel flush menu" aria-label={g}>{list.map(([to, n, l, text, badge]) => <Link key={to} to={to}><Art n={n} size={30} /><span><b>{l}</b><small>{text}</small></span>{badge > 0 && <b className="count">{badge}<span className="sr"> do sprawdzenia</span></b>}<Icon n="right" size={16} /></Link>)}</nav></section>)}{children}</div>
 export const Face = ({ big, ...p }) => <Avatar {...p} className={'face' + (big ? ' big' : '')} />
 
-// Czarne karty przewijane na boki; strzałki dla myszy i klawiatury
-export function Reel({ label, children }) {
-  const box = useRef(), [edge, setEdge] = useState([true, true]), cards = children.flat().filter(Boolean)
-  const look = () => { const b = box.current; if (b) setEdge((o) => { const n = [b.scrollLeft < 8, b.scrollLeft > b.scrollWidth - b.clientWidth - 8]; return n[0] === o[0] && n[1] === o[1] ? o : n }) }
-  useEffect(() => { look(); const o = new ResizeObserver(look); o.observe(box.current); return () => o.disconnect() }, [cards.length])
-  const go = (way) => { const b = box.current; b.scrollBy({ left: way * (b.firstElementChild.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
-  return <section className="reel" aria-label={label}><div className="track" ref={box} onScroll={look}>{cards}</div>
-    {!edge[0] && <button type="button" className="notch back-one" aria-label="Poprzednia karta" onClick={() => go(-1)}><Icon n="left" size={16} /></button>}{!edge[1] && <button type="button" className="notch" aria-label="Następna karta" onClick={() => go(1)}><Icon n="right" size={16} /></button>}</section>
-}
-export const Card = ({ title, aside, className = '', children, foot }) => <article className={'card dark ' + className}><header><h2>{title}</h2>{aside}</header><div className="mid">{children}</div>{foot && <footer>{foot}</footer>}</article>
 const NUT = [['p', 'B', 'białko'], ['f', 'T', 'tłuszcz'], ['c', 'W', 'węglowodany']]
 // Zjedzone dziś makroskładniki na tle całego dnia
 export const Nutrients = ({ now, all }) => NUT.map(([k, s, l]) => <span key={k} className="nut" style={{ '--tone': `var(--${k})` }}><Ring value={now[k] / (all[k] || 1)} size={36}>{s}</Ring><small className="num"><span className="sr">{l}: </span>{nf(now[k], 0)}/{nf(all[k], 0)}</small></span>)

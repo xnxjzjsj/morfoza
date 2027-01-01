@@ -13,7 +13,7 @@ const HOW = [['lift', 'Trening', 'Dotknij „Zacznij trening”. Przy każdej se
 export const HowTo = ({ onClose }) => <Modal title="Jak korzystać z Morfozy" onClose={onClose}><ul className="howto">{HOW.map(([n, t, s]) => <li key={t}><span className="chip"><Icon n={n} size={18} /></span><span><b>{t}</b><small>{s}</small></span></li>)}</ul><div className="actions"><button type="button" className="btn primary" onClick={onClose}>Rozumiem</button></div></Modal>
 export function Help() { const [open, setOpen] = useState(false); return <section className="panel"><h2>Pomoc</h2><p className="muted">Krótka ściąga: trening, dieta, nawyki, raport i czat.</p><div className="actions start gap"><button type="button" className="btn" onClick={() => setOpen(true)}>Jak korzystać z Morfozy</button></div>{open && <HowTo onClose={() => setOpen(false)} />}</section> }
 
-const KEY = 'morfoza-kroki', toWeigh = () => { const x = document.querySelector('.weigh input'); x?.closest('.card').scrollIntoView({ block: 'center', inline: 'start' }); x?.focus({ preventScroll: true }) }
+const KEY = 'morfoza-kroki', toWeigh = () => { const x = document.querySelector('.weigh input'); x?.closest('li').scrollIntoView({ block: 'center' }); x?.focus({ preventScroll: true }) }
 // Trzy treningi za sobą albo dwa raporty: to już nie początek
 export const isNew = (d) => d.workouts.length < 3 && d.reports.length < 2
 export function FirstSteps({ d }) {

@@ -24,7 +24,7 @@ export function fillDemo(db, { pass, sandbox = 0, mail = (x) => x }) {
       ['Piotr Sadowski', 'piotr@demo.pl', 'Zdrowe plecy i lepsza kondycja', 42, 97.4, 94.6, 50, -3, -1, false],
     ]
     people.forEach(([name, email, goal, ago, from, to, squat, lastW, lastR, replied], k) => {
-      const id = db.insert('users', { role: 'client', name, email: mail(email), pass, goal, trainer_id: t, tag: ['Online', 'Siłownia', 'Online', 'Siłownia'][k], consent: pass && new Date(Date.now() - ago * 864e5).toISOString(), start_date: day(-ago), weekly: 3, goal_kg: [68, 90][k] ?? null, ...(k === 3 && { intake: JSON.stringify({ sex: 'm', born: 1984, cm: 182, level: 'mid', place: 'gym', active: 1.375, days: 3, goal: 'Przestać narzekać na plecy i schudnąć kilka kilo.', health: 'Przepuklina L5/S1, w tej chwili bez bólu.', food: 'Nie jem ryb.', gear: '', more: '', date: day(-ago) }) }), phone: `500 100 20${k}`, health: k === 3 ? 'Przepuklina L5/S1. Bez martwego ciągu z ziemi, zgoda lekarza na trening siłowy.' : '' })
+      const id = db.insert('users', { role: 'client', name, email: mail(email), pass, goal, trainer_id: t, tag: ['Redukcja', 'Siła', 'Redukcja', 'Zdrowie'][k], consent: pass && new Date(Date.now() - ago * 864e5).toISOString(), start_date: day(-ago), weekly: 3, goal_kg: [68, 90][k] ?? null, ...(k === 3 && { intake: JSON.stringify({ sex: 'm', born: 1984, cm: 182, level: 'mid', place: 'gym', active: 1.375, days: 3, goal: 'Przestać narzekać na plecy i schudnąć kilka kilo.', health: 'Przepuklina L5/S1, w tej chwili bez bólu.', food: 'Nie jem ryb.', gear: '', more: '', date: day(-ago) }) }), phone: `500 100 20${k}`, health: k === 3 ? 'Przepuklina L5/S1. Bez martwego ciągu z ziemi, zgoda lekarza na trening siłowy.' : '' })
       const data = k === 2 ? beginner : fbw
       doc('plans', k === 2 ? 'Start na siłowni' : 'FBW 3× w tygodniu', data, id)
       if (k !== 1) doc('diets', 'Redukcja 1800 kcal', reduction, id)
@@ -53,16 +53,12 @@ export function fillDemo(db, { pass, sandbox = 0, mail = (x) => x }) {
       for (let m = 2; m >= 0; m--) if (m * 30 < ago) db.insert('payments', { trainer_id: t, client_id: id, title: 'Prowadzenie online, miesiąc', amount: 34900 + k * 5000, due: day(-m * 30 - 3 + (m ? 0 : k * 3)), paid: m || k === 1 ? day(-m * 30 - 3) : null })
       db.insert('messages', { client_id: id, from_trainer: 1, text: 'Hej! Plan jest już w aplikacji. Daj znać, jeśli coś będzie niejasne.', sent: at(-6), read: 1 })
       db.insert('messages', { client_id: id, from_trainer: 0, text: ['Czy w piątek mogę zamienić wykroki na suwnicę?', 'Dzięki, wszystko jasne.', 'Przepraszam za ciszę, wracam w poniedziałek.', 'Super, dziękuję!'][k], sent: at(-1, 16 + k % 3), read: k === 0 || k === 2 ? 0 : 1 })
-      db.insert('events', { trainer_id: t, client_id: id, title: ['Konsultacja wideo', 'Trening w klubie', 'Konsultacja wideo', 'Trening w klubie'][k], date: day(k), time: ['17:00', '18:30', '12:00', '08:00'][k], minutes: k % 2 ? 60 : 30 })
+      db.insert('events', { trainer_id: t, client_id: id, title: ['Konsultacja wideo', 'Omówienie techniki', 'Konsultacja wideo', 'Omówienie techniki'][k], date: day(k), time: ['17:00', '18:30', '12:00', '08:00'][k], minutes: k % 2 ? 60 : 30 })
       if (k === 0) for (const [title, text, url] of [['Jak zacząć', 'Raport wysyłaj w dniu terminu, najlepiej rano.\nWagę zapisuj po przebudzeniu, przed śniadaniem.\nGdy coś boli, przerwij ćwiczenie i napisz na czacie.', ''], ['Zakupy na redukcji', 'Połowa wózka to warzywa i owoce. Do tego chude mięso, ryby, nabiał i produkty zbożowe z pełnego ziarna. Gotową listę zakupów masz w zakładce Dieta.', '']]) { const m = db.insert('materials', { trainer_id: t, title, text, url, updated: at(-20) }); if (title === 'Jak zacząć') db.insert('material_reads', { material_id: m, client_id: id, at: at(-19) }) }
       if (k === 0) db.insert('notes', { client_id: id, text: 'Pracuje zmianowo, treningi najlepiej planować na rano.', created: at(-30) })
     })
-    // Tomasz ma pakiet, z którego coś już wykorzystał
     const tom = db.get("SELECT id FROM users WHERE trainer_id = ? AND name LIKE 'Tomasz%'", t)
-    if (tom) { db.insert('packs', { trainer_id: t, client_id: tom.id, total: 10, start: day(-28), until: day(60) }); for (const n of [-21, -14, -7]) db.insert('events', { trainer_id: t, client_id: tom.id, title: 'Trening w klubie', date: day(n), time: '18:30', minutes: 60 }) }
-    // Wyzwanie z trzema osobami; Anna jeszcze nie dołączyła, żeby było co pokazać
-    const ch = db.insert('challenges', { trainer_id: t, name: 'Aktywny miesiąc', about: 'Liczy się każdy zapisany trening.', kind: 'workouts', unit: '', goal: 30, tag: '', start: day(-20), end: day(7) })
-    for (const [i, u] of db.all("SELECT id, name FROM users WHERE trainer_id = ? AND name NOT LIKE 'Anna%' ORDER BY id", t).entries()) db.insert('challenge_members', { challenge_id: ch, client_id: u.id, nick: [u.name.split(' ')[0], 'Żelazna Ola', 'Piotrek'][i] || u.name.split(' ')[0], joined: at(-19) })
+    if (tom) { for (const n of [-21, -14, -7]) db.insert('events', { trainer_id: t, client_id: tom.id, title: 'Omówienie techniki', date: day(n), time: '18:30', minutes: 60 }) }
     db.insert('users', { role: 'client', name: 'Ewa Lis', goal: 'Powrót do formy po przerwie', trainer_id: t, start_date: day(), invite: inviteCode(), invite_until: Date.now() + INVITE_MS })
   })
 }

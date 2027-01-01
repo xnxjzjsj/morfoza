@@ -1,3 +1,4 @@
+import { paint } from './color.js'
 import '@fontsource-variable/geist'
 import './styles.css'
 import { useEffect, useState } from 'react'
@@ -81,6 +82,7 @@ function App() {
   // Barwa aplikacji zależy od roli: podopieczny na zielono, trener na niebiesko. Pasek stanu telefonu ma kolor góry ekranu.
   const { pathname } = useLocation(), role = user?.role || ''
   useEffect(() => { document.documentElement.dataset.role = role; document.querySelector('meta[name=theme-color]')?.setAttribute('content', barColor(!role ? ['#050607', '#050607'] : role === 'client' && pathname.startsWith('/trening/') ? ['#3a4150', '#3a4150'] : pathname === '/' ? ['#f4f5f9', '#0b0c0f'] : ['#ffffff', '#1b1d23'])) }, [role, pathname])
+  useEffect(() => paint(user?.color), [user?.color])
   useEffect(() => { check(); const out = expired; window.addEventListener('logged-out', out); return () => window.removeEventListener('logged-out', out) }, [])
   // Zgoda na powiadomienia należy do urządzenia, a wysyłka do sesji: po każdym zalogowaniu łączymy je na nowo
   useEffect(() => { if (user?.push) pushSync(user.push).catch(() => {}) }, [user?.id, user?.push])

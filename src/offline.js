@@ -102,13 +102,14 @@ export function useEdits(userId, reload, onReject) {
 export const withEdits = (d, list) => list.reduce((d, { path, body }) => {
   const { date } = body, put = (l, row) => [...(l || []).filter((x) => x.date !== date), ...(row ? [row] : [])].sort((a, b) => a.date.localeCompare(b.date))
   if (path === '/my/weight') return { ...d, weights: put(d.weights, body.value === '' ? null : { date, value: Number(body.value) }) }
+  if (path === '/my/mood') return { ...d, moods: put(d.moods, body.sleep || body.energy || body.mood ? { date, sleep: body.sleep, energy: body.energy, mood: body.mood } : null) }
+  if (path.startsWith('/my/goals/')) return { ...d, goals: d.goals?.map((g) => path === `/my/goals/${g.id}` ? { ...g, value: Number(body.value) } : g) }
   if (path === '/my/food') return { ...d, food: put(d.food, body.text.trim() || body.items?.length ? { date, text: body.text.trim(), items: body.items || [] } : null).reverse() }
   if (path === '/my/supps') {
     const all = [...new Set((d.diet?.data.supps || []).map(suppKey))], done = (d.supps?.find((x) => x.date === date)?.done || []).filter((x) => x !== body.supp && all.includes(x))
     return all.includes(body.supp) ? { ...d, supps: put(d.supps, { date, total: all.length, done: body.on ? [...done, body.supp] : done }) } : d
   }
   if (path.startsWith('/my/cues/')) return { ...d, cues: { ...d.cues, [path.slice(9)]: body.text.trim() } }
-  if (path.startsWith('/my/challenges/')) return { ...d, challenges: d.challenges?.map((c) => path === `/my/challenges/${c.id}/log` ? { ...c, logs: { ...c.logs, [date]: body.value }, rows: c.rows.map((r) => r.me ? { ...r, value: r.value - (c.logs[date] || 0) + body.value } : r) } : c) }
   if (path.startsWith('/my/tasks/')) return { ...d, tasks: d.tasks?.map((t) => path === `/my/tasks/${t.id}` ? { ...t, done: body.on ? t.done || new Date().toISOString() : null } : t) }
   if (path === '/my/meals') {
     if (d.diet?.id !== body.diet) return d

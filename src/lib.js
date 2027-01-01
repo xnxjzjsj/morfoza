@@ -40,6 +40,7 @@ export const toDate = (s) => new Date(s.length === 10 ? s + 'T12:00:00' : s)
 export const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d) }
 const fmt = (o) => { const f = new Intl.DateTimeFormat('pl-PL', o); return (s) => f.format(toDate(s)) }
 export const dShort = fmt({ day: 'numeric', month: 'short' }), dLong = fmt({ day: 'numeric', month: 'long', year: 'numeric' }), dWeek = fmt({ weekday: 'long', day: 'numeric', month: 'long' }), dTime = fmt({ hour: '2-digit', minute: '2-digit' }), dMonth = fmt({ month: 'long', year: 'numeric' })
+export const dDay = (s) => { const x = toDate(s).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }); return x[0].toUpperCase() + x.slice(1) }
 export const daysFrom = (s) => Math.round((toDate(iso()) - toDate(s)) / 864e5)
 export function ago(s) {
   if (!s) return 'jeszcze nie'
@@ -105,7 +106,6 @@ export function postpone(s, at) {
 }
 // Terminy, na które podopieczni zapisują się sami
 export const CUTOFF = [[0, 'do rozpoczęcia'], [2, 'do 2 godzin przed'], [12, 'do 12 godzin przed'], [24, 'do 24 godzin przed'], [48, 'do 48 godzin przed']]
-export const seatsText = (free) => plural(free, 'wolne miejsce', 'wolne miejsca', 'wolnych miejsc')
 // Rodzaje serii; rozgrzewkowe nie liczą się do objętości, rekordów i podpowiedzi
 export const SET_KINDS = { w: ['R', 'Rozgrzewkowa', 'Nie liczy się do rekordów, objętości i podpowiedzi ciężaru.', 'rozgrzewka'], d: ['D', 'Drop set', 'Od razu po poprzedniej serii, z mniejszym ciężarem.', 'drop set'], f: ['U', 'Do upadku', 'Aż kolejne powtórzenie nie wyjdzie.', 'do upadku'] }
 export const real = (sets) => sets.filter((s) => s.t !== 'w')

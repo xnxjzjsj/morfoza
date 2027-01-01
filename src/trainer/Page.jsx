@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ago, del, put, useApi } from '../lib.js'
+import { COLORS } from '../color.js'
 import { Field, formData, Icon, useAction, useAsk } from '../ui.jsx'
 
 // Strona dla osób, które dopiero chcą zacząć: trener wrzuca link na Instagram albo wysyła go znajomym
@@ -22,4 +23,10 @@ export function Leads({ q, onAdd }) {
   return <section className="panel leads"><h2>Chcą zacząć ({list.length})</h2><ul className="rows">{list.slice(0, all ? undefined : 3).map((l) => <li key={l.id}><div><b>{l.name}</b><small>{ago(l.created.slice(0, 10))}</small>{l.text && <p className="pre">{l.text}</p>}<p className="leadto">{l.email && <a href={`mailto:${l.email}`}>{l.email}</a>}{l.phone && <a href={`tel:${l.phone.replace(/[^+\d]/g, '')}`}>{l.phone}</a>}</p></div>
     <div className="actions start gap"><button className="btn small primary" onClick={() => onAdd(l)}><Icon n="plus" size={16} /> Dodaj</button><button className="btn small" disabled={busy} onClick={async () => { if (await ask(`Usunąć zgłoszenie? ${l.name} nie dostanie żadnej wiadomości.`, 'Usuń')) run(() => del(`/leads/${l.id}`).then(q.reload), 'Usunięto zgłoszenie') }}>Usuń</button></div></li>)}</ul>
     {list.length > 3 && !all && <button className="link" onClick={() => setAll(true)}>Pokaż wszystkie</button>}<p className="muted">Zgłoszenia znikają same po 90 dniach.</p></section>
+}
+// Barwa aplikacji u trenera i u wszystkich jego podopiecznych
+export function ColorPick({ user, setUser }) {
+  const [run, busy] = useAction(), own = user.color && !COLORS.some(([c]) => c === user.color), set = (color) => run(() => put('/color', { color }).then(() => setUser({ ...user, color })), 'Zmieniono kolor')
+  return <section className="panel" id="kolor"><h2>Kolor aplikacji</h2><p className="muted">Twój i wszystkich podopiecznych.</p><div className="colors" role="group" aria-label="Kolor">{COLORS.map(([c, l]) => <button type="button" key={l} disabled={busy} aria-pressed={(user.color || '') === c} aria-label={l} title={l} style={{ '--c1': c || '#2b7bf0', '--c2': c || '#1fae68' }} onClick={() => set(c)}>{(user.color || '') === c && <Icon n="check" size={18} />}</button>)}
+    <label className={'btn small' + (own ? ' on' : '')}><input type="color" key={user.color} defaultValue={user.color || '#2b7bf0'} aria-label="Własny kolor" ref={(x) => { if (x) x.onchange = () => set(x.value) }} /> Własny</label></div></section>
 }

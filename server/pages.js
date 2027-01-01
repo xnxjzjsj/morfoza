@@ -22,7 +22,7 @@ export const PAGES = {
 <li><b>Technicznie:</b> plik cookie, który utrzymuje zalogowanie, adres powiadomień, jeśli je włączysz, oraz adres IP używany przez chwilę do ochrony przed nadużyciami.</li></ul>
 <h2>Aparat i mikrofon</h2><p>Aplikacja prosi o nie dopiero wtedy, gdy robisz zdjęcie, nagrywasz wiadomość albo skanujesz kod z opakowania. Obraz ze skanera nie opuszcza telefonu.</p>
 <h2>Po co i na jakiej podstawie</h2><p>Żeby trener mógł ułożyć plan i dietę, śledzić postępy, rozmawiać z Tobą i rozliczać współpracę. Podstawą jest umowa, a dla danych o zdrowiu Twoja wyraźna zgoda, którą wycofasz w każdej chwili w zakładce Konto.</p>
-<h2>Kto ma dostęp</h2><ul><li>Twój trener. Inni podopieczni widzą tylko Twój pseudonim i wynik w wyzwaniu, i to dopiero, gdy do niego dołączysz.</li>
+<h2>Kto ma dostęp</h2><ul><li>Twój trener. Inni podopieczni niczego o Tobie nie widzą.</li>
 <li>Osoba prowadząca aplikację: zgłoszenia, które wyślesz, razem ze zgłoszoną wiadomością, oraz uwagi o aplikacji z typem telefonu.</li>
 <li>Dostawcy, którzy przechowują dane na nasze zlecenie, na serwerach w Unii Europejskiej: Render (serwer) i Backblaze (kopie zapasowe, zdjęcia i nagrania).</li>
 <li>Producent Twojej przeglądarki lub telefonu (na przykład Google albo Apple), który dostarcza powiadomienia. Treść jest po drodze zaszyfrowana.</li>

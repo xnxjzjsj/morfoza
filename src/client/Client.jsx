@@ -1,11 +1,11 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { groupsOfItems, postpone, planText, timedOf, timedText, tempoText, missedOn, nextOn, blankSets, addSet, dropLast, prevOf, setCount, setLabel, PARTS, partAt, real, SET_KINDS, active, seen, perWeek, dowText, alike, setLoad, repText, UNIT_HEAD, UNITS, appBadge, daysIn, del, dLong, newId, nextDay, nextLoad, dWeek, iso, marks, MEASURES, nf, plural, post, put, SCORES, SIDES, tabTop, toJpeg, useApi, planWeek } from '../lib.js'
-import { BackBtn, MenuCtx, Modal, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useTitle, useToast } from '../ui.jsx'
-import { Art, Ring } from '../look.jsx'
-import { Coach, Habits, LIB, MeetingsPage, Payments, resumable, Supps, Today } from './Home.jsx'
+import { BackBtn, Modal, NavCtx, Tabs, useAsk, Consent, Empty, Field, formData, Head, Icon, Load, More, useAction, useTitle, useToast } from '../ui.jsx'
+import { Ring } from '../look.jsx'
+import { Extras, LIB, resumable, Today, trainNow } from './Home.jsx'
+import { Habits, MeetingsPage, Payments, Supps } from './Pages.jsx'
 import { Demo, Figure, figureOf, Thumb } from '../Figure.jsx'
-import { Challenges } from '../Challenge.jsx'
 import { copy, later, SaveCtx, store, useEdits, useQueue, withEdits } from '../offline.js'
 import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
@@ -14,6 +14,7 @@ import { Circuit } from './Circuit.jsx'
 import { Afterwards } from '../trainer/Live.jsx'
 import { Help } from './First.jsx'
 import { CycleSettings } from '../Cycle.jsx'
+import { GoalList } from '../Goals.jsx'
 import { Account, Chat, DietView, Month, Cue, Past, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
 import { useRestPush } from '../push.js'
 
@@ -30,9 +31,10 @@ export default function Client({ user, setUser, onLogout }) {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const wrap = (render) => <Load q={{ ...q, data }}>{render}</Load>
   const draftKey = `morfoza-trening-${user.id}`
-  const [menu, setMenu] = useState(false), live = pathname.startsWith('/trening/'), n = unread.data?.n || 0
-  useEffect(() => setMenu(false), [pathname])
-  return <SaveCtx.Provider value={edits.save}><MenuCtx.Provider value={() => setMenu(true)}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
+  const live = pathname.startsWith('/trening/'), n = unread.data?.n || 0, go = data && trainNow(data, draftKey)
+  const nav = useMemo(() => ({ roots: ROOTS, tops: [], tabs: PLAN.some(([to]) => to === pathname) ? <Tabs label="Mój plan" list={PLAN} /> : null }), [pathname])
+  const item = (to, i, l, on = pathname === to) => <Link key={to} to={to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}><span className="ni"><Icon n={i} size={24} />{to === '/czat' && n > 0 && <b className="badge">{n}</b>}</span><span className="nl">{l}</span></Link>
+  return <SaveCtx.Provider value={edits.save}><NavCtx.Provider value={nav}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
     <main className="cmain">{(q.offline || queue.list.length > 0 || edits.stuck) && <p className="offline" role="status">{edits.stuck ? 'Brak połączenia. Wpisy są w telefonie i wyślą się same.' : q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !live && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
       <Route index element={wrap((d) => <Today d={d} user={user} draftKey={draftKey} unread={n} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} queue={queue} me={user.id} />)} />
@@ -42,23 +44,23 @@ export default function Client({ user, setUser, onLogout }) {
       <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
       <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
       <Route path="platnosci" element={wrap((d) => <Payments list={d.payments} info={d.payInfo} />)} />
-      <Route path="trener" element={wrap((d) => <Coach d={d} user={user} unread={n} reload={q.reload} />)} />
-      <Route path="postepy" element={wrap((d) => <><Head title="Postępy" /><div className="stack"><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div></>)} />
+      <Route path="wiecej" element={wrap((d) => <Extras d={d} user={user} unread={n} reload={q.reload} />)} />
+      <Route path="trener" element={<Navigate to="/wiecej" replace />} />
+      <Route path="postepy" element={wrap((d) => <><Head title="Postępy" /><div className="stack"><GoalList d={d} /><Week d={d} /><Progress {...d} name={user.name} path="/my/measures" reload={reload} /></div></>)} />
       <Route path="raporty" element={wrap((d) => <><Seen kind="r" list={d.reports} /><Head title="Raporty" sub={d.nextReport <= iso() ? 'Czas na kolejny' : `Następny: ${dLong(d.nextReport)}`} />{!d.reports.length && <Empty title="Nie ma jeszcze raportów">Pierwszy będzie punktem startu, z którym porównasz kolejne.</Empty>}<More list={d.reports} first={4} className="stack">{(r, i) => <ReportCard key={r.id} r={r} prev={d.reports[i + 1]} talk>{!r.reply && <Remove title="Usunąć ten raport razem ze zdjęciami?" action="Usuń raport" path={`/my/reports/${r.id}`} reload={q.reload} />}</ReportCard>}</More><Link className="btn primary wide-btn" to="/raport"><Icon n="plus" size={18} /> Dodaj raport</Link></>)} />
       <Route path="raport" element={wrap((d) => <ReportForm d={d} reload={q.reload} draftKey={`morfoza-raport-${user.id}`} />)} />
       <Route path="ankieta" element={wrap((d) => <Intake d={d} user={user} reload={q.reload} />)} />
       <Route path="czat" element={<><Head title={user.trainer} sub="Twój trener" /><Chat clientId={user.id} onRead={unread.reload} /></>} />
-      <Route path="wyzwania" element={wrap((d) => <Challenges d={d} user={user} reload={q.reload} />)} />
       <Route path="materialy" element={<Guides reload={q.reload} />} />
       <Route path="konto" element={<><Account user={user} setUser={setUser} onLogout={onLogout} foot={<><Help />{data && !data.consentOff && <CycleSettings cycle={data.cycle} reload={q.reload} />}{data && <Privacy d={data} user={user} reload={q.reload} />}</>}></Account></>} />
-      <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na start</Link></Empty>} />
+      <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na główną</Link></Empty>} />
     </Routes></main>
-    {!live && <nav className="cnav" aria-label="Główna" onClick={tabTop}>{[['/', 'home', 'Główna'], ['/czat', 'chat', 'Czat'], ['/trener', 'user', 'Trener']].map(([to, i, l]) =>
-      <NavLink key={to} to={to} end={to === '/'}><span className="ni"><Icon n={i} size={24} />{to === '/czat' && n > 0 && <b className="badge">{n}</b>}</span><span className="nl">{l}</span></NavLink>)}</nav>}
-    {menu && <Modal title="Menu" onClose={() => setMenu(false)}><nav className="menu" aria-label="Menu">{MENU.map(([to, i, l]) => <Link key={to} to={to} onClick={() => setMenu(false)}><Art n={i} size={30} /><b>{l}</b><Icon n="right" size={16} /></Link>)}</nav></Modal>}
-  </div></MenuCtx.Provider></SaveCtx.Provider>
+    {!live && <nav className="cnav" aria-label="Główna" onClick={tabTop}>{item('/', 'home', 'Dziś')}{item('/trening', 'cal', 'Plan', PLAN.some(([to]) => to === pathname))}
+      <Link className="playbtn" to={go?.to || '/trening'} aria-label={go?.label || 'Trening'}><Icon n="play" size={26} /></Link>{item('/czat', 'chat', 'Czat')}{item('/wiecej', 'grid', 'Więcej', MORE.includes(pathname))}</nav>}
+  </div></NavCtx.Provider></SaveCtx.Provider>
 }
-const MENU = [['/trening', 'lift', 'Trening'], ['/dieta', 'food', 'Dieta'], ['/suplementy', 'pill', 'Suplementy'], ['/nawyki', 'flame', 'Nawyki'], ['/raporty', 'report', 'Raporty'], ['/postepy', 'chart', 'Postępy'], ['/wyzwania', 'cup', 'Wyzwania'], ['/spotkania', 'cal', 'Spotkania'], ['/platnosci', 'money', 'Płatności'], ['/materialy', 'book', 'Materiały'], ['/konto', 'user', 'Konto i ustawienia']]
+const PLAN = [['/trening', 'Trening'], ['/dieta', 'Dieta'], ['/nawyki', 'Nawyki'], ['/suplementy', 'Suplementy']], ROOTS = ['/czat', '/wiecej', ...PLAN.map(([to]) => to)]
+const MORE = ['/wiecej', '/postepy', '/raporty', '/spotkania', '/platnosci', '/materialy', '/ankieta', '/konto']
 
 function Remove({ title, action, path, reload, children }) {
   const ask = useAsk(), [run, busy] = useAction()

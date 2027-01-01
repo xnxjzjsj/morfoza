@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { groupsOf, fibText, nf, dShort, dLong } from './lib.js'
 
 const P = {
@@ -19,6 +19,7 @@ const P = {
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5.500 11a6.500 6.500 0 0013 0M12 17.500V21', play: 'M8 5l11 7-11 7z', pause: 'M9 5v14M15 5v14',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 10a1 1 0 100-2 1 1 0 000 2z',
   cup: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 14v5M8 20h8',
+  flash: 'M13 3L5 14h6l-1 7 8-11h-6z', flag: 'M6 21V4h11l-2 4 2 4H6', scale: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM8 10a5.500 5.500 0 018 0M12 11l1.500-2.500', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', snooze: 'M12 21a8 8 0 100-16 8 8 0 000 16zM9.500 10.500h5l-5 5h5M5 3L2.500 5.500M19 3l2.500 2.500',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
   scan: 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 8v8M11 8v8M13.500 8v8M16.500 8v8', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', menu: 'M4 7h16M4 12h16M4 17h16', chart: 'M4 4v16h16M8 15l4-5 3 3 5-7', send: 'M4 12l16-8-5 16-3-7z', alert: 'M12 4l9 16H3zM12 10v4M12 17v.500', report: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
 }
@@ -120,16 +121,21 @@ export function Avatar({ name, photo, className = 'avatar' }) {
   return <span className={className} aria-hidden="true">{photo && bad !== photo ? <img key={photo} src={`/api/photos/${photo}`} alt="" onError={() => import.meta.env.VITE_PREVIEW || setBad(photo)} /> : name.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</span>
 }
 export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} · Morfoza` : 'Morfoza' }, [t])
-// Przycisk trzech kresek; co otwiera, decyduje rola
-export const MenuCtx = createContext(null)
-export const MenuBtn = () => { const open = useContext(MenuCtx); return open && <button type="button" className="burger" aria-label="Menu" onClick={open}><Icon n="menu" size={24} /></button> }
+// Nawigacja roli: roots to ekrany z dolnego paska (bez strzałki), tops z paska bocznego na komputerze, tabs to zakładki działu pod nagłówkiem
+export const NavCtx = createContext({ roots: [], tops: [], tabs: null })
 // Strzałka w nagłówku: poprzedni ekran, a po wejściu prosto z powiadomienia ekran wyżej
 export function BackBtn() {
   const { pathname } = useLocation(), nav = useNavigate()
   return <button type="button" className="backbtn" aria-label="Wróć" onClick={() => window.history.state?.idx > 0 ? nav(-1) : nav(pathname.split('/').length > 2 ? pathname.slice(0, pathname.lastIndexOf('/')) : '/', { replace: true })}><span><Icon n="back" size={16} /></span></button>
 }
 // about: stały opis strony, w telefonie szkoda na niego miejsca
-export const Head = ({ title, sub, about, lead, children }) => { useTitle(title); return <header className="head"><BackBtn />{lead}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}<MenuBtn /></header> }
+export function Head({ title, sub, about, lead, children }) {
+  const { roots, tops, tabs } = useContext(NavCtx), { pathname } = useLocation(), root = roots.includes(pathname), top = tops.includes(pathname)
+  useTitle(title)
+  return <><header className={'head' + (root ? ' root' : '') + (top ? ' top' : '')}>{!root && <BackBtn />}{lead}<div className="head-text"><h1>{title}</h1>{sub && <p>{sub}</p>}{about && <p className="about">{about}</p>}</div>{children && <div className="actions">{children}</div>}</header>{tabs}</>
+}
+// Zakładki: [adres, podpis, plakietka]
+export const Tabs = ({ list, label, end }) => <nav className="tabs" aria-label={label} ref={(x) => { const a = x?.querySelector('.active'); if (a) x.scrollLeft = a.offsetLeft - x.clientWidth / 2 + a.offsetWidth / 2 }}>{list.map(([to, l, n]) => <NavLink key={to} to={to} end={end} replace>{l}{n > 0 && <b className="count">{n}<span className="sr"> do sprawdzenia</span></b>}</NavLink>)}</nav>
 
 export function MacroBar({ sum, target }) {
   const kcal = { p: sum.p * 4, f: sum.f * 9, c: sum.c * 4 }

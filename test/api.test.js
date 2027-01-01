@@ -120,7 +120,7 @@ test('pulpit zgłasza zaległości; wydarzenia mogą się powtarzać', async () 
   assert.equal(series.workouts.at(-1).date, today)
   assert.equal(series.income.length, 12); assert.equal(series.income.at(-1).value, 10.5)
   await t.post('/payments', { clientId: id, title: 'Miesiąc', amount: 100, due: '2026-01-01' })
-  assert.deepEqual((await t.get('/dashboard')).alerts.map((a) => a.kind).sort(), ['late', 'payment', 'plan'])
+  assert.deepEqual((await t.get('/dashboard')).alerts.map((a) => a.kind).sort(), ['late', 'payment', 'plan', 'trained'])
   await t.post('/events', { title: 'Trening', date: '2026-03-02', time: '10:00', minutes: 60, weeks: 3 })
   assert.deepEqual((await t.get('/events?from=2026-03-01&to=2026-03-31')).map((e) => e.date), ['2026-03-02', '2026-03-09', '2026-03-16'])
 })
@@ -949,23 +949,6 @@ test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
   await t.post('/kits', { name: 'x', habits: [], tasks: [], letters: [{ day: 0, text: 'x' }] }, 400); await t.del(`/kits/${far.id}`)
   await t.del(`/plans/${p.id}`); assert.deepEqual((await t.get('/kits')).map((x) => [x.plan, x.planGone]), [[null, true]]); await t.post(`/clients/${id}/kit`, { kit: kit.id }); await other.t.del(`/kits/${kit.id}`, 404); await t.del(`/kits/${kit.id}`); assert.deepEqual(await t.get('/kits'), [])
 })
-test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
-  const { t, c } = await pair(), other = await pair(), id = (await t.get('/clients'))[0].id, packs = async () => (await c.get('/my/home')).packs
-  const ev = async (n, o = {}) => { await t.post('/events', { clientId: id, title: 'Trening', date: back(-n), time: '00:00', minutes: 60, ...o }); return (await t.get(`/events?from=${back(-n)}&to=${back(-n)}`)).at(-1) }
-  await ev(-20); assert.equal(await packs(), null); assert.equal((await t.get('/clients'))[0].packs, 0)
-  await t.post(`/clients/${id}/packs`, { total: 0, start: back(10) }, 400); await t.post(`/clients/${id}/packs`, { total: 3, start: back(10), until: back(11) }, 400); await other.t.post(`/clients/${id}/packs`, { total: 3, start: back(10) }, 404)
-  const p = await t.post(`/clients/${id}/packs`, { total: 3, start: back(10), amount: 300 }); const pay = (await t.get(`/clients/${id}`)).payments; assert.deepEqual([pay.length, pay[0].amount, pay[0].title], [1, 30000, 'Pakiet spotkań: 3'])
-  const a = await ev(-5), b = await ev(4), k = await packs(); assert.deepEqual([k.left, k.free, k.over, k.list[0].used, k.list[0].planned], [2, 1, 0, [back(5)], 1])
-  // Odwołane wraca do puli, chyba że trener każe je odliczyć
-  await c.put(`/my/events/${b.id}`, { answer: 'no' }); assert.equal((await packs()).free, 2)
-  await t.put(`/events/${b.id}`, { ...b, clientId: id, pack: true }); assert.equal((await packs()).free, 1); await t.put(`/events/${b.id}`, { ...b, clientId: id, pack: false }); assert.equal((await packs()).free, 2)
-  await t.put(`/events/${b.id}`, { ...b, clientId: id }); assert.equal((await packs()).free, 2)
-  await ev(-4); await ev(-3); await ev(-2); let x = await packs(); assert.deepEqual([x.left, x.over], [0, 1]); assert.ok((await t.get('/dashboard')).alerts.some((y) => y.kind === 'pack' && y.detail === 0))
-  // Drugi pakiet przejmuje to, co wyszło ponad pierwszy, od swojego dnia
-  await t.post(`/clients/${id}/packs`, { total: 5, start: back(2) }); x = await packs(); assert.deepEqual([x.left, x.over, x.list.map((y) => y.left)], [4, 0, [4, 0]]); assert.ok(!(await t.get('/dashboard')).alerts.some((y) => y.kind === 'pack'))
-  await t.del(`/events/${a.id}`); assert.equal((await packs()).left, 5); await other.t.put(`/packs/${p.id}`, { total: 9, start: back(1) }, 404); await other.t.del(`/packs/${p.id}`, 404)
-  await t.put(`/packs/${p.id}`, { total: 9, start: back(10), until: back(1) }); x = await packs(); assert.equal(x.list.at(-1).ended, true); assert.equal(x.left, 5); await t.del(`/packs/${p.id}`); assert.equal((await packs()).list.length, 1)
-})
 test('produkt po kodzie z opakowania i własna etykieta', async () => {
   const { t, c } = await pair(), other = await pair(), code = '4006381333931', x = { name: 'Baton', kcal: 380, p: 30, f: 12, c: 35 }
   await c.get(`/codes/${code}`, 404); await c.get('/codes/4006381333932', 404); await c.put('/my/codes/1', x, 404); await c.put(`/my/codes/${code}`, { ...x, p: 101 }, 400); await c.put(`/my/codes/${code}`, x); await c.put(`/my/codes/${code}`, { ...x, kcal: 390 })
@@ -983,27 +966,6 @@ test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => 
   const got = await t.get(`/plans/${p2}`); assert.deepEqual([got.data.days[0].items[0].exerciseId, got.data.days[0].items[0].name, got.data.days[0].items[0].note, got.data.days[0].items[1].exerciseId], [b.id, b.name, 'uwaga', plank.id])
   assert.equal((await t.get(`/plans/${p1}`)).updated, before); assert.equal((await other.t.get(`/plans/${foreign}`)).data.days[0].items[0].exerciseId, a.id)
   await t.post(`/exercises/999999/swap`, { to: b.id, plans: [p1] }, 404); await c.get(`/exercises/${a.id}/uses`, 403)
-})
-
-test('wyzwania: dołącza chętny, widać tylko podpis i wynik', async () => {
-  const { t, c, id } = await pair(), other = await pair(), id2 = (await t.post('/clients', { name: 'Druga Osoba', tag: 'Rano' })).id, d = agent(); await d.post('/join', { code: (await t.get(`/clients/${id2}`)).invite, email: `druga${Math.random()}@x.pl`, password: 'haslo1234', consent: 'on' }, 200)
-  const x = { name: 'Kroki', kind: 'own', unit: 'kroków', start: back(3), end: back(-10), goal: 1000 }
-  for (const bad of [{ name: '' }, { unit: '' }, { end: back(4) }, { start: back(3), end: back(-400) }, { goal: 0.5 }, { start: back(30), end: back(1) }]) await t.post('/challenges', { ...x, ...bad }, 400)
-  const { id: ch } = await t.post('/challenges', x), home = async (a) => (await a.get('/my/home')).challenges
-  let [w] = await home(c); assert.deepEqual([w.joined, w.count, w.rows, w.tag], [false, 0, [], undefined]); assert.deepEqual(await home(other.c), [])
-  await c.put(`/my/challenges/${ch}/log`, { date: back(0), value: 5 }, 404); await other.c.put(`/my/challenges/${ch}`, { on: true, nick: 'X' }, 404); await c.put(`/my/challenges/${ch}`, { on: true, nick: ' ' }, 400)
-  await c.put(`/my/challenges/${ch}`, { on: true, nick: 'Błyskawica' }); await d.put(`/my/challenges/${ch}`, { on: true, nick: 'błyskawica' }, 409); await d.put(`/my/challenges/${ch}`, { on: true, nick: 'Druga' })
-  await c.put(`/my/challenges/${ch}/log`, { date: back(0), value: 500 }); await c.put(`/my/challenges/${ch}/log`, { date: back(1), value: 300 }); await c.put(`/my/challenges/${ch}/log`, { date: back(1), value: 0 }); await c.put(`/my/challenges/${ch}/log`, { date: back(5), value: 9 }, 400); await c.put(`/my/challenges/${ch}/log`, { date: back(-2), value: 9 }, 400)
-  ;[w] = await home(d); assert.deepEqual(w.rows, [{ nick: 'Błyskawica', value: 500 }, { nick: 'Druga', value: 0, me: true }]); assert.deepEqual(w.logs, {})
-  assert.equal((await t.get('/challenges'))[0].rows[0].id, id); await t.put(`/challenges/${ch}`, { ...x, kind: 'workouts' }, 409); await t.put(`/challenges/${ch}`, { ...x, name: 'Kroki 2' })
-  // Wyjście usuwa wpisy; wycofana zgoda chowa osobę przed innymi
-  await c.put(`/my/challenges/${ch}`, { on: false }); await c.put(`/my/challenges/${ch}`, { on: true, nick: 'Znowu' }); assert.equal((await home(c))[0].rows.find((r) => r.me).value, 0)
-  await c.put('/my/consent', { given: false }); assert.deepEqual((await home(d))[0].rows.map((r) => r.nick), ['Druga']); await c.put('/my/consent', { given: true })
-  // Treningi liczą się same, dwa jednego dnia to jeden; grupa ogranicza, kto widzi
-  const { id: tr } = await t.post('/challenges', { name: 'Treningi', kind: 'workouts', start: back(3), end: back(0), tag: 'Rano' }); assert.equal((await home(c)).length, 1); assert.equal((await home(d)).length, 2); assert.equal((await t.post(`/challenges/${tr}/tell`, {}, 200)).count, 1)
-  await d.put(`/my/challenges/${tr}`, { on: true, nick: 'Druga' }); for (const [uid, n] of [['wyzw000001', 0], ['wyzw000002', 0], ['wyzw000003', 1], ['wyzw000004', 4]]) await d.post('/my/workouts', { uid, date: back(n), day: 'A', items: [{ exerciseId: 1, name: 'P', sets: [{ w: 1, r: 1 }] }] })
-  assert.equal((await home(d)).find((y) => y.id === tr).rows[0].value, 2); await d.put(`/my/challenges/${tr}/log`, { date: back(0), value: 5 }, 404)
-  await t.del(`/challenges/${ch}`); assert.equal((await home(c)).length, 0)
 })
 
 test('wiadomość zaplanowana wychodzi o swojej porze', async () => {
@@ -1080,8 +1042,8 @@ test('wolne terminy: limit miejsc, rezygnacja, zajęty trener, grupa', async () 
   const t = who(), a = who(), b = who(); await t('POST', '/register', { name: 'Trener', email: 'sl@t.pl', password: 'haslo1234' })
   const mk = async (c, k) => { const { id } = await t('POST', '/clients', { name: `Osoba ${k}`, tag: k === 'a' ? 'Online' : '' }); await c('POST', '/join', { code: (await t('GET', `/clients/${id}`)).invite, email: `sl${k}@t.pl`, password: 'haslo1234', consent: 'on' }); return id }
   const ia = await mk(a, 'a'), ib = await mk(b, 'b'), d = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
-  const row = { title: 'Trening', date: d(3), time: '16:00', minutes: 60, seats: 1, cutoff: 24, tag: '' }, list = async (c) => (await c('GET', '/my/home')).slots, week = () => t('GET', `/slots?from=${d(0)}&to=${d(20)}`)
-  await t('POST', '/slots', { ...row, time: '22:00', row: 3 }, 400); await t('POST', '/slots', { ...row, date: d(-1) }, 400); await t('POST', '/slots', { ...row, seats: 0 }, 400)
+  const row = { title: 'Trening', date: d(3), time: '16:00', minutes: 60, cutoff: 24, tag: '' }, list = async (c) => (await c('GET', '/my/home')).slots, week = () => t('GET', `/slots?from=${d(0)}&to=${d(20)}`)
+  await t('POST', '/slots', { ...row, time: '22:00', row: 3 }, 400); await t('POST', '/slots', { ...row, date: d(-1) }, 400);
   assert.equal((await t('POST', '/slots', { ...row, row: 3, weeks: 2 })).count, 6)
   const l = await list(a); assert.deepEqual(l.slice(0, 3).map((s) => s.time), ['16:00', '17:00', '18:00']); assert.equal(l.length, 6)
   // jedno miejsce: drugi się nie zapisze i już tego terminu nie widzi
@@ -1094,10 +1056,9 @@ test('wolne terminy: limit miejsc, rezygnacja, zajęty trener, grupa', async () 
   await t('PUT', `/slots/${l[0].id}`, { ...row, cutoff: 0 }); await a('DELETE', `/my/slots/${l[0].id}`); assert.equal((await list(b)).length, 6)
   // inne spotkanie trenera zasłania terminy, które się z nim nakładają
   await t('POST', '/events', { title: 'Lekarz', date: d(3), time: '16:30', minutes: 60 }); assert.deepEqual((await list(b)).filter((s) => s.date === d(3)).map((s) => s.time), ['18:00']); await b('POST', `/my/slots/${l[1].id}`, {}, 409)
-  // zajęcia grupowe: trener dopisuje, miejsc nie może być mniej niż osób, na pulpicie jeden wiersz
-  await t('POST', '/slots', { ...row, title: 'Grupa', date: d(5), time: '09:00', seats: 2 }); const g = (await week()).find((s) => s.title === 'Grupa'); await t('POST', `/slots/${g.id}/people`, { clientId: ia }); await t('POST', `/slots/${g.id}/people`, { clientId: ia }, 409)
-  assert.equal((await list(b)).find((s) => s.id === g.id).free, 1); await b('POST', `/my/slots/${g.id}`); await t('PUT', `/slots/${g.id}`, { ...row, title: 'Grupa', date: d(5), time: '09:00', seats: 1 }, 400)
-  assert.deepEqual((await t('GET', '/dashboard')).events.filter((e) => e.title === 'Grupa').map((e) => e.client), ['osoby: 2']); assert.deepEqual((await week()).find((s) => s.id === g.id).people.map((p) => p.id), [ia, ib])
+  // trener dopisuje osobę sam, a zajętego terminu nie da się dać drugiej
+  await t('POST', '/slots', { ...row, title: 'Rozmowa', date: d(5), time: '09:00' }); const g = (await week()).find((s) => s.title === 'Rozmowa'); await t('POST', `/slots/${g.id}/people`, { clientId: ib }); await t('POST', `/slots/${g.id}/people`, { clientId: ia }, 409)
+  assert.equal((await list(a)).some((s) => s.id === g.id), false); assert.deepEqual((await week()).find((s) => s.id === g.id).people.map((p) => p.id), [ib])
   // tylko dla grupy
   await t('POST', '/slots', { ...row, title: 'Online', date: d(6), tag: 'Online' }); assert.equal((await list(a)).some((s) => s.title === 'Online'), true); assert.equal((await list(b)).some((s) => s.title === 'Online'), false)
   // usunięcie: zapisy znikają, a seria kasuje tylko tę samą godzinę
@@ -1280,4 +1241,33 @@ test('treningi do wyboru: widzą je wszyscy podopieczni tego trenera, a kopia w 
   const copy = await t.post('/plans', { name: 'Kopia', data: open, clientId: id }); assert.ok(copy.id)
   const l = (await c.get('/my/home')).extras; assert.deepEqual(l.map((x) => [x.id, x.name, x.days[0].name, x.days[0].items.length]), [[p.id, 'Na wyjazd', 'Rozciąganie', 1]]); assert.deepEqual((await other.c.get('/my/home')).extras, [])
   await t.put(`/plans/${p.id}`, { name: 'Na wyjazd', data: { ...open, open: false } }); assert.deepEqual((await c.get('/my/home')).extras, [])
+})
+
+test('kolejka: później, gotowe i cofnięcie; nowa sprawa tego samego rodzaju wraca', async () => {
+  const { t, c, id } = await pair(), other = await pair(), train = (date) => c.post('/my/workouts', { date, day: 'A', note: '', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 50, r: 5 }] }] })
+  const w = await train(back(1)), of = async () => { const d = await t.get('/dashboard'); return { n: d.alerts.filter((a) => a.kind === 'trained').length, hidden: d.hidden, a: d.alerts.find((a) => a.kind === 'trained') } }
+  const { a } = await of(); assert.equal(a.mark, String(w.id))
+  const hide = (days, mark = a.mark) => t.put('/todo', { clientId: id, kind: 'trained', mark, days }); await hide(1); assert.deepEqual([(await of()).n, (await of()).hidden], [0, 1])
+  mem.run('UPDATE put_off SET until = ?', back(0)); assert.equal((await of()).n, 1); await hide(30); assert.equal((await of()).n, 0); await hide(0); assert.equal((await of()).n, 1)
+  await hide(30); const w2 = await train(back(0)); assert.equal((await of()).a.mark, String(w2.id))
+  await t.put('/todo', { clientId: id, kind: 'consent', mark: '', days: 1 }, 404); await hide(31).then(() => assert.fail('przyjęło 31'), () => {}); await other.t.put('/todo', { clientId: id, kind: 'trained', mark: '1', days: 1 }, 404); await c.put('/todo', { clientId: id, kind: 'trained', mark: '1', days: 1 }, 403)
+  const full = await t.get(`/workouts/${w2.id}`); assert.deepEqual([full.name, full.items[0].sets[0].w, full.was.id, full.mood], ['Klient', 50, w.id, null]); await other.t.get(`/workouts/${w2.id}`, 404); await c.get(`/workouts/${w2.id}`, 403)
+  await t.put(`/workouts/${w2.id}/reply`, { reply: 'Dobrze' }); assert.ok(!(await of()).a || (await of()).a.mark !== String(w2.id))
+})
+
+test('samopoczucie i cele: kto wpisuje, kto widzi, ostrzeżenie po dwóch słabych dniach', async () => {
+  const { t, c, id } = await pair(), other = await pair(), mood = (date, sleep, energy = 3) => c.put('/my/mood', { date, sleep, energy, mood: 4 })
+  await mood(back(1), 2); assert.ok(!(await t.get('/dashboard')).alerts.some((a) => a.kind === 'low')); await mood(back(0), 1); assert.ok((await t.get('/dashboard')).alerts.some((a) => a.kind === 'low' && a.clientId === id))
+  assert.deepEqual((await t.get(`/clients/${id}`)).moods.at(-1), { date: back(0), sleep: 1, energy: 3, mood: 4 }); await c.put('/my/mood', { date: back(0), sleep: 6 }, 400); await c.put('/my/mood', { date: back(9), sleep: 3 }, 400); await t.put('/my/mood', { date: back(0), sleep: 3 }, 403)
+  await c.put('/my/mood', { date: back(0) }); assert.equal((await c.get('/my/home')).moods.length, 1)
+  const g = { title: 'Podciągnięcia', kind: 'own', unit: 'szt.', start: 0, target: 10, due: back(-2) }, { id: gid } = await t.post(`/clients/${id}/goals`, g); await t.post(`/clients/${id}/goals`, { ...g, target: 0 }, 400); await t.post(`/clients/${id}/goals`, { ...g, kind: 'inny' }, 400); await other.t.post(`/clients/${id}/goals`, g, 404)
+  await c.put(`/my/goals/${gid}`, { value: 4 }); await other.c.put(`/my/goals/${gid}`, { value: 9 }, 404); const mine = (await c.get('/my/home')).goals[0]; assert.deepEqual([mine.title, mine.value, mine.target], ['Podciągnięcia', 4, 10]); assert.ok((await t.get('/dashboard')).alerts.some((a) => a.kind === 'goal'))
+  const { id: lift } = await t.post(`/clients/${id}/goals`, { ...g, title: 'Przysiad', kind: 'lift:1', due: '' }); await c.put(`/my/goals/${lift}`, { value: 4 }, 404)
+  await other.t.put(`/goals/${gid}`, g, 404); await other.t.del(`/goals/${gid}`, 404); await t.put(`/goals/${gid}`, { ...g, target: 12, done: back(0) }); assert.ok(!(await t.get('/dashboard')).alerts.some((a) => a.kind === 'goal')); await t.del(`/goals/${gid}`); assert.equal((await t.get(`/clients/${id}`)).goals.length, 1)
+})
+
+test('kolor trenera widać u jego podopiecznych, a plan w profilu ma dni bez treści', async () => {
+  const { t, c, id } = await pair(), other = await pair()
+  await t.put('/color', { color: '#AA3311' }); assert.equal((await c.get('/me')).color, '#aa3311'); assert.ok(!(await other.c.get('/me')).color); await t.put('/color', { color: 'red' }, 400); await c.put('/color', { color: '#aa3311' }, 403); await t.put('/color', { color: '' }); assert.ok(!(await c.get('/me')).color)
+  await t.post('/plans', { name: 'P', data: { ...plan, days: [{ ...plan.days[0], dow: [1, 3] }] }, clientId: id, active: true }); const l = (await t.get(`/clients/${id}`)).planList; assert.deepEqual([l[0].name, l[0].dow, l[0].items.length], ['A', [1, 3], 1])
 })

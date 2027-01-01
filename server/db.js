@@ -236,6 +236,13 @@ const MIGRATIONS = [
   // Zdjęcia posiłków w dzienniku: należą wprost do podopiecznego i znikają po 60 dniach
   `ALTER TABLE photos ADD COLUMN food_client INTEGER REFERENCES users(id) ON DELETE CASCADE; ALTER TABLE photos ADD COLUMN food_date TEXT; ALTER TABLE photos ADD COLUMN food_at TEXT;
    CREATE INDEX photos_food ON photos (food_client, food_date) WHERE food_client IS NOT NULL;`,
+  // Kolejka trenera (sprawa odłożona albo załatwiona do dnia until; mark rozpoznaje, czy to nadal ta sama sprawa), codzienne samopoczucie 1–5, cele z terminem, kolor trenera w aplikacji podopiecznych
+  `CREATE TABLE put_off (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, mark TEXT NOT NULL, until TEXT NOT NULL, PRIMARY KEY (client_id, kind));
+   CREATE TABLE moods (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, sleep INTEGER NOT NULL, energy INTEGER NOT NULL, mood INTEGER NOT NULL, PRIMARY KEY (client_id, date));
+   CREATE TABLE goals (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, kind TEXT NOT NULL, unit TEXT NOT NULL, start REAL NOT NULL, target REAL NOT NULL, value REAL, due TEXT, done TEXT);
+   CREATE INDEX goals_client ON goals (client_id);
+   ALTER TABLE users ADD COLUMN color TEXT NOT NULL DEFAULT '';
+   ALTER TABLE users ADD COLUMN checkin INTEGER NOT NULL DEFAULT 1;`,
 ]
 
 export function openDb(path) {
