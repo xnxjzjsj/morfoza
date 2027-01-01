@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
-import { EFFORT, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
+import { EFFORT, plural, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Gone, Owner } from './Owner.jsx'
@@ -93,10 +93,23 @@ const SAY = {
   payment: (d) => `Cześć! Przypominam o płatności z terminem ${dLong(d)}. Dane do wpłaty masz w zakładce Płatności.`,
   pack: (n) => `Cześć! ${n ? 'W Twoim pakiecie zostało jedno spotkanie.' : 'Twój pakiet spotkań się skończył.'} Przedłużamy?`,
 }
+// Powody do pochwały: tytuł na liście i gotowa treść gratulacji
+const span = (m) => m % 12 ? plural(m, 'miesiąc', 'miesiące', 'miesięcy') : m === 12 ? 'rok' : plural(m / 12, 'rok', 'lata', 'lat')
+const WIN = {
+  nth: [(n) => `${n}. trening`, (n) => `Gratulacje! To już Twój ${n}. trening. Taka regularność daje najwięcej.`],
+  time: [(m) => `${span(m)} współpracy`, (m) => `Pracujemy razem już ${span(m)}. Dziękuję za zaangażowanie i cieszę się na ciąg dalszy!`],
+  kg: [(w) => `Waga docelowa: ${nf(w)} kg`, (w) => `Gratulacje! Waga pokazała ${nf(w)} kg, czyli Twój cel. Porozmawiamy, co dalej?`],
+}
+function Wins({ list }) {
+  const [at, setAt] = useState(null), [done, setDone] = useState(() => store.get('morfoza-pochwaly') || []), key = (x) => `${x.clientId}-${x.kind}-${x.detail}`, rows = list.filter((x) => !done.includes(key(x)))
+  const hide = (x) => { const l = [...done, key(x)].slice(-60); store.set('morfoza-pochwaly', l); setDone(l); setAt(null) }
+  return rows.length > 0 && <section className="recent wins"><h2 className="sec">Powody do pochwały</h2><ul className="panel flush">{rows.slice(0, 5).map((x) => <li key={key(x)}><Link to={`/podopieczni/${x.clientId}`}><Avatar name={x.name} photo={x.photo} /><span><b>{x.name}</b><small className="tops"><Icon n="cup" size={14} /> {WIN[x.kind][0](x.detail)}</small></span></Link><button type="button" className="btn small" onClick={() => setAt(x)}>Pogratuluj</button><IconBtn n="x" label={`Ukryj: ${x.name}, ${WIN[x.kind][0](x.detail)}`} onClick={() => hide(x)} /></li>)}</ul>
+    {at && <Write key={key(at)} a={at} lead={WIN[at.kind][0](at.detail)} start={WIN[at.kind][1](at.detail)} onSent={() => hide(at)} onClose={() => setAt(null)} />}</section>
+}
 const SAID = 'morfoza-napisane', saidKey = (a) => `${a.clientId}-${a.kind}`
-function Write({ a, onSent, onClose }) {
-  const [text, setText] = useState(SAY[a.kind](a.detail)), [run, busy] = useAction()
-  return <Modal title={`Napisz: ${a.name}`} onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => post(`/messages/${a.clientId}`, { text }), 'Wysłano')) onSent() }}><p className="muted">{ALERT[a.kind][1]}, {ALERT[a.kind][2](a.detail)}</p>
+function Write({ a, lead = `${ALERT[a.kind]?.[1]}, ${ALERT[a.kind]?.[2](a.detail)}`, start = SAY[a.kind]?.(a.detail), onSent, onClose }) {
+  const [text, setText] = useState(start), [run, busy] = useAction()
+  return <Modal title={`Napisz: ${a.name}`} onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => post(`/messages/${a.clientId}`, { text }), 'Wysłano')) onSent() }}><p className="muted">{lead}</p>
     <Field textarea rows={5} label="Wiadomość" value={text} required maxLength={4000} onChange={(e) => setText(e.target.value)} /><div className="between"><Phrases text={() => text} onPick={(x) => setText((o) => (o.trim() ? o.trimEnd() + ' ' : '') + x)} /><button className="btn primary" disabled={busy || !text.trim()}>Wyślij</button></div></form></Modal>
 }
 function Todo({ list }) {
@@ -113,7 +126,7 @@ function Dashboard({ user, unread }) {
       <Card title="Spotkania" aside={<Link to="/kalendarz">Kalendarz</Link>}>{d.events.length ? <ul className="rows agenda">{d.events.slice(0, 3).map((e) => <li key={e.id}><b className="num time">{e.time}</b><span><b>{e.title}</b><small>{e.client ? e.client + ', ' : ''}{e.date === d.today ? 'dzisiaj' : dWeek(e.date)}</small><Answer e={e} /></span></li>)}</ul> : <div><h3>Brak spotkań</h3><p>Przez najbliższe 7 dni masz wolny kalendarz.</p></div>}</Card>
       <Card title="Ostatnie 7 dni" foot={<Link className="btn big-btn" to="/statystyki">Zobacz statystyki</Link>}><dl className="trio"><div><dt>Treningi</dt><dd className="num">{last('workouts')}</dd></div><div><dt>Raporty</dt><dd className="num">{last('reports')}</dd></div><div><dt>Wpływy w tym miesiącu</dt><dd className="num">{last('income')} zł</dd></div></dl></Card></Reel>}</>}</Load>
     <Tiles className="four" label="Na skróty" list={[['/podopieczni', 'people', 'Podopieczni'], ['/platnosci', 'money', 'Płatności'], ['/szablony', 'stack', 'Szablony'], ['/statystyki', 'chart', 'Statystyki']]} />
-    {d?.recent?.length > 0 && <section className="recent"><h2 className="sec">Ostatnie treningi</h2><ul className="panel flush">{d.recent.map((w) => { const top = w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', '); return <li key={w.id}><Link to={`/podopieczni/${w.client_id}/trening#trening-${w.id}`}><Avatar name={w.name} photo={w.photo} /><span><b>{w.name}</b><small>{w.day}, {ago(w.date)}{w.effort && `, ${EFFORT[w.effort]}`}{!!w.answered && ', skomentowany'}</small>{top && <small className="tops"><Icon n="cup" size={14} /> Rekord: {top}</small>}{w.note && <small className="clip">„{w.note}”</small>}</span></Link>{top && <Link className="btn small" to={`/wiadomosci/${w.client_id}`} state={{ about: `Gratulacje, nowy rekord: ${top}!` }}>Pogratuluj</Link>}</li> })}</ul></section>}
+    {d?.wins?.length > 0 && <Wins list={d.wins} />}{d?.recent?.length > 0 && <section className="recent"><h2 className="sec">Ostatnie treningi</h2><ul className="panel flush">{d.recent.map((w) => { const top = w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', '); return <li key={w.id}><Link to={`/podopieczni/${w.client_id}/trening#trening-${w.id}`}><Avatar name={w.name} photo={w.photo} /><span><b>{w.name}</b><small>{w.day}, {ago(w.date)}{w.effort && `, ${EFFORT[w.effort]}`}{!!w.answered && ', skomentowany'}</small>{top && <small className="tops"><Icon n="cup" size={14} /> Rekord: {top}</small>}{w.note && <small className="clip">„{w.note}”</small>}</span></Link>{top && <Link className="btn small" to={`/wiadomosci/${w.client_id}`} state={{ about: `Gratulacje, nowy rekord: ${top}!` }}>Pogratuluj</Link>}</li> })}</ul></section>}
     {!!ready && !user.recovery && <Link className="notice dark" to="/konto"><Icon n="alert" /><span><b>Utwórz kod odzyskiwania</b><small>Bez niego nie odzyskasz konta, jeśli zapomnisz hasła.</small></span><Icon n="right" /></Link>}<PushNotice user={user} />
     {bell && d && <Modal title="Do zrobienia" onClose={() => setBell(false)}>{unread > 0 && <Link className="notice dark" to="/wiadomosci"><Icon n="chat" /><span><b>Nowe wiadomości</b><small>Nieprzeczytane: {unread}</small></span><Icon n="right" /></Link>}{d.alerts.length ? <Todo list={d.alerts} /> : <Empty title="Wszystko ogarnięte">Nikt teraz na Ciebie nie czeka.</Empty>}</Modal>}</>
 }

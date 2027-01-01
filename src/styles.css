@@ -415,3 +415,5 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .gramrow { display: flex; align-items: center; gap: 12px } .gramrow > span { flex: 1; min-width: 0; font-size: .933rem; color: var(--mute) } .gramrow > span b { color: var(--ink); font-weight: 500 } .gramrow small { display: block } .gramrow .trade { margin: 0; flex: none }
 .gramin { position: relative; flex: none } .gramin input { width: 92px; min-height: 40px; padding-right: 26px } .gramin span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mute); pointer-events: none } .addrow { display: flex; flex-wrap: wrap; gap: 8px } .addrow:not(:first-child) { margin-top: 4px }
 @media (max-width: 480px) { .gh:has(> .muted) > :not(.gname) { order: 2 } .gh:has(> .muted) > .muted { order: 1 } .gh:has(> .muted) > .tools { order: 3; margin-left: auto } }
+.recent + .recent { margin-top: 16px } .reply.nth { margin-bottom: 10px }
+.ingredients li:has(.ing) { padding: 3px 0 }

@@ -564,6 +564,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
   })
+  // Okrągłe liczby treningów: 10, 25, 50, 75, 100, a potem co 50
+  const round = (n) => [10, 25, 75].includes(n) || n > 0 && n % 50 === 0
   const effortOf = (b) => v.num(b.effort, 'wysiłek', { min: 1, max: 5, optional: true, int: true })
   const addWorkout = (clientId, b, by_trainer = 0) => {
     const items = v.workoutItems(b.items)
@@ -576,9 +578,11 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const records = items.map((i) => ({ name: i.name, before: best[i.exerciseId], w: Math.max(...v.real(i.sets).map((s) => s.w)) })).filter((r) => r.before > 0 && r.w > r.before)
     const pain = v.pain(b.pain)
     if (pain.length && !by_trainer) { const u = db.get('SELECT name, trainer_id FROM users WHERE id = ?', clientId); notify(u.trainer_id, `Ból na treningu: ${u.name}`, pain.join(', '), `/podopieczni/${clientId}/trening`, `bol-${clientId}`) }
-    return { records, id: db.insert('workouts', {
+    const id = db.insert('workouts', {
       pain: JSON.stringify(pain), client_id: clientId, uid, by_trainer, records: JSON.stringify(records.map(({ name, w }) => ({ name, w }))), date: v.recent(b.date, day(), 120), day: v.text(b.day, 'dzień'), items: JSON.stringify(items),
-      minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) }) }
+      minutes: v.num(b.minutes, 'czas', { max: 1440, optional: true, int: true }), note: v.text(b.note, 'notatka', { max: 2000, optional: true }), effort: effortOf(b) })
+    const { n } = db.get('SELECT COUNT(*) AS n FROM workouts WHERE client_id = ?', clientId)
+    return { records, id, ...(round(n) && { nth: n }) }
   }
   const fixWorkout = (old, b) => {
     const items = v.workoutItems(b.items), date = v.date(b.date)
@@ -811,7 +815,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const t = req.user.id, today = day()
     const alerts = []
     const add = (kind, c, detail, tab) => alerts.push({ kind, clientId: c.id, name: c.name, detail, tab })
-    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.away_from, u.away_to, u.consent_off, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
+    const clients = db.all(`SELECT u.id, u.name, u.start_date, u.report_every, u.away_from, u.away_to, u.consent_off, u.goal_kg, u.pass IS NOT NULL AS joined, ${lastReport} AS last,
       (SELECT MAX(date) FROM workouts w WHERE w.client_id = u.id) AS workout,
       (SELECT COUNT(*) FROM reports r WHERE r.client_id = u.id AND r.replied IS NULL) AS waiting,
       EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
@@ -861,16 +865,28 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
         n[11 - Math.floor((Date.parse(today) - Date.parse(r.date)) / (7 * 864e5))]++
       return n.map((value, i) => ({ date: addDays(today, (i - 11) * 7), value }))
     }
+    // Ostatnie 12 ważeń osoby, z raportów i spoza nich; tego samego dnia ważniejszy jest raport
+    const weighed = (id, max = 12, days = 180) => {
+      const last = (sql) => db.all(sql + ' AND date > ? ORDER BY date DESC LIMIT ?', id, addDays(today, -days), max).map((x) => [x.date, x.value])
+      const l = new Map([...last('SELECT date, value FROM weights WHERE client_id = ?'), ...last("SELECT date, json_extract(data, '$.weight') AS value FROM reports WHERE client_id = ?")])
+      return [...l].sort((a, b) => a[0].localeCompare(b[0])).slice(-max).map(([date, value]) => ({ date, value }))
+    }
+    // Powody do pochwały z ostatniego tygodnia: okrągły trening, rocznica współpracy, pierwszy raz waga docelowa
+    const wins = []
+    for (const c of clients) {
+      if (!c.joined || c.consent_off || !(c.workout >= day(-14))) continue
+      const win = (kind, detail, date) => wins.push({ kind, clientId: c.id, name: c.name, photo: faceOf(c.id), detail, date })
+      const w = db.get('SELECT COUNT(*) AS n, SUM(date > ?) AS fresh FROM workouts WHERE client_id = ?', day(-7), c.id)
+      for (let n = w.n; n > w.n - w.fresh; n--) if (round(n)) { win('nth', n, db.get('SELECT date FROM workouts WHERE client_id = ? ORDER BY date, id LIMIT 1 OFFSET ?', c.id, n - 1).date); break }
+      const months = [1, 3, 6, 12, 24, 36, 48, 60].find((m) => { const d = addMonths(c.start_date, m); return d <= today && d > day(-7) })
+      if (months) win('time', months, addMonths(c.start_date, months))
+      const kg = c.goal_kg && weighed(c.id, 1000, 3650), down = kg && kg[0]?.value > c.goal_kg, hit = kg && kg.length > 1 && kg[0].value !== c.goal_kg && kg.find((x) => down ? x.value <= c.goal_kg : x.value >= c.goal_kg)
+      if (hit && hit.date > day(-7)) win('kg', c.goal_kg, hit.date)
+    }
     const paid = Object.fromEntries(db.all('SELECT substr(paid, 1, 7) AS m, SUM(amount) AS n FROM payments WHERE trainer_id = ? AND paid IS NOT NULL GROUP BY m', t).map((r) => [r.m, r.n]))
     const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(today.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i - 11); return d.toISOString().slice(0, 10) })
-    // Ostatnie 12 ważeń osoby, z raportów i spoza nich; tego samego dnia ważniejszy jest raport
-    const weighed = (id) => {
-      const last = (sql) => db.all(sql + ' AND date > ? ORDER BY date DESC LIMIT 12', id, addDays(today, -180)).map((x) => [x.date, x.value])
-      const l = new Map([...last('SELECT date, value FROM weights WHERE client_id = ?'), ...last("SELECT date, json_extract(data, '$.weight') AS value FROM reports WHERE client_id = ?")])
-      return [...l].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([date, value]) => ({ date, value }))
-    }
     res.json({
-      today, alerts, clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
+      today, alerts, wins: wins.sort((a, b) => b.date.localeCompare(a.date)), clients: clients.length, templates: db.get('SELECT COUNT(*) AS n FROM plans WHERE trainer_id = ? AND client_id IS NULL', t).n, planned: clients.some((c) => c.plan),
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
       people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weighed(c.id) })),
       recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, w.replied IS NOT NULL AS answered, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),

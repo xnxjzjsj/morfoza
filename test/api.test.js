@@ -1178,3 +1178,15 @@ test('kalendarz telefonu: tajny adres, spotkania i treningi z planu, unieważnie
   await c.put('/my/away', { from: back(0), to: back(-10) }); assert.equal((await read(feed)).flat.match(/SUMMARY:Nogi/g).length, 2)
   const next = (await c.put('/me/calendar', { on: true })).feed; assert.notEqual(next, feed); assert.equal((await read(feed)).s, 404); await c.put('/me/calendar', { on: false }); assert.equal((await read(next)).s, 404); assert.equal((await read('x')).s, 404)
 })
+
+test('powody do pochwały: okrągły trening, rocznica i waga docelowa', async () => {
+  const { t, c, id } = await pair(), wins = async () => (await t.get('/dashboard')).wins.map((w) => [w.kind, w.detail]), w = (n) => c.post('/my/workouts', { uid: `pochwala-${n}`, date: back(0), day: 'A', items: [{ exerciseId: 1, name: 'Przysiad', sets: [{ w: 50, r: 5 }] }], minutes: 30, note: '' })
+  mem.run('UPDATE users SET start_date = ? WHERE id = ?', back(200), id); assert.deepEqual(await wins(), [])
+  for (let n = 1; n < 10; n++) assert.equal((await w(n)).nth, undefined)
+  assert.equal((await w(10)).nth, 10); assert.equal((await w(10)).nth, undefined, 'powtórka wysyłki'); await w(11); assert.deepEqual(await wins(), [['nth', 10]])
+  mem.run('UPDATE workouts SET date = ? WHERE client_id = ?', back(9), id); assert.deepEqual(await wins(), [], 'po tygodniu znika')
+  mem.run('UPDATE users SET goal_kg = 70 WHERE id = ?', id); for (const [d, kg] of [[20, 75], [10, 71], [2, 69.8], [0, 70.5]]) mem.insert('weights', { client_id: id, date: back(d), value: kg }); assert.deepEqual(await wins(), [['kg', 70]])
+  mem.insert('weights', { client_id: id, date: back(15), value: 69 }); assert.deepEqual(await wins(), [], 'liczy się pierwszy raz')
+  const d = new Date(back(2) + 'T00:00:00Z'); d.setUTCDate(Math.min(d.getUTCDate(), 28)); d.setUTCMonth(d.getUTCMonth() - 3); mem.run('UPDATE users SET start_date = ? WHERE id = ?', d.toISOString().slice(0, 10), id); assert.deepEqual(await wins(), [['time', 3]])
+  mem.run('UPDATE users SET consent_off = ? WHERE id = ?', back(0), id); assert.deepEqual(await wins(), [])
+})
