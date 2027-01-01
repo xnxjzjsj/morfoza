@@ -223,6 +223,9 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN reminded_on TEXT; ALTER TABLE users ADD COLUMN missed TEXT; ALTER TABLE users ADD COLUMN photos_every INTEGER NOT NULL DEFAULT 0;`,
   // Błonnik w 100 g; puste znaczy, że nie wiadomo
   `ALTER TABLE products ADD COLUMN fib REAL; ALTER TABLE labels ADD COLUMN fib REAL;`,
+  // Stała karteczka podopiecznego przy ćwiczeniu, na przykład ustawienie maszyny
+  `CREATE TABLE cues (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE, text TEXT NOT NULL, PRIMARY KEY (client_id, exercise_id)) WITHOUT ROWID;
+   CREATE INDEX cues_exercise ON cues (exercise_id);`,
 ]
 
 export function openDb(path) {

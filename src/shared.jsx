@@ -120,9 +120,17 @@ function MeasureForm({ d, path, date, reload, onClose }) {
     <div className="actions">{old && <button type="button" className="btn danger" disabled={busy} onClick={() => send({}, 'Usunięto pomiar')}>Usuń pomiar</button>}<button className="btn primary" disabled={busy}>Zapisz</button></div></form></Modal>
 }
 // Wszystkie wyniki jednego ćwiczenia, od najnowszych, razem z notatkami
-export function Past({ workouts, item, onClose }) {
+// Stała karteczka przy ćwiczeniu: dotknięcie otwiera poprawkę, puste pole ją usuwa
+export function Cue({ text, x, edit }) {
+  const [open, setOpen] = useState(false), save = useContext(SaveCtx), body = <><Icon n="pin" size={16} /><span className="pre">{text}</span></>
+  if (!text) return null
+  if (!edit) return <p className="cue">{body}</p>
+  const put = (t) => { save(`/my/cues/${x.exerciseId}`, { text: t }); setOpen(false) }
+  return <><button type="button" className="cue" aria-label={`Popraw karteczkę: ${text}`} onClick={() => setOpen(true)}>{body}</button>{open && <Modal title={`Karteczka: ${x.name}`} onClose={() => setOpen(false)}><form className="form" onSubmit={(e) => { e.preventDefault(); put(formData(e).text) }}><Field textarea rows={3} label="Widoczna przy każdym treningu" name="text" defaultValue={text} maxLength={300} autoFocus /><div className="actions"><button type="button" className="btn" onClick={() => put('')}>Usuń karteczkę</button><button className="btn primary">Zapisz</button></div></form></Modal>}</>
+}
+export function Past({ workouts, item, cue, onClose }) {
   const list = workouts.flatMap((w) => w.items.filter((i) => i.exerciseId === item.exerciseId).map((i) => ({ date: w.date, reply: w.reply, hurt: w.pain?.includes(i.name), ...i })))
-  return <Modal title={item.name} onClose={onClose}>{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{setsText(x.sets, x.u)}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.hurt && <small className="hurt">Bolało</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
+  return <Modal title={item.name} onClose={onClose}><Cue text={cue} />{list.length ? <More list={list} first={10} className="pastlist">{(x, i) => <div key={i}><b>{dLong(x.date)}</b><span>{setsText(x.sets, x.u)}</span>{x.was && <small>Zamiast: {x.was}</small>}{x.hurt && <small className="hurt">Bolało</small>}{x.note && <small>Notatka: {x.note}</small>}{x.reply && <small>Trener: {x.reply}</small>}</div>}</More> : <Empty title="To będzie pierwszy raz">Wyniki pojawią się tu po treningu.</Empty>}</Modal>
 }
 export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg, cycle, oldBest = [], path, reload }) {
   const [m, setM] = useState('weight'), [exId, setEx] = useState(''), [how, setHow] = useState('top'), [form, setForm] = useState(null), [past, setPast] = useState(null)

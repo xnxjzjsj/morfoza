@@ -1143,3 +1143,10 @@ test('błonnik: wspólna baza, starsze diety, sumy i to, czego nie wiadomo', asy
   const p = (await t.post('/products', { name: 'Bułka domowa', kcal: 250, p: 8, f: 3, c: 45, kind: 'Inne', fib: '' })).id, mine = async () => (await t.get('/products')).find((x) => x.id === p); assert.equal((await mine()).fib, null)
   await t.put(`/products/${p}`, { name: 'Bułka domowa', kcal: 250, p: 8, f: 3, c: 45, kind: 'Inne', fib: '5.5' }); assert.equal((await mine()).fib, 5.5); await t.put(`/products/${p}`, { name: 'x', kcal: 1, p: 1, f: 1, c: 1, fib: -1 }, 400)
 })
+
+test('karteczka przy ćwiczeniu: jedna na ćwiczenie, puste pole usuwa, trener widzi', async () => {
+  const { t, c, id } = await pair(), other = await pair(), mine = (await t.post('/exercises', { name: 'Maszyna u Jana', muscle: 'Nogi' })).id, of = async () => (await c.get('/my/home')).cues
+  await c.put('/my/cues/1', { text: 'Siedzisko na 4' }); await c.put('/my/cues/1', { text: 'Siedzisko na 5' }); await c.put(`/my/cues/${mine}`, { text: 'x' }); assert.deepEqual(await of(), { 1: 'Siedzisko na 5', [mine]: 'x' })
+  assert.deepEqual((await t.get(`/clients/${id}`)).cues, await of()); await other.c.put(`/my/cues/${mine}`, { text: 'x' }, 404); await c.put('/my/cues/999999', { text: 'x' }, 404); await c.put('/my/cues/1', { text: 'x'.repeat(301) }, 400); await t.put('/my/cues/1', { text: 'x' }, 403)
+  assert.deepEqual((await c.get('/my/export')).karteczki.map((x) => x.tekst).sort(), ['Siedzisko na 5', 'x']); await c.put('/my/cues/1', { text: ' ' }); await t.del(`/exercises/${mine}`); assert.deepEqual(await of(), {})
+})
