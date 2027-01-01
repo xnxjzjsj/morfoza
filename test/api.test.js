@@ -1094,3 +1094,23 @@ test('obwód na czas: serie z rund i wynik słowami', async () => {
   assert.deepEqual([d[0].timed, d[1].timed, timedOf(d, 1)], [t, undefined, t]); assert.throws(() => planData({ days: [{ name: 'a', items: [it({ timed: { t: 'zly', n: 10 } })] }] }))
   assert.equal(workoutItems([{ exerciseId: 1, name: 'x', sets: Array(60).fill({ w: 0, r: 5 }), score: { ...t, rounds: 60 } }])[0].score.rounds, 60)
 })
+
+test('przepisy podopiecznego: porcja jako zwykły wpis w dzienniku', async () => {
+  const srv = createApp(openDb(':memory:')).listen(0); await new Promise((r) => srv.once('listening', r))
+  const who = () => { let k = ''; return async (m, p, b) => { const r = await fetch(`http://localhost:${srv.address().port}/api${p}`, { method: m, headers: { 'content-type': 'application/json', cookie: k }, body: m === 'GET' ? undefined : JSON.stringify(b ?? {}) }); k = r.headers.get('set-cookie')?.split(';')[0] || k; return { s: r.status, j: await r.json() } } }
+  const t = who(), c = who(); await t('POST', '/register', { name: 'T', email: 't@x.pl', password: 'haslo1234' }); const { id } = (await t('POST', '/clients', { name: 'K', email: 'k@x.pl' })).j
+  const code = (await t('GET', `/clients/${id}`)).j.invite; assert.ok((await c('POST', '/join', { code, email: 'k@x.pl', password: 'haslo1234', consent: 'on', name: 'K' })).s < 300)
+  const items = [{ name: 'Ryż', grams: 200, kcal: 350, p: 7, f: 1, c: 78 }, { name: 'Kurczak', grams: 300, kcal: 110, p: 23, f: 1.5, c: 0 }], r = { name: 'Ryż z kurczakiem', portions: 4, items }
+  assert.equal((await c('POST', '/my/recipes', { ...r, items: [] })).s, 400); assert.equal((await c('POST', '/my/recipes', { ...r, portions: 0 })).s, 400); const made = (await c('POST', '/my/recipes', r)).j.id
+  const [got] = (await c('GET', '/my/recipes')).j, { portionOf, macros } = await import('../src/lib.js'), x = portionOf(got, 2)
+  assert.deepEqual([x.grams, x.kcal, portionOf(got, 0.5).grams], [250, 206, 63]); assert.equal(Math.round(macros([x]).kcal), 515); assert.ok(!Number.isNaN(portionOf({ name: '', portions: '', items: [] }).kcal))
+  assert.equal((await c('PUT', '/my/food', { date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }), text: '', items: [x] })).s, 200); assert.equal((await c('GET', '/my/export')).j.przepisy[0].name, r.name)
+  assert.equal((await c('PUT', `/my/recipes/${made}`, { ...r, portions: 2 })).s, 200); assert.equal((await c('GET', '/my/recipes')).j[0].portions, 2); assert.equal((await t('GET', '/my/recipes')).s, 403)
+  assert.equal((await c('DELETE', `/my/recipes/${made}`)).s, 200); assert.equal((await c('DELETE', `/my/recipes/${made}`)).s, 404); srv.close()
+})
+
+test('szukanie: nazwa od początku wyżej, słowa w dowolnej kolejności', async () => {
+  const { search } = await import('../src/lib.js'), l = ['Komosa ryżowa', 'Mleko ryżowe', 'Ryż basmati', 'Ryżanka', 'Pierś z kurczaka', 'Wafle, ryż'].map((name) => ({ name, m: 'Nogi' })), n = (...a) => search(l, ...a).map((x) => x.name)
+  assert.deepEqual(n('ryz'), ['Ryż basmati', 'Ryżanka', 'Wafle, ryż', 'Komosa ryżowa', 'Mleko ryżowe']); assert.deepEqual(n('kurczak PIERŚ'), ['Pierś z kurczaka']); assert.deepEqual(n('  '), l.map((x) => x.name))
+  assert.deepEqual(n('nogi basm', (x) => x.m), ['Ryż basmati']); assert.deepEqual(n('zupa'), [])
+})

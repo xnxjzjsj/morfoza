@@ -464,7 +464,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5, pain AS bol_przy, reply AS komentarz_trenera FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r, 'items'), 'bol_przy')),
     raporty: db.all('SELECT date, data, note, reply, marks AS uwagi_trenera FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r), 'uwagi_trenera')),
-    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przepisy: recipesOf(u.id).map(({ id, ...r }) => r), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
@@ -628,6 +628,19 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('INSERT INTO labels (client_id, code, name, kcal, p, f, c) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, kcal = excluded.kcal, p = excluded.p, f = excluded.f, c = excluded.c', req.user.id, code, x.name, x.kcal, x.p, x.f, x.c)
     res.json({})
   })
+  const recipesOf = (id) => db.all('SELECT id, name, portions, items FROM recipes WHERE client_id = ? ORDER BY name COLLATE NOCASE', id).map((r) => parse(r, 'items'))
+  const recipeRow = (b) => { const items = v.foodItems(b.items); if (!items.length) v.bad('Dodaj składniki.'); return { name: v.text(b.name, 'nazwa', { max: 120 }), portions: v.num(b.portions, 'liczba porcji', { min: 1, max: 50, int: true }), items: JSON.stringify(items) } }
+  my.get('/recipes', (req, res) => res.json(recipesOf(req.user.id)))
+  my.post('/recipes', (req, res) => {
+    if (db.get('SELECT COUNT(*) AS n FROM recipes WHERE client_id = ?', req.user.id).n >= 200) v.bad('Masz już dwieście przepisów. Usuń któryś, żeby dodać nowy.')
+    res.status(201).json({ id: db.insert('recipes', { client_id: req.user.id, ...recipeRow(req.body) }) })
+  })
+  my.put('/recipes/:id', (req, res) => {
+    const r = recipeRow(req.body)
+    if (!db.run('UPDATE recipes SET name = ?, portions = ?, items = ? WHERE id = ? AND client_id = ?', r.name, r.portions, r.items, idOf(req.params.id), req.user.id).changes) missing()
+    res.json({})
+  })
+  my.delete('/recipes/:id', (req, res) => { if (!db.run('DELETE FROM recipes WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))
   // Pusta wartość usuwa pomiar z danego dnia
   my.put('/weight', (req, res) => {

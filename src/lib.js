@@ -85,6 +85,11 @@ export function plural(n, one, few, many) {
   return `${n} ${n === 1 ? one : t > 1 && t < 5 && (h < 12 || h > 14) ? few : many}`
 }
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
+// Jedna porcja przepisu jako zwykły produkt: waga porcji i wartości w 100 g całości
+export function portionOf({ name, portions, items }, n = 1) {
+  const all = items.reduce((s, i) => s + (Number(i.grams) || 0), 0), sum = macros(items), to = (x) => all ? Math.round(x / all * 1e4) / 100 : 0
+  return { name, grams: Math.max(1, Math.round(all / (Number(portions) || 1) * n)), kcal: to(sum.kcal), p: to(sum.p), f: to(sum.f), c: to(sum.c) }
+}
 // Terminy, na które podopieczni zapisują się sami
 export const CUTOFF = [[0, 'do rozpoczęcia'], [2, 'do 2 godzin przed'], [12, 'do 12 godzin przed'], [24, 'do 24 godzin przed'], [48, 'do 48 godzin przed']]
 export const seatsText = (free) => plural(free, 'wolne miejsce', 'wolne miejsca', 'wolnych miejsc')
@@ -207,6 +212,12 @@ export async function toJpeg(file, square) {
 }
 // Wyszukiwanie bez polskich znaków i wielkości liter: „losos” znajduje „Łosoś”
 export const fold = (t) => t.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+// Szukanie na listach: wszystkie słowa w dowolnej kolejności; najpierw nazwy, które się od nich zaczynają. more: dodatkowy tekst do przeszukania
+export function search(list, text, more = () => '') {
+  const q = fold(text).split(/\s+/).filter(Boolean); if (!q.length) return list
+  const rank = (n) => { const w = n.split(/[^\p{L}\p{N}]+/u); return w[0] === q[0] ? 0 : w[0].startsWith(q[0]) ? 1 : w.includes(q[0]) ? 2 : w.some((x) => x.startsWith(q[0])) ? 3 : 4 }
+  return list.map((x) => [x, fold(x.name)]).filter(([x, n]) => { const all = `${n} ${fold(more(x))}`; return q.every((w) => all.includes(w)) }).map(([x, n]) => [x, rank(n)]).sort((a, b) => a[1] - b[1]).map(([x]) => x)
+}
 // Liczba nieprzeczytanych wiadomości na ikonie aplikacji (tam, gdzie telefon to potrafi)
 export const appBadge = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}) } catch { /* brak obsługi */ } }
 // Dieta z osobnym wariantem na dni bez treningu (data.rest); k to numer posiłku w całej diecie

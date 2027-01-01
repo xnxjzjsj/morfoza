@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { MEALS, versions } from '../../server/validate.js'
 import { addVersion, canShift, keep, shift } from '../meals.js'
-import { groupAt, TIMED, timedOf, timedText, tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, planWeek } from '../lib.js'
+import { search, groupAt, TIMED, timedOf, timedText, tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, planWeek } from '../lib.js'
 import { DowPick, PrintBtn } from '../shared.jsx'
 import { copy } from '../offline.js'
 import { pieces } from '../measures.js'
@@ -160,7 +160,7 @@ function Sets({ days, lib }) {
 
 function useSearch(list, food) {
   const [t, setT] = useState(''), [m, setM] = useState('')
-  const found = useMemo(() => (list || []).filter((x) => fold(x.name).includes(fold(t.trim())) && (!m || (food ? x.kind : x.muscle) === m)), [list, t, m])
+  const found = useMemo(() => search((list || []).filter((x) => !m || (food ? x.kind : x.muscle) === m), t), [list, t, m])
   return [found, <div key="f" className="filters"><input type="search" onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder={food ? 'Szukaj produktu' : 'Szukaj ćwiczenia'} aria-label="Szukaj" value={t} onChange={(e) => setT(e.target.value)} /><select aria-label={food ? 'Rodzaj' : 'Partia'} value={m} onChange={(e) => setM(e.target.value)}><option value="">{food ? 'Wszystkie rodzaje' : 'Wszystkie partie'}</option>{(food ? KINDS : MUSCLES).map((x) => <option key={x}>{x}</option>)}</select></div>, t.trim(), m]
 }
 const sub = (x, food) => food ? `${nf(x.kcal, 0)} kcal · B ${nf(x.p)} · T ${nf(x.f)} · W ${nf(x.c)} na 100 g` : [x.muscle, x.equipment].filter(Boolean).join(', ')

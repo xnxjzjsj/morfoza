@@ -216,6 +216,9 @@ const MIGRATIONS = [
    CREATE INDEX events_slot ON events (slot);`,
   // Przypomnienie o nawykach: od kiedy jest nawyk i o której ciszy już przypomnieliśmy
   `ALTER TABLE habits ADD COLUMN added TEXT; UPDATE habits SET added = date('now'); ALTER TABLE users ADD COLUMN nagged TEXT;`,
+  // Własne przepisy podopiecznego: produkty na cały garnek i liczba porcji
+  `CREATE TABLE recipes (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, portions INTEGER NOT NULL, items TEXT NOT NULL);
+   CREATE INDEX recipes_client ON recipes (client_id);`,
 ]
 
 export function openDb(path) {
