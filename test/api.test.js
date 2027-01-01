@@ -1027,6 +1027,10 @@ test('zgłoszenia, kontakt i konto testowe widzi tylko właściciel aplikacji', 
   await boss('DELETE', `/messages/${id}/${m.id}`)
   const { flags } = await boss('GET', '/owner'); assert.deepEqual(flags.map((f) => [f.reporter, f.about, f.text, f.reason, f.note]), [['Właściciel', 'Klient', '', 'spam', ''], ['Klient', 'Właściciel', 'brzydkie słowo', 'abuse', 'nie chcę']])
   assert.equal((await boss('GET', '/dashboard')).alerts.filter((a) => a.kind === 'flag').length, 2); await boss('DELETE', `/owner/flags/${flags[0].id}`); assert.equal((await boss('GET', '/owner')).flags.length, 1)
+  // uwaga o aplikacji: osobno od zgłoszeń, bez całego opisu przeglądarki
+  await c('POST', '/feedback', { text: '  ' }, 400); await c('POST', '/feedback', { text: 'Stoper się zacina' })
+  const o = await boss('GET', '/owner'); assert.equal(o.flags.length, 1); assert.deepEqual(o.ideas.map((x) => [x.reporter, x.note, x.phone.length < 60]), [['Klient', 'Stoper się zacina', true]])
+  assert.ok((await boss('GET', '/dashboard')).alerts.some((x) => x.kind === 'idea' && x.name === 'Klient')); await boss('DELETE', `/owner/flags/${o.ideas[0].id}`); assert.equal((await boss('GET', '/owner')).ideas.length, 0)
   // publiczne strony: działają bez logowania, a wpisany kontakt nie wykona się jako kod
   const page = async (p) => { const r = await fetch(at + p); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/); return r.text() }
   assert.ok(!(await page('/prywatnosc')).includes('w@x.pl')); await boss('PUT', '/owner/contact', { contact: 'Firma <script>x</script>\nkontakt@firma.pl' })

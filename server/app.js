@@ -349,6 +349,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const boss = owner(); if (boss) notify(boss.id, 'Nowe zgłoszenie', 'Ktoś zgłosił treść lub rozmówcę.', '/konto', 'zgloszenie-nowe')
     res.status(201).json({})
   })
+  // Uwaga o aplikacji, na przykład od testera ze sklepu. Typ urządzenia pomaga odtworzyć kłopot.
+  api.post('/feedback', flagged, (req, res) => {
+    const agent = str(req.headers['user-agent']), phone = [/iPhone|iPad/.test(agent) ? 'iPhone lub iPad' : agent.match(/Android [\d.]+/)?.[0] || (agent ? 'komputer' : ''), agent.match(/(Firefox|FxiOS|SamsungBrowser|Edg|Chrome|CriOS)\/(\d+)/)?.slice(1).join(' ')].filter(Boolean).join(', ')
+    db.insert('flags', { reporter: req.user.name, about: 'Aplikacja', text: phone, reason: 'app', note: v.text(req.body.text, 'uwaga', { max: 2000 }), created: now() })
+    const boss = owner(); if (boss && boss.id !== req.user.id) notify(boss.id, 'Uwaga o aplikacji', `Od: ${req.user.name}`, '/konto', 'zgloszenie-uwaga')
+    res.status(201).json({})
+  })
   api.delete('/messages/:client/:id', (req, res) => {
     const c = clientOf(req, req.params.client)
     if (!db.run('DELETE FROM messages WHERE id = ? AND client_id = ? AND from_trainer = ?', idOf(req.params.id), c.id, req.user.role === 'trainer' ? 1 : 0).changes) missing()
@@ -731,7 +738,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS plan,
       (SELECT MAX(p.since, substr(p.updated, 1, 10)) FROM plans p WHERE p.client_id = u.id AND p.active = 1) AS fresh, EXISTS(SELECT 1 FROM plans p WHERE p.client_id = u.id AND p.starts IS NOT NULL) AS next
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
-    if (owner()?.id === t) for (const f of db.all('SELECT reporter, about, created FROM flags ORDER BY id')) add('flag', { id: 0, name: f.about }, f.reporter, '/konto')
+    if (owner()?.id === t) for (const f of db.all('SELECT reporter, about, reason FROM flags ORDER BY id')) add(f.reason === 'app' ? 'idea' : 'flag', { id: 0, name: f.reason === 'app' ? f.reporter : f.about }, f.reporter, '/konto')
     for (const g of db.all('SELECT name, at FROM gone WHERE trainer_id = ? ORDER BY id', t)) add('gone', { id: 0, name: g.name }, g.at.slice(0, 10), '/konto')
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
@@ -1216,7 +1223,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const boss = express.Router()
   api.use('/owner', (req, res, next) => { if (owner()?.id !== req.user.id) throw new HttpError(403, 'Brak dostępu.'); next() }, boss)
   const STORE = { trainer: 'sklep-trener@example.com', client: 'sklep-klient@example.com' }
-  boss.get('/', (req, res) => res.json({ contact: req.user.contact, flags: db.all('SELECT * FROM flags ORDER BY id DESC'), store: db.get('SELECT 1 FROM users WHERE sandbox = 1') ? STORE : null }))
+  boss.get('/', (req, res) => res.json({ contact: req.user.contact, flags: db.all("SELECT * FROM flags WHERE reason != 'app' ORDER BY id DESC"), ideas: db.all("SELECT id, reporter, text AS phone, note, created FROM flags WHERE reason = 'app' ORDER BY id DESC LIMIT 200"), store: db.get('SELECT 1 FROM users WHERE sandbox = 1') ? STORE : null }))
   boss.put('/contact', (req, res) => { const contact = v.text(req.body.contact, 'kontakt', { max: 500, optional: true }); db.run('UPDATE users SET contact = ? WHERE id = ?', contact, req.user.id); res.json({ contact }) })
   boss.delete('/flags/:id', (req, res) => { if (!db.run('DELETE FROM flags WHERE id = ?', idOf(req.params.id)).changes) missing(); res.json({}) })
   // Konto testowe dla osoby sprawdzającej w sklepie: osobny trener z fikcyjnymi podopiecznymi. keep odświeża dane bez zmiany hasła.

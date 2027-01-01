@@ -408,3 +408,4 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .quoted { display: block; margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--hair); background: var(--well); border-radius: 0 10px 10px 0; white-space: pre-wrap; overflow-wrap: anywhere } span.quoted { margin: 6px 0 }
 .blockit { border-top: 1px solid var(--hair); margin-top: 20px; padding-top: 16px } .blockit h3 { margin: 0 0 4px }
 .gonerow { align-items: flex-start } .gonerow > span { flex: 1; min-width: 0 } .gonerow small, .gonerow .pre { display: block }
+.reply .talk { margin-top: 10px }

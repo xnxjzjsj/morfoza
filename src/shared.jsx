@@ -60,7 +60,7 @@ export function Chat({ clientId, onRead, trainer }) {
   // Dopiero gdy starsze wiadomości są już na stronie, ale przed pokazaniem jej na ekranie
   useLayoutEffect(() => { if (tall.current && box.current) box.current.scrollTop += box.current.scrollHeight - tall.current; tall.current = 0 }, [old.list])
   useEffect(() => { copy.set(key, text || null) }, [key, text])
-  useEffect(() => { if (about) nav(at.pathname, { replace: true, state: null }) }, []) // odświeżenie strony nie wpisze tej treści drugi raz
+  useEffect(() => { if (!about) return; nav(at.pathname, { replace: true, state: null }); const f = document.querySelector('.compose textarea'); f?.focus(); f?.setSelectionRange(1e5, 1e5) }, []) // odświeżenie strony nie wpisze tej treści drugi raz
   const n = q.data?.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); if (n !== undefined) onRead?.() }, [n])
   // Gdy wysunie się klawiatura, rozmowa zostaje na ostatniej wiadomości; wysłanie nie chowa klawiatury
@@ -198,7 +198,12 @@ function Mark({ k, l, all, set, name }) {
   if (set) return name ? null : <button type="button" className="link" aria-label={`Dodaj uwagę: ${l}`} onClick={() => set({ ...all, [k]: '' })}>Dodaj uwagę</button>
   return all?.[k] ? <p className="rnote"><Icon n="chat" size={16} /><span className="sr">Uwaga trenera: </span><span>{name && <b>{l}: </b>}{all[k]}</span></p> : null
 }
-export function ReportCard({ r, prev, children, onEdit, mark }) {
+// Odpowiedź na komentarz trenera to zwykła wiadomość na czacie, zaczęta od cytatu
+function Talk({ what, text }) {
+  const nav = useNavigate(), t = text.replace(/\s+/g, ' ')
+  return <button type="button" className="btn small talk" onClick={() => nav('/czat', { state: { about: `${what}: „${t.length > 120 ? t.slice(0, 117).trimEnd() + '…' : t}”\n` } })}><Icon n="chat" size={16} /> Odpowiedz</button>
+}
+export function ReportCard({ r, prev, children, onEdit, mark, talk }) {
   const m = mark || { all: r.marks }, scores = Object.entries(SCORES), free = scores.filter(([k]) => m.all?.[k] === undefined)
   return <article className="panel report"><h2>{dLong(r.date)}</h2>
     <dl className="facts">{Object.entries(MEASURES).filter(([k]) => r.data[k] != null).map(([k, [l, u]]) => { const d = prev?.data[k] != null ? r.data[k] - prev.data[k] : 0
@@ -209,7 +214,7 @@ export function ReportCard({ r, prev, children, onEdit, mark }) {
     {r.data.answers?.map((x, i) => <div key={i}><Said x={x} was={prev?.data.answers?.find((y) => y.q === x.q && y.kind === x.kind)} /><Mark k={`a${i}`} l={x.q} {...m} /></div>)}
     {r.note && <><p className="quote">{r.note}</p><Mark k="note" l="Notatka" {...m} /></>}
     {r.photos.length > 0 && <div className="photos">{r.photos.map((p) => <Photo key={p.id} id={p.id} label={SIDES[p.side]} list={r.photos.map((x) => ({ id: x.id, label: `${SIDES[x.side]}, ${dLong(r.date)}` }))} loading="lazy" />)}</div>}
-    {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}</div>}{children}</article>
+    {r.reply && <div className="reply"><strong>{onEdit ? 'Twoja odpowiedź' : 'Odpowiedź trenera'}</strong><p>{r.reply}</p>{onEdit && <button className="btn small" onClick={onEdit}>Popraw</button>}{talk && <Talk what={`Raport z ${dLong(r.date)}`} text={r.reply} />}</div>}{children}</article>
 }
 // Komentarze trenera, których podopieczny jeszcze nie widział na tym telefonie: kind 'w' to treningi, 'r' raporty
 const SEEN = 'morfoza-komentarze'
@@ -220,11 +225,11 @@ export function useSeen(kind, list) {
   return fresh
 }
 export const Seen = ({ kind, list }) => { useSeen(kind, list); return null }
-export const WorkoutCard = ({ w, open, children }) => {
+export const WorkoutCard = ({ w, open, children, talk }) => {
   const { hash } = useLocation(), here = hash === `#trening-${w.id}`, box = useRef()
   useEffect(() => { if (!here) return; const t = setTimeout(() => box.current?.scrollIntoView({ block: 'center' }), 60); return () => clearTimeout(t) }, [here])
   return <details className="panel wcard" id={`trening-${w.id}`} ref={box} open={here || open || undefined}><summary><span><b>{w.day}</b><span className="muted">{dLong(w.date)}</span></span><span className="muted">{w.minutes != null && `${w.minutes} min · `}{plural(w.items.reduce((s, i) => s + real(i.sets).length, 0), 'seria', 'serie', 'serii')}{volume(w) > 0 && ` · ${nf(volume(w), 0)} kg`}{w.effort && ` · ${EFFORT[w.effort]}`}{w.records?.length > 0 && <span className="tag top"><Icon n="cup" size={13} /> rekord</span>}{w.waiting && <span className="tag">czeka na wysłanie</span>}{!!w.by_trainer && <span className="tag">zapisał trener</span>}{w.reply && <span className="tag">komentarz trenera</span>}</span></summary>
-  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.pain?.length > 0 && <p className="hurt"><Icon n="alert" size={16} /> Bolało: {w.pain.join(', ')}</p>}{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{w.reply && <div className="reply"><strong>Komentarz trenera</strong><p className="pre">{w.reply}</p></div>}{children}</details>
+  <ul className="plain">{w.items.map((i, k) => <li key={k}><b>{i.name}</b> {i.was && <small>zamiast: {i.was} </small>}<span className="muted">{i.sets.map((s) => setText(s, i.u)).join(', ')}</span>{i.note && <small className="block">{i.note}</small>}</li>)}</ul>{w.pain?.length > 0 && <p className="hurt"><Icon n="alert" size={16} /> Bolało: {w.pain.join(', ')}</p>}{w.records?.length > 0 && <p className="tops"><Icon n="cup" size={16} /> {w.records.map((r) => `${r.name} ${nf(r.w, 2)} kg`).join(', ')}</p>}{w.note && <p className="quote">{w.note}</p>}{w.reply && <div className="reply"><strong>Komentarz trenera</strong><p className="pre">{w.reply}</p>{talk && <Talk what={`${w.day}, ${dLong(w.date)}`} text={w.reply} />}</div>}{children}</details>
 }
 
 // Urlop albo choroba: na ten czas znikają przypomnienia i alarmy, a termin raportu przesuwa się na powrót
@@ -379,6 +384,13 @@ function TextPanel() {
   const [look, setLook] = useState(themeAt), wear = (k) => { store.set('morfoza-wyglad', k || null); showTheme(k); setLook(k) }
   return <section className="panel"><h2>Wygląd</h2><p className="muted">Dotyczy tylko tego urządzenia.</p><div className="seg looks" role="group" aria-label="Kolory">{[['', 'Jak telefon'], ['light', 'Jasny'], ['dark', 'Ciemny']].map(([k, l]) => <button key={k} type="button" aria-pressed={look === k} onClick={() => wear(k)}>{l}</button>)}</div><h3>Wielkość tekstu</h3><div className="seg" role="group" aria-label="Wielkość tekstu">{[['', 'Zwykły'], ['l', 'Większy'], ['xl', 'Duży']].map(([k, l]) => <button key={k} type="button" aria-pressed={at === k} onClick={() => pick(k)}>{l}</button>)}</div></section>
 }
+// Uwagi o samej aplikacji trafiają do jej właściciela, a nie do trenera
+function Feedback() {
+  const [open, setOpen] = useState(false), [run, busy] = useAction()
+  const send = async (e) => { const b = formData(e); if (await run(() => post('/feedback', b), 'Dziękujemy, uwaga wysłana')) setOpen(false) }
+  return <section className="panel"><h2>Uwagi o aplikacji</h2><p className="muted">Coś nie działa albo czegoś brakuje? Napisz, co poprawić.</p><div className="actions start gap"><button type="button" className="btn" onClick={() => setOpen(true)}>Wyślij uwagę</button></div>
+    {open && <Modal title="Uwaga o aplikacji" onClose={() => setOpen(false)}><form className="form" onSubmit={send}><Field textarea rows={5} label="Co poprawić?" name="text" required maxLength={2000} hint="Napisz, na którym ekranie i co się stało." /><p className="muted">Zobaczy ją osoba prowadząca aplikację, razem z Twoim imieniem i nazwiskiem oraz typem telefonu.</p><div className="actions"><button className="btn primary" disabled={busy}>Wyślij</button></div></form></Modal>}</section>
+}
 export function Account({ user, setUser, onLogout, children, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
@@ -393,7 +405,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
       {trainer && <PrivacyText />}
       <section className="panel"><h2>Urządzenia i dane</h2><p className="muted">{trainer ? 'Dane podopiecznego pobierzesz z jego profilu, w oknie „Edytuj dane”.' : 'Kopia zawiera plany, treningi, raporty i wiadomości, bez zdjęć.'}</p>
         <div className="actions start gap"><button className="btn" disabled={busy} onClick={() => run(async () => { const { count } = await post('/me/logout-others'); toast(count ? 'Wylogowano inne urządzenia' : 'Nie ma innych zalogowanych urządzeń') })}>Wyloguj inne urządzenia</button>{!trainer && dl('/my/export', 'Pobierz moje dane')}<button className="btn danger" onClick={() => setM('del')}>Usuń konto</button></div><Legal /></section>
-      {foot}
+      {foot}{!user.owner && <Feedback />}
     </div>
     {m === 'code' && <Modal title="Kod odzyskiwania" onClose={() => setM(null)}><form className="form" onSubmit={secure(async (b) => { const r = await post('/me/recovery', b); setUser({ ...user, recovery: true }); setM(r) })}><Field label="Potwierdź hasłem" name="password" type="password" autoComplete="current-password" required /><div className="actions"><button className="btn primary" disabled={busy}>Pokaż kod</button></div></form></Modal>}
     {m?.code && <Modal title="Zapisz ten kod" onClose={() => setM(null)}><p className="code num">{m.code}</p><p>Zobaczysz go tylko teraz. Trzymaj go poza telefonem, na przykład w menedżerze haseł. Działa jeden raz.</p><div className="actions"><button className="btn" onClick={() => run(() => navigator.clipboard.writeText(m.code), 'Skopiowano kod')}>Kopiuj</button><button className="btn primary" onClick={() => setM(null)}>Kod zapisany</button></div></Modal>}

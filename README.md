@@ -72,6 +72,7 @@ Sklep wymaga kilku rzeczy poza samą paczką z katalogu `android`:
 - Publiczne strony bez logowania: `/prywatnosc`, `/zasady` i `/usun-konto` (`server/pages.js`). Teksty to wzór, nie porada prawna. Kontakt widoczny na tych stronach wpisuje właściciel, czyli pierwszy trener, w zakładce Konto.
 - Każdy usuwa swoje konto sam, w zakładce Konto. Po podopiecznym trenerowi zostają nazwisko i opłacone płatności; ten wpis też może usunąć.
 - W rozmowie można zgłosić wiadomość lub rozmówcę i zablokować rozmowę. Zgłoszenia z kopią treści widzi właściciel w zakładce Konto.
+- Uwagi o aplikacji, na przykład od testerów, każdy wysyła z zakładki Konto. Właściciel widzi je u siebie i kopiuje bez nazwisk do formularza Google.
 - Właściciel tworzy tam konto testowe dla osoby sprawdzającej: osobnego trenera z fikcyjnymi podopiecznymi (`server/demo.js`) i losowym hasłem.
 
 ### Render, plan darmowy

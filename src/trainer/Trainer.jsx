@@ -63,7 +63,7 @@ function Finder({ onClose }) {
 }
 
 const ALERT = {
-  flag: ['alert', 'Zgłoszenie do sprawdzenia', (d) => `zgłasza: ${d}`], gone: ['user', 'Konto usunięte przez podopiecznego', (d) => dLong(d)],
+  idea: ['chat', 'Uwaga o aplikacji', () => 'przeczytaj w zakładce Konto'],  flag: ['alert', 'Zgłoszenie do sprawdzenia', (d) => `zgłasza: ${d}`], gone: ['user', 'Konto usunięte przez podopiecznego', (d) => dLong(d)],
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], ask: ['cal', 'Prosi o spotkanie', (d) => dWeek(d)], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
   task: ['check', 'Zadanie po terminie', (d) => `termin: ${dLong(d)}`],
   pack: ['cal', 'Kończy się pakiet spotkań', (n) => n ? 'zostało jedno spotkanie' : 'wszystkie spotkania wykorzystane'],
