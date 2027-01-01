@@ -418,3 +418,6 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .recent + .recent { margin-top: 16px } .reply.nth { margin-bottom: 10px }
 .ingredients li:has(.ing) { padding: 3px 0 }
 .nextrep { margin-top: 14px; width: 100%; justify-content: space-between; height: auto; min-height: 52px; text-align: left } .nextrep small { display: block; font-weight: 400; opacity: .8 } .alldone { margin: 14px 0 0 } .alldone .icon { vertical-align: -3px; color: var(--brand) }
+/* Dół ćwiczenia w edytorze planu: opcje i linki w jednym rzędzie, a to, co rozwinięte, na całą szerokość */
+.etail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 6px } .etail > .setmore[open], .etail > .weeks { flex: 1 0 100% } .etail > .link { margin: 0; min-height: 36px } #kalendarz .actions.start { margin-top: 10px }
+.etail > .setmore, .etail > .link.addw { margin: 0 } .etail > .setmore > summary { min-height: 36px; padding: 7px 0 }
