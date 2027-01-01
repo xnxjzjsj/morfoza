@@ -37,10 +37,16 @@ function AuthForm({ path, extra, onDone, children, submit }) {
 }
 const Email = (p) => <Field label="E-mail" name="email" type="email" autoComplete="username" required {...p} />
 const NewPass = () => <Field label="Hasło" name="password" type="password" autoComplete="new-password" required minLength={8} hint="Co najmniej 8 znaków" />
+// Zaproszenie otwarte w innej przeglądarce niż zainstalowana aplikacja: wystarczy wkleić link albo sam kod
+function Invited() {
+  const nav = useNavigate()
+  return <form className="form invited" onSubmit={(e) => { const code = formData(e).code.trim().split(/[?#]/)[0].split('/').filter(Boolean).at(-1); if (code) nav(`/dolacz/${encodeURIComponent(code)}`) }}><Field label="Link albo kod z zaproszenia" name="code" required autoComplete="off" autoCapitalize="none" maxLength={300} /><button className="btn">Dalej</button></form>
+}
 function Login({ onDone }) {
   const open = useApi('/status').data?.registration
   return <Auth title="Zaloguj się" foot={open && <>Prowadzisz podopiecznych? <Link to="/rejestracja">Załóż konto trenera</Link></>}>
   <AuthForm path="/login" onDone={onDone} submit="Zaloguj się"><Email /><Field label="Hasło" name="password" type="password" autoComplete="current-password" required /></AuthForm>
+  <details className="muted"><summary>Masz zaproszenie od trenera?</summary><Invited /></details>
   <details className="muted"><summary>Nie pamiętasz hasła?</summary><p>Podopieczny: poproś trenera o link do nowego hasła.</p><p>Trener: <Link to="/odzyskaj">użyj kodu odzyskiwania</Link>.</p></details><Legal /></Auth>
 }
 const Recover = ({ onDone }) => <Auth title="Odzyskaj konto trenera" lead="Wpisz kod zapisany wcześniej w ustawieniach konta i ustaw nowe hasło." foot={<Link to="/">Wróć do logowania</Link>}>
