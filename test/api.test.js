@@ -1190,3 +1190,9 @@ test('powody do pochwały: okrągły trening, rocznica i waga docelowa', async (
   const d = new Date(back(2) + 'T00:00:00Z'); d.setUTCDate(Math.min(d.getUTCDate(), 28)); d.setUTCMonth(d.getUTCMonth() - 3); mem.run('UPDATE users SET start_date = ? WHERE id = ?', d.toISOString().slice(0, 10), id); assert.deepEqual(await wins(), [['time', 3]])
   mem.run('UPDATE users SET consent_off = ? WHERE id = ?', back(0), id); assert.deepEqual(await wins(), [])
 })
+
+test('raporty bez odpowiedzi: od najdłużej czekającej osoby', async () => {
+  const { t, c, id } = await pair(), other = await pair(), put = (cid, d) => mem.insert('reports', { client_id: cid, date: back(d), data: '{"weight":70}', note: '' }), two = await t.post('/clients', { name: 'Druga', start_date: back(30) })
+  put(id, 1); put(two.id, 3); put(other.id, 9); const list = await t.get('/reports/waiting'); assert.deepEqual(list.map((x) => [x.name, x.date]), [['Druga', back(3)], ['Klient', back(1)]])
+  await t.put(`/reports/${(await t.get(`/clients/${two.id}`)).reports[0].id}/reply`, { reply: 'Dobrze' }); assert.deepEqual((await t.get('/reports/waiting')).map((x) => x.id), [id]); await c.get('/reports/waiting', 403)
+})

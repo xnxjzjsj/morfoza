@@ -417,3 +417,4 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 @media (max-width: 480px) { .gh:has(> .muted) > :not(.gname) { order: 2 } .gh:has(> .muted) > .muted { order: 1 } .gh:has(> .muted) > .tools { order: 3; margin-left: auto } }
 .recent + .recent { margin-top: 16px } .reply.nth { margin-bottom: 10px }
 .ingredients li:has(.ing) { padding: 3px 0 }
+.nextrep { margin-top: 14px; width: 100%; justify-content: space-between; height: auto; min-height: 52px; text-align: left } .nextrep small { display: block; font-weight: 400; opacity: .8 } .alldone { margin: 14px 0 0 } .alldone .icon { vertical-align: -3px; color: var(--brand) }

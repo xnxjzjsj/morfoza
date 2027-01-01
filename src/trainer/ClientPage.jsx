@@ -71,9 +71,15 @@ export function period(c, r, prev) {
   for (const h of c.habits) { const v = Object.entries(h.logs).filter(([d]) => inside(d)).map(([, x]) => x), { hit, of } = habitScore({ ...h, logs: { [addDays(from, 1)]: 0, ...h.logs } }, addDays(from, 1), r.date, c.away); if (v.length) out.push([h.name, `śr. ${nf(v.reduce((s, x) => s + x, 0) / v.length, h.target >= 100 ? 0 : 1)} ${h.unit}`, hit * 2 >= of, `cel w ${hit} z ${of} dni`]) }
   return { days, out }
 }
+// Po wysłaniu odpowiedzi: od razu następna osoba, bez wracania na pulpit
+function NextReport({ c }) {
+  const q = useApi('/reports/waiting'), l = q.data?.filter((x) => x.id !== c.id)
+  if (!l) return null
+  return l.length ? <Link className="btn primary nextrep" to={`/podopieczni/${l[0].id}/raporty`}><span>Następny raport: {l[0].name}{l.length > 1 && <small>czeka jeszcze {plural(l.length, 'osoba', 'osoby', 'osób')}</small>}</span><Icon n="right" size={18} /></Link> : <p className="muted alldone"><Icon n="check" size={16} /> Wszystkie raporty mają odpowiedź.</p>
+}
 function Answer({ r, c, prev, reload }) {
-  const [edit, setEdit] = useState(false), [marks, setMarks] = useState(r.marks || {}), p = period(c, r, prev), open = !r.reply || edit
-  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => { setMarks(r.marks || {}); setEdit(true) }} mark={open ? { all: marks, set: setMarks } : undefined}><div className="period"><small>{prev ? 'Od poprzedniego raportu' : 'Tydzień przed raportem'} ({plural(p.days, 'dzień', 'dni', 'dni')})</small><dl className="facts">{p.out.map(([l, x, ok, more]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{x}</b>{more && <small>{more}</small>}</dd></div>)}</dl></div>{open && <Reply r={r} marks={marks} reload={async () => { await reload(); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}</ReportCard>
+  const [edit, setEdit] = useState(false), [sent, setSent] = useState(false), [marks, setMarks] = useState(r.marks || {}), p = period(c, r, prev), open = !r.reply || edit
+  return <ReportCard r={edit ? { ...r, reply: null } : r} prev={prev} onEdit={() => { setMarks(r.marks || {}); setEdit(true) }} mark={open ? { all: marks, set: setMarks } : undefined}><div className="period"><small>{prev ? 'Od poprzedniego raportu' : 'Tydzień przed raportem'} ({plural(p.days, 'dzień', 'dni', 'dni')})</small><dl className="facts">{p.out.map(([l, x, ok, more]) => <div key={l}><dt>{l}</dt><dd className={ok ? 'hit' : ''}><b className="num">{x}</b>{more && <small>{more}</small>}</dd></div>)}</dl></div>{open && <Reply r={r} marks={marks} reload={async () => { await reload(); if (!edit) setSent(true); setEdit(false) }} onCancel={edit && (() => setEdit(false))} />}{sent && r.reply && !edit && !c.reports.some((x) => !x.reply) && <NextReport c={c} />}</ReportCard>
 }
 // Komentarz pod treningiem: podopieczny dostanie powiadomienie i zobaczy go w historii
 function WorkoutReply({ w, reload }) {

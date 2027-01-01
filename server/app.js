@@ -1052,6 +1052,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (reply && !w.reply) notify(w.client_id, 'Trener skomentował trening', w.day, `/trening#trening-${w.id}`, `komentarz-${w.id}`)
     res.json({})
   })
+  // Kto czeka na odpowiedź, od najdłużej czekającej osoby: po wysłaniu jednej trener przechodzi prosto do następnej
+  api.get('/reports/waiting', (req, res) => res.json(db.all('SELECT u.id, u.name, MIN(r.date) AS date FROM reports r JOIN users u ON u.id = r.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND r.replied IS NULL GROUP BY u.id ORDER BY date, u.id', req.user.id)))
   api.put('/reports/:id/reply', (req, res) => {
     const r = parse(db.get('SELECT id, client_id, replied, data, note, marks FROM reports WHERE id = ?', idOf(req.params.id))) || missing()
     clientOf(req, r.client_id)
