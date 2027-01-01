@@ -1,5 +1,5 @@
 // Plan wklejony z Excela, Worda albo wiadomości → dni i ćwiczenia. Czysty tekst na wejściu, bez zgadywania po cichu: trener widzi podgląd.
-import { fold } from './lib.js'
+import { fold, TIMED } from './lib.js'
 
 const NUM = '\\d{1,3}(?:\\s*[-–/]\\s*\\d{1,3})?', TIME = '(?:sekund\\w*|sek\\.?|s|minut\\w*|min\\.?|metr\\w*|m)(?![\\p{L}])'
 const SETS = new RegExp(`(\\d{1,2})\\s*(?:seri[ei]?i?|s)?\\s*(?:[x×*]|\\bpo\\b)\\s*(${NUM}(?:\\s*${TIME})?|max|amrap|maks\\.?)(?:\\s*powt\\S*)?`, 'iu')
@@ -14,12 +14,12 @@ const row = (x) => { const sets = Math.min(20, Math.max(1, parseInt(x.sets, 10) 
 
 function fromCells(cells, cols) {
   if (cols) {
-    const g = (k) => cols[k] === undefined ? '' : cells[cols[k]] || '', both = SETS.exec(g('sets')), rest = g('rest').match(/(\d+(?:[.,]\d+)?)\s*(\S*)/), raw = tidy(g('name'))
+    const g = (k) => cols[k] === undefined ? '' : cells[cols[k]] || '', both = SETS.exec(g('sets')), rest = g('rest').match(/(\d+(?:[.,]\d+)?)\s*(\S*)/), raw = tidy(g('name').replace(TAG, ''))
     if (!raw) return null
     return row({ raw, sets: both ? both[1] : g('sets'), reps: g('reps') || both?.[2], rir: g('rir') || (g('rpe') ? effort('rpe ' + g('rpe')) : ''), rest: rest ? seconds(rest[1], rest[2]) : undefined, note: [g('kg') && (/[a-z]/i.test(g('kg')) ? g('kg') : g('kg') + ' kg'), g('note')].filter(Boolean).join(', '), tempo: g('tempo') })
   }
-  const l = cells.filter(Boolean); while (l.length > 1 && /^\d{1,2}[a-z]?[.)]?$/i.test(l[0])) l.shift()
-  const raw = tidy(l[0] || ''), rest = l.slice(1); if (!raw || !rest.length) return null
+  const l = cells.filter(Boolean); while (l.length > 1 && (/^\d{1,2}[a-z]?[.)]?$/i.test(l[0]) || /^[a-h]\s?\d[.)]?$/i.test(l[0]))) l.shift()
+  const raw = tidy((l[0] || '').replace(TAG, '')), rest = l.slice(1); if (!raw || !rest.length) return null
   const x = { raw }, note = []
   for (const c of rest) {
     const m = SETS.exec(c)
@@ -36,24 +36,46 @@ function fromLine(t) {
   const raw = tidy(t.slice(0, m.index)), tail = t.slice(m.index + m[0].length), rest = tail.match(REST); if (!raw) return null
   return row({ raw, sets: m[1], reps: m[2], rir: effort(tail), rest: rest ? seconds(rest[1], rest[2]) : undefined, tempo: tail.match(TEMPO)?.[1], note: tidy(tail.replace(REST, '').replace(TEMPO, '').replace(RIR, '').replace(RPE, '').replace(/\(\s*\)/g, '').replace(/\s*,\s*(?=,|$)/g, '')).replace(/^\((.*)\)$/, '$1') })
 }
+// A1, A2 albo 1a, 1b na początku linii: ta sama litera lub numer po kolei to superseria
+const TAG = /^\s*(?:([a-h])\s?\d|(\d{1,2})[a-h])(?:\s*[.):–-]\s*|\s+|$)/i
+// Nagłówek grupy: „AMRAP 12 min”, „EMOM 10”, „5 rund na czas”, „Obwód, 4 rundy”, „Superseria”. Gdy w linii zostaje coś jeszcze, to nie nagłówek.
+const LEFT = /\b(amrap|emom|rft|na czas|for time|obwody?|circuit|superseri\w*|superset\w*|triset\w*|gigaseri\w*|serie? laczon\w*|rund\w*|rounds?|powtorz|razy|przez|min\w*|w|x)\b|\d+|[^a-z0-9]+/g
+function groupHead(line) {
+  const rest = line.match(REST), t = fold(line.replace(REST, ' ')), n = Number(t.match(/\d{1,2}/)?.[0]) || 0, has = (re) => re.test(t)
+  const kind = has(/\bamrap\b/) ? 'amrap' : has(/\bemom\b/) ? 'emom' : has(/\brft\b/) || (has(/\brund|\brounds?\b/) && has(/na czas|for time/)) ? 'time' : ''
+  if (!kind && !has(/\bobwod|\bcircuit|superse|triset|gigaser|serie? laczon/) && !(n && has(/\brund|\brounds?\b/))) return null
+  if (t.replace(LEFT, ' ').replace(/\b[a-h]\b/g, ' ').trim()) return null
+  return { ...(kind ? { timed: { t: kind, n: Math.min(60, n || TIMED[kind][3]) } } : { rounds: has(/\brund|\brounds?\b/) ? n : 0 }), rest: rest ? seconds(rest[1], rest[2]) : undefined }
+}
+// W obwodzie przy ćwiczeniu stoi zwykle jedna liczba: „10 burpees”, „Pompki 15”, „200 m bieg”
+const FIRST = new RegExp(`^(?:x\\s*)?(${NUM}(?:\\s*${TIME})?)\\s*(?:[x×]|powt\\S*)?\\s+(\\p{L}.*)$`, 'iu'), LAST = new RegExp(`^(.*?\\p{L}.*?)[\\s:,–-]+(?:x\\s*)?(${NUM}(?:\\s*${TIME})?|max)\\s*(?:x|powt\\S*)?\\s*(?:\\((.*)\\))?$`, 'iu')
+function inCircuit(line, g) {
+  const t = tidy(line.replace(TAG, '')), a = FIRST.exec(t), b = !a && LAST.exec(t)
+  return a || b ? row({ raw: tidy(a ? a[2] : b[1]), sets: g.rounds || (g.timed ? 1 : 3), reps: a ? a[1] : b[2], note: b?.[3], rest: g.rest }) : null
+}
+// Sąsiednie ćwiczenia z tej samej grupy łączy superseria; rodzaj obwodu stoi przy pierwszym
+const tie = (items) => items.map(({ g, ...x }, i) => ({ ...x, ...(g?.timed && { sets: 1 }), ...(g && items[i + 1]?.g === g && { ss: true }), ...(g?.timed && items[i - 1]?.g !== g && { timed: g.timed }) }))
 // known(tekst) mówi, czy linia bez serii jest nazwą ćwiczenia, a nie dnia
 export function readPlan(text, known = () => false) {
-  const days = []; let day = null, title = '', cols = null
-  const put = (x) => { if (!day) { const name = title || `Trening ${String.fromCharCode(65 + days.length)}`, k = DAYS.findIndex((re) => re.test(fold(name))); days.push(day = { name: name.slice(0, 200), ...(k >= 0 && { dow: [k + 1] }), items: [] }); title = '' } if (day.items.length < 40) day.items.push(x) }
+  const days = [], tags = new Map(); let day = null, title = '', cols = null, group = null
+  const tagged = (line) => { const m = TAG.exec(line), k = m && `${days.length}${m[1] || m[2]}`.toLowerCase(); if (!k) return undefined; if (!tags.has(k)) tags.set(k, {}); return tags.get(k) }
+  const put = (x, line) => { if (group) group.used = true; if (!day) { const name = title || `Trening ${String.fromCharCode(65 + days.length)}`, k = DAYS.findIndex((re) => re.test(fold(name))); days.push(day = { name: name.slice(0, 200), ...(k >= 0 && { dow: [k + 1] }), items: [] }); title = '' } const g = group || tagged(line); if (day.items.length < 40) day.items.push({ ...x, g }) }
   for (const long of text.slice(0, 5e4).split(/\r?\n/).slice(0, 800)) {
-    const line = long.slice(0, 400); if (!line.trim()) continue
+    const line = long.slice(0, 400); if (!line.trim()) { if (group?.used) group = null; continue }
+    const head = groupHead(line); if (head) { group = head; continue }
     const cells = (line.includes('\t') ? line.split('\t') : line.split(/\s*[;|]\s*/)).map((c) => c.trim().replace(/^"|"$/g, '')), table = cells.filter(Boolean).length > 1
+    if (group && !(cols && table) && !SETS.test(line)) { const x = inCircuit(cells.filter(Boolean).join(' '), group); if (x) { put(x); continue } }
     if (table) {
       const found = {}; cells.forEach((c, i) => { const k = Object.keys(HEADS).find((k) => HEADS[k].test(fold(c))); if (k && found[k] === undefined) found[k] = i })
       if (found.name !== undefined && (found.sets !== undefined || found.reps !== undefined)) { cols = found; continue }
-      const x = fromCells(cells, cols) || fromCells(cells) || fromLine(cells.join(' ')); if (x && !(cols && !cells[cols.sets] && !cells[cols.reps])) { put(x); continue }
+      const x = fromCells(cells, cols) || fromCells(cells) || fromLine(cells.join(' ')); if (x && !(cols && !cells[cols.sets] && !cells[cols.reps])) { put(x, line); continue }
     }
-    const plain = cells.filter(Boolean).join(' '), x = fromLine(plain); if (x) { put(x); continue }
-    const name = tidy(plain.replace(/^#+/, '')); if (!name) continue
-    if (known(name) && !/:\s*$/.test(plain)) { put(row({ raw: name })); continue }
-    title = name; day = null
+    const plain = cells.filter(Boolean).join(' '), x = fromLine(plain.replace(TAG, '')); if (x) { put(x, line); continue }
+    const name = tidy(plain.replace(/^#+/, '').replace(TAG, (t) => known(tidy(plain.replace(TAG, ''))) ? '' : t)); if (!name) continue
+    if (known(name) && !/:\s*$/.test(plain)) { put(row({ raw: name, ...(group && { sets: group.rounds || undefined, rest: group.rest }) }), line); continue }
+    title = name; day = null; group = null
   }
-  return days.slice(0, 14)
+  return days.slice(0, 14).map((d) => ({ ...d, items: tie(d.items) }))
 }
 
 // Potoczne nazwy z siłowni i angielskie skróty
