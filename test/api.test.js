@@ -1221,3 +1221,15 @@ test('podopieczny wybiera dni treningów, dopóki nie ustali ich trener', async 
   await c.put('/my/plan/days', { days: [[2], [], []], updated: first.updated }, 409); await c.put('/my/plan/days', { days: [[], [], []] }); assert.equal((await plan()).data.mine, undefined)
   await t.put(`/plans/${p}`, { name: 'Plan', data: { days: [{ name: 'A', items, dow: [2] }, { name: 'B', items }] } }); await c.put('/my/plan/days', { days: [[1], [2]] }, 400)
 })
+
+test('tydzień wszystkich podopiecznych: średnie z 7 dni i poprzednich 7', async () => {
+  const { t, c, id } = await pair(), two = await t.post('/clients', { name: 'Adam', start_date: back(30) }), other = await pair(), [e] = await t.get('/exercises')
+  for (const [n, d] of [0, 3, 8].entries()) await c.post('/my/workouts', { uid: `tydzien-wszystkich-${n}`, date: back(d), day: 'A', items: [{ exerciseId: e.id, name: e.name, sets: [{ w: 10, r: 10 }] }], seconds: 600 })
+  for (const [d, value] of [[1, 80], [2, 81], [9, 82]]) mem.insert('weights', { client_id: id, date: back(d), value })
+  mem.insert('reports', { client_id: id, date: back(2), data: '{"weight":80.5}', note: '' })
+  for (const [d, done, total] of [[1, '[0,1,2]', 4], [2, '[0]', 4], [10, '[0,1]', 2]]) mem.insert('meal_logs', { client_id: id, date: back(d), diet_id: 1, done, total })
+  const h = (await t.post(`/clients/${id}/habits`, { name: 'Kroki', target: 100, unit: 'k' })).id; for (const [d, value] of [[9, 100], [8, 20], [2, 150], [1, 100]]) mem.insert('habit_logs', { habit_id: h, date: back(d), value })
+  const l = await t.get('/week'); assert.deepEqual(l.map((x) => x.name), ['Adam', 'Klient']); const x = l[1]
+  assert.deepEqual([x.workouts, x.meals, x.weight], [{ now: 2, was: 1 }, { now: 50, was: 100 }, { now: 80.3, was: 82 }]); assert.deepEqual(x.habits, { now: 33, was: 33 })
+  assert.deepEqual(l[0].meals, { now: null, was: null }); assert.equal(two.id, l[0].id); assert.ok(!(await other.t.get('/week')).some((y) => y.id === id)); await c.get('/week', 403)
+})

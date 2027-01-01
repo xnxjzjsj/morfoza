@@ -62,9 +62,9 @@ export function Whom({ list, ids, onChange }) {
   return <fieldset className="whom"><legend>Do kogo</legend>{groupsOf(list).length > 0 && <div className="seg" role="group" aria-label="Grupy">{groupsOf(list).map((g) => { const all = list.every((c) => c.tag !== g || ids.includes(c.id)); return <button type="button" key={g} aria-pressed={all} onClick={() => pick(all, g)}>{g}</button> })}</div>}<button type="button" className="link" onClick={() => onChange(ids.length ? [] : list.map((c) => c.id))}>{ids.length ? 'Odznacz wszystkich' : 'Zaznacz wszystkich'}</button>{list.map((c) => <label key={c.id}><input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />{c.name}</label>)}</fieldset>
 }
 // Długa lista pokazuje najpierw najnowsze pozycje
-export function More({ list, first = 8, className = 'stack tight', children }) {
+export function More({ list, first = 8, className = 'stack tight', what = 'Pokaż starsze', children }) {
   const [n, setN] = useState(first), left = list.length - n
-  return <><div className={className}>{list.slice(0, n).map((x, i) => children(x, i))}</div>{left > 0 && <button className="btn more" onClick={() => setN(n + 20)}>Pokaż starsze ({left})</button>}</>
+  return <><div className={className}>{list.slice(0, n).map((x, i) => children(x, i))}</div>{left > 0 && <button className="btn more" onClick={() => setN(n + 20)}>{what} ({left})</button>}</>
 }
 export const formData = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { store } from '../offline.js'
 import { EFFORT, plural, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dWeek, get, groupsOf, nf, put, iso, patch, post, del, toDate, useApi, zl, tabTop } from '../lib.js'
-import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, useAction, useTitle, Whom } from '../ui.jsx'
+import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Gone, Owner } from './Owner.jsx'
 import { Account, Chat, DownloadLink, Phrases, PushNotice, WhenFields } from '../shared.jsx'
@@ -131,11 +131,22 @@ function Dashboard({ user, unread }) {
     {bell && d && <Modal title="Do zrobienia" onClose={() => setBell(false)}>{unread > 0 && <Link className="notice dark" to="/wiadomosci"><Icon n="chat" /><span><b>Nowe wiadomości</b><small>Nieprzeczytane: {unread}</small></span><Icon n="right" /></Link>}{d.alerts.length ? <Todo list={d.alerts} /> : <Empty title="Wszystko ogarnięte">Nikt teraz na Ciebie nie czeka.</Empty>}</Modal>}</>
 }
 const Shelf = () => <><Head title="Szablony" about="Gotowe do przypisania wielu osobom" /><Tiles className="four" label="Szablony" list={[['/plany', 'lift', 'Plany'], ['/diety', 'food', 'Diety'], ['/baza', 'book', 'Baza'], ['/zestawy', 'stack', 'Zestawy']]} /></>
+// Wszyscy naraz, od osób, którym poszło najsłabiej; przerwa na końcu, bo nic nie mówi o zaangażowaniu
+const care = (x) => { const l = [x.goal ? Math.min(100, x.workouts.now / x.goal * 100) : null, x.meals.now, x.habits.now].filter((v) => v !== null); return x.away ? 300 : l.length ? l.reduce((s, v) => s + v, 0) / l.length : x.workouts.now ? 100 : 200 }
+const pct = (v) => v === null ? '–' : `${v}%`
+function WeekAll() {
+  const q = useApi('/week'), list = [...(q.data || [])].sort((a, b) => care(a) - care(b)), diff = (x) => x.now !== null && x.was !== null && Math.round((x.now - x.was) * 10) / 10
+  if (!list.length) return null
+  const col = (l, now, was, hit) => <span className="wkcol"><small>{l}</small><b className={'num' + (hit ? ' hit' : '')}>{now}</b><small className="num">{was}</small></span>
+  return <section className="panel weekall"><h2>Ostatnie 7 dni</h2><p className="muted">Najpierw osoby, którym poszło najsłabiej. Pod spodem poprzednie 7 dni.</p><More list={list} first={10} what="Pokaż więcej" className="weeklist">{(x) => { const kg = diff(x.weight); return <Link key={x.id} className="wkrow" to={`/podopieczni/${x.id}`}><span className="wkwho"><Avatar name={x.name} photo={x.photo} /><span><b>{x.name}</b>{x.away && <small>przerwa do {dShort(x.away)}</small>}</span></span>
+    {col('Treningi', x.goal ? `${x.workouts.now} z ${x.goal}` : x.workouts.now, `było ${x.workouts.was}`, x.goal > 0 && x.workouts.now >= x.goal)}{col('Dieta', pct(x.meals.now), x.meals.was !== null && `było ${x.meals.was}%`, x.meals.now >= 80)}{col('Nawyki', pct(x.habits.now), x.habits.was !== null && `było ${x.habits.was}%`, x.habits.now >= 80)}{col('Śr. waga', x.weight.now === null ? '–' : nf(x.weight.now), kg !== false && (kg ? `${kg > 0 ? '+' : '−'}${nf(Math.abs(kg))} kg` : 'bez zmian'))}</Link> }}</More></section>
+}
 function Stats() {
   const q = useApi('/dashboard'), [k, setK] = useState('workouts'), s = SERIES[k]
   return <><Head title="Statystyki" about="Treningi, raporty i wpływy" /><Load q={q}>{(d) => !d.clients ? <Empty title="Zacznij od dodania podopiecznego">Pierwsze liczby pojawią się po treningach i raportach.</Empty> : <><div className="stats">{Object.entries(SERIES).map(([key, x]) => { const v = d.series[key].map((p) => p.value), now = v.at(-1), was = v.at(-2)
     return <button key={key} className={'stat t-' + x.tone} aria-pressed={k === key} onClick={() => setK(key)}><span className="stat-title">{x.title}</span><small>{x.sub}</small><b className="num">{nf(now, 0)}{x.unit && <i> {x.unit}</i>}</b>
       <small>{key === 'income' ? `${nf(was, 0)} zł` : <em className={now < was ? 'down' : now > was ? 'up' : ''}>{change(now - was)}</em>} {key === 'income' ? x.prev : `vs ${x.prev}`}</small><Spark values={v} tone={x.tone} /></button> })}</div>
+    <WeekAll />
     <div className="split"><section className="panel"><h2>{s.title}</h2><p className="muted">{s.chart}</p><LineChart key={k} points={d.series[k]} label={s.chart} zero height={330} {...s} /></section>
       <section className="panel"><div className="between"><h2>Waga podopiecznych</h2><Link to="/podopieczni">Wszyscy ({d.clients})</Link></div><p className="muted">Z ostatnich raportów</p>{!d.people.length ? <Empty title="Lista jest pusta" /> : <ul className="rows links trend">{d.people.slice(0, 8).map((c) => { const v = c.weight.map((p) => p.value)
         return <li key={c.id}><Link to={`/podopieczni/${c.id}/postepy`}><Avatar name={c.name} photo={c.photo} /><span><b>{c.name}</b><small>trening: {ago(c.workout)}</small></span><span className="tspark"><Spark values={v} fill={false} /></span><span className="tval">{v.length ? <><b className="num">{nf(v.at(-1))} kg</b>{v.length > 1 && <small>{v.at(-1) - v[0] > 0 ? '+' : ''}{nf(v.at(-1) - v[0])} kg</small>}</> : <small>brak raportu</small>}</span></Link></li> })}</ul>}</section></div></>}</Load></>

@@ -1063,6 +1063,24 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (reply && !w.reply) notify(w.client_id, 'Trener skomentował trening', w.day, `/trening#trening-${w.id}`, `komentarz-${w.id}`)
     res.json({})
   })
+  // Ostatnie 7 dni każdej osoby obok poprzednich 7: decyzje podejmuje się na średnich, nie na jednym dniu
+  api.get('/week', (req, res) => {
+    const today = day(), cut = day(-7), start = day(-14), part = (a, b) => b ? Math.round(a / b * 100) : null
+    const people = db.all(`SELECT u.id, u.name, u.away_from, u.away_to, (SELECT id FROM photos WHERE user_id = u.id) AS photo, COALESCE(NULLIF(u.weekly, 0), (SELECT ${perWeek} FROM plans p WHERE p.client_id = u.id AND p.active = 1), 0) AS goal FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, req.user.id)
+    res.json(people.map(({ away_from, away_to, ...u }) => {
+      const both = (rows, f) => ({ now: f(rows.filter((r) => r.date > cut)), was: f(rows.filter((r) => r.date <= cut)) }), off = (d) => !!away_from && away_from <= d && away_to >= d
+      const since = (sql) => db.all(`${sql} AND date > ? AND date <= ? ORDER BY date`, u.id, start, today)
+      const marks = habitsOf(u.id).flatMap((h) => { const from = Object.keys(h.logs).sort()[0], l = []
+        if (from) for (let n = -13; n <= 0; n++) { const d = day(n), hit = h.logs[d] >= h.target; if (d >= from && (!h.dow.length || h.dow.includes(dowOf(d))) && (hit || (n && !off(d)))) l.push({ date: d, hit }) }
+        return l })
+      const kg = new Map([...since('SELECT date, value FROM weights WHERE client_id = ?'), ...since("SELECT date, json_extract(data, '$.weight') AS value FROM reports WHERE client_id = ?")].filter((x) => x.value).map((x) => [x.date, x]))
+      return { ...u, away: off(today) ? away_to : null,
+        workouts: both(since('SELECT date FROM workouts WHERE client_id = ?'), (l) => l.length),
+        meals: both(since('SELECT date, json_array_length(done) AS done, total FROM meal_logs WHERE client_id = ?'), (l) => part(l.reduce((s, x) => s + x.done, 0), l.reduce((s, x) => s + x.total, 0))),
+        habits: both(marks, (l) => part(l.filter((x) => x.hit).length, l.length)),
+        weight: both([...kg.values()], (l) => l.length ? Math.round(l.reduce((s, x) => s + x.value, 0) / l.length * 10) / 10 : null) }
+    }))
+  })
   // Do edytora planu: ostatni wynik w każdym ćwiczeniu i to, na co ta osoba zamieniła ćwiczenie z planu
   api.get('/clients/:id/last', (req, res) => {
     const last = {}, swaps = {}, met = new Set()
