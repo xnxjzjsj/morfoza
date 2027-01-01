@@ -1,5 +1,7 @@
 // Gotowe plany i diety na start: [nazwa, opis, treść]. Ćwiczenia i produkty podane po nazwie z library.js.
 import { EXERCISES, PRODUCTS } from './library.js'
+import { MEALS } from './mealbook.js'
+import { scaleItems } from './validate.js'
 
 const foods = new Map(PRODUCTS.map((x) => [x[0], x])), moves = new Set(EXERCISES.map((x) => x[0]))
 const item = (name, sets, reps, rest = 90, rir = '2', note = '', ss = false) => { if (!moves.has(name)) throw new Error(`Brak ćwiczenia: ${name}`); return { name, sets, reps, rir, rest, note, ...(ss && { ss }) } }
@@ -50,6 +52,13 @@ export const PLANS = [
     { name: 'Trening C', items: [item('Wykrok w tył', 4, '10', 90), item('Pompki', 3, '8-15', 75), item('Odwrotne rozpiętki', 3, '12-15', 60), item('Chód z gumą w bok', 3, '15', 45), item('Dead bug', 3, '10', 45, '')] },
   ] }],
 ]
+// Jadłospis z książki posiłków: [pora, kcal, danie, inne dania do wyboru]; każda wersja ma tyle samo kalorii
+const dishes = new Map(MEALS.map((x) => [x.name, x])), sumOf = (items, k) => items.reduce((s, i) => s + i[k] * i.grams / 100, 0)
+const menu = (name, about, kcal, note, parts) => {
+  const meals = parts.flatMap(([label, part, ...names]) => names.map((n, i) => { const x = dishes.get(n); if (!x) throw new Error(`Brak posiłku: ${n}`); return { name: i ? n : `${label}: ${n}`, recipe: x.recipe, ...(i && { alt: true }), items: scaleItems(x.items, part / sumOf(x.items, 'kcal')) } }))
+  const first = meals.filter((x) => !x.alt).flatMap((x) => x.items), near = (k) => Math.round(sumOf(first, k) / 5) * 5
+  return [name, about, { note, target: { kcal, p: near('p'), f: near('f'), c: near('c') }, meals }]
+}
 export const DIETS = [
   ['Redukcja 1800 kcal', 'Cztery posiłki, dużo białka i warzyw', { note: 'Warzywa możesz zamieniać dowolnie. Woda: minimum 2 litry dziennie.', target: { kcal: 1800, p: 130, f: 55, c: 195 }, meals: [
     { name: 'Śniadanie', recipe: 'Płatki ugotuj na wodzie, wymieszaj ze skyrem, dodaj borówki i masło orzechowe.', items: [food('Płatki owsiane', 60), food('Skyr naturalny', 200), food('Borówki', 100), food('Masło orzechowe', 15)] },
@@ -76,4 +85,45 @@ export const DIETS = [
     { name: 'Obiad', recipe: 'Soczewicę ugotuj z pomidorami i szpinakiem, dopraw curry. Podaj z ryżem.', items: [food('Soczewica czerwona, sucha', 80), food('Ryż basmati, suchy', 60), food('Pomidory krojone, puszka', 200), food('Szpinak', 100), food('Oliwa z oliwek', 12)] },
     { name: 'Kolacja', recipe: 'Tofu podsmaż z brokułem i papryką, na końcu dodaj sos sojowy i sezam.', items: [food('Tofu naturalne', 180), food('Brokuł', 200), food('Papryka czerwona', 100), food('Sos sojowy', 15), food('Sezam', 10), food('Oliwa z oliwek', 8)] },
   ] }],
+  menu('Redukcja 1500 kcal z wyborem', 'Cztery posiłki, każdy w trzech wersjach', 1500, 'Codziennie wybierasz dowolną wersję każdego posiłku. Woda: minimum 2 litry dziennie.', [
+    ['Śniadanie', 380, 'Skyr z musli, truskawkami i orzechami', 'Kanapki z twarogiem i rzodkiewką', 'Nocna owsianka ze skyrem i malinami'],
+    ['Obiad', 520, 'Kurczak z ryżem i brokułem', 'Dorsz w pomidorach z ryżem', 'Gulasz z indyka z kaszą gryczaną'],
+    ['Przekąska', 200, 'Skyr z borówkami', 'Jabłko z masłem orzechowym', 'Kanapka z szynką i warzywami'],
+    ['Kolacja', 400, 'Sałatka z tuńczykiem, jajkiem i fasolą', 'Twarożek z warzywami i pieczywem', 'Kanapki z kurczakiem i awokado']]),
+  menu('Redukcja 1800 kcal z wyborem', 'Cztery posiłki, każdy w trzech wersjach', 1800, 'Codziennie wybierasz dowolną wersję każdego posiłku. Woda: minimum 2 litry dziennie.', [
+    ['Śniadanie', 450, 'Omlet z warzywami i mozzarellą', 'Nocna owsianka ze skyrem i malinami', 'Kanapki z łososiem wędzonym'],
+    ['Obiad', 600, 'Kurczak po grecku z kaszą bulgur', 'Chili con carne', 'Łosoś pieczony z ziemniakami i szparagami'],
+    ['Przekąska', 270, 'Serek wiejski z pomidorem', 'Jogurt grecki z miodem i orzechami', 'Koktajl bananowo-truskawkowy'],
+    ['Kolacja', 480, 'Wrap z kurczakiem i warzywami', 'Zapiekane pieczarki z serem', 'Pstrąg z warzywami z blachy']]),
+  menu('Trzy posiłki 1800 kcal', 'Dla zabieganych: trzy większe posiłki dziennie', 1800, '', [
+    ['Śniadanie', 550, 'Jajecznica ze szpinakiem i fetą', 'Koktajl śniadaniowy z płatkami', 'Tortilla śniadaniowa z jajkiem'],
+    ['Obiad', 700, 'Spaghetti z indykiem po bolońsku', 'Burrito bowl z kurczakiem', 'Schab duszony z ziemniakami i kapustą'],
+    ['Kolacja', 550, 'Cukinia faszerowana indykiem', 'Sałatka grecka z kurczakiem', 'Krem z brokułów z jajkiem']]),
+  menu('Ryby i warzywa 1900 kcal', 'Bez mięsa, ryba lub owoce morza na obiad', 1900, '', [
+    ['Śniadanie', 480, 'Szakszuka', 'Kanapki z pastą z makreli', 'Owsianka jabłko z cynamonem'],
+    ['Obiad', 620, 'Łosoś z kuskusem i warzywami', 'Makaron z krewetkami i czosnkiem', 'Mintaj w płatkach owsianych'],
+    ['Przekąska', 300, 'Sałatka owocowa z jogurtem', 'Warzywa z hummusem', 'Wafle ryżowe z twarożkiem i owocami'],
+    ['Kolacja', 500, 'Sałatka z tuńczykiem, jajkiem i fasolą', 'Dorsz na parze z kaszą jaglaną', 'Krem pomidorowy z mozzarellą']]),
+  menu('Bez nabiału 2000 kcal', 'Cztery posiłki bez mleka i jego przetworów', 2000, 'Przy alergii sprawdzaj etykiety: mleko bywa w pieczywie, wędlinach i gotowych sosach.', [
+    ['Śniadanie', 500, 'Jajka na miękko z awokado na toście', 'Tofucznica z pieczywem', 'Kanapki z hummusem i pieczonym indykiem'],
+    ['Obiad', 680, 'Kurczak curry z mleczkiem kokosowym', 'Wołowina z brokułem po azjatycku', 'Polędwiczka wieprzowa z kaszą i burakami'],
+    ['Przekąska', 300, 'Garść orzechów i owoc', 'Edamame z solą i cytryną', 'Kulki mocy z daktyli'],
+    ['Kolacja', 520, 'Kurczak z patelni z warzywami', 'Fasolka po bretońsku z indykiem', 'Pstrąg z warzywami z blachy']]),
+  menu('Wegańska 2000 kcal', 'Bez produktów odzwierzęcych', 2000, 'Przy diecie wegańskiej suplementuj witaminę B12. Dawkę ustal z lekarzem lub dietetykiem.', [
+    ['Śniadanie', 520, 'Tofucznica z pieczywem', 'Owsianka wegańska z masłem migdałowym', 'Pudding chia z mango'],
+    ['Obiad', 650, 'Tofu w sosie orzechowym z ryżem', 'Curry z ciecierzycy i szpinaku', 'Bolognese z soczewicy'],
+    ['Przekąska', 300, 'Koktajl wegański z białkiem', 'Jogurt sojowy z musli i jeżynami', 'Edamame z solą i cytryną'],
+    ['Kolacja', 530, 'Wrap z tofu i hummusem', 'Stir-fry z tofu i warzywami', 'Sałatka z komosą, awokado i edamame']]),
+  menu('Wysokobiałkowa 2200 kcal', 'Pięć posiłków, mięso, ryby i nabiał', 2200, '', [
+    ['Śniadanie', 500, 'Omlet na słodko z twarogiem', 'Naleśniki owsiane ze skyrem', 'Muffiny jajeczne z warzywami'],
+    ['Drugie śniadanie', 250, 'Skyr z borówkami', 'Kanapka z szynką i warzywami', 'Serek wiejski z pomidorem'],
+    ['Obiad', 650, 'Zapiekanka makaronowa z kurczakiem', 'Stek z rostbefu z ziemniakami i sałatą', 'Gnocchi z indykiem i pomidorami'],
+    ['Po treningu', 300, 'Koktajl potreningowy czekoladowy', 'Budyń proteinowy', 'Mus jabłkowy z twarogiem'],
+    ['Kolacja', 500, 'Sałatka grecka z kurczakiem', 'Łosoś z sałatką z ogórka', 'Cukinia faszerowana indykiem']]),
+  menu('Masa 3300 kcal z wyborem', 'Pięć posiłków, każdy w trzech wersjach', 3300, 'Jeśli trudno zjeść całość, część porcji zamień na koktajl.', [
+    ['Śniadanie', 750, 'Owsianka z bananem i masłem orzechowym', 'Jajecznica z pomidorami na żytnim chlebie', 'Koktajl śniadaniowy z płatkami'],
+    ['Drugie śniadanie', 500, 'Jogurt z granolą i owocami', 'Kanapki z pastą jajeczną', 'Placuszki bananowe'],
+    ['Obiad', 900, 'Kurczak teriyaki z makaronem soba', 'Domowy burger z sałatką', 'Makaron z tuńczykiem i oliwkami'],
+    ['Po treningu', 450, 'Koktajl potreningowy czekoladowy', 'Wafle ryżowe z twarożkiem i owocami', 'Budyń proteinowy'],
+    ['Kolacja', 700, 'Ryż smażony z jajkiem i kurczakiem', 'Frittata z ziemniakami i papryką', 'Sałatka makaronowa z indykiem']]),
 ]

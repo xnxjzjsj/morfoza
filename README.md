@@ -8,7 +8,7 @@ Aplikacja do prowadzenia podopiecznych online: plan, dieta, raporty i rozmowa w 
 - **Podopieczni:** grupy, wyszukiwanie, zestawienie ostatnich 7 dni wszystkich osób, zestaw startowy jednym wyborem, wklejanie całej listy, własna strona z formularzem dla nowych osób.
 - **Profil osoby:** przegląd, trening, dieta, postępy, raporty, nawyki, płatności, notatki i ankieta w zakładkach; frekwencja, cele z postępem w procentach, samopoczucie dzień po dniu.
 - **Plany:** szablony własne i gotowe, dni tygodnia, superserie, obwody na czas (AMRAP, EMOM, rundy, interwały i tabata), tempo, zmiany w kolejnych tygodniach, zamienniki, liczba serii na partię, cofanie zmian, wklejanie z Excela lub wiadomości.
-- **Diety:** kalkulator zapotrzebowania, jadłospis na dni treningowe i wolne, kilka wersji posiłku, godziny, suplementy, błonnik, wklejanie z tekstu.
+- **Diety:** kalkulator zapotrzebowania, 122 gotowe posiłki z przepisem i porcją na wybrane kalorie, 12 gotowych jadłospisów, jadłospis na dni treningowe i wolne, kilka wersji posiłku, godziny, suplementy, błonnik, wklejanie z tekstu.
 - **Raporty:** własne pytania, uwagi przy pojedynczych odpowiedziach, porównanie zdjęć i pomiarów, odpisywanie jeden po drugim.
 - **Rozmowa:** zdjęcia, głos i filmy z techniką (zwolnienie, klatka po klatce, komentarz do konkretnej sekundy), gotowe odpowiedzi, wiadomość do wielu osób i na później.
 - **Reszta:** kalendarz z treningami wszystkich osób i wolnymi terminami rozmów, eksport do Kalendarza Google lub Apple, płatności (także cykliczne), materiały, statystyki, Excel, wydruk do PDF, własny kolor aplikacji.
@@ -17,13 +17,13 @@ Aplikacja do prowadzenia podopiecznych online: plan, dieta, raporty i rozmowa w 
 
 - **Dziś:** trening dnia, tydzień, waga, samopoczucie, nawyki, zadania, suplementy i najbliższy posiłek na jednym ekranie.
 - **Trening:** jedno ćwiczenie na ekranie, poprzednie wyniki, podpowiedź ciężaru i talerzy, minutnik przerw, zegar obwodów i interwałów, zamiana i przekładanie ćwiczeń, rekordy, notatki, zgłoszenie bólu, film z techniką. Także trening własny, wpisany po fakcie i przełożony na inny dzień.
-- **Dieta:** odhaczanie posiłków, zamienniki, lista zakupów, jedzenie spoza planu, kod z opakowania, własne przepisy, zdjęcia posiłków.
+- **Dieta:** odhaczanie posiłków, zamienniki, lista zakupów, jedzenie spoza planu, kod z opakowania, gotowe posiłki, własne przepisy, zdjęcia posiłków.
 - **Postępy:** waga i cele, obwody, siła, rekordy, serie na partię, zdjęcia nałożone na siebie, cykl na wykresie wagi (dobrowolnie, podopieczny wybiera, kto go widzi).
 - **Współpraca:** raporty ze zdjęciami, czat, spotkania, płatności, materiały, ankieta startowa, pierwsze kroki dla nowych osób.
 
 ### Warte uwagi
 
-**Animacje ćwiczeń:** każde ze 135 ćwiczeń ze wspólnej bazy ma własną, rysowaną w aplikacji animację z podświetloną partią (`src/figures/moves.js` – pozy, `src/figures/draw.js` – rysowanie). Nie potrzebują internetu ani zewnętrznych plików. Do własnego ćwiczenia trener wybiera podobny ruch z listy.
+**Animacje ćwiczeń:** każde ze 135 ćwiczeń ze wspólnej bazy ma własną, rysowaną w aplikacji animację z podświetlonymi mięśniami, podpowiedzią oddechu i zwolnionym tempem (`src/figures/moves.js` – pozy, `src/figures/muscles.js` – mięśnie, `src/figures/draw.js` – rysowanie). Nie potrzebują internetu ani zewnętrznych plików. Do własnego ćwiczenia trener wybiera podobny ruch z listy.
 
 **Kod z opakowania:** aparat czyta kod kreskowy w samej aplikacji (`src/barcode.js`, bez zewnętrznych bibliotek, obraz nie opuszcza telefonu), a serwer pyta o niego otwartą bazę [Open Food Facts](https://pl.openfoodfacts.org) (`server/food.js`, licencja ODbL). Wysyła sam numer kodu, bez danych o osobie. Gdy produktu tam nie ma, podopieczny przepisuje wartości z etykiety, a aplikacja je zapamiętuje.
 

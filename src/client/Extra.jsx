@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { post, del, toJpeg, plural, asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { post, del, portionOf, toJpeg, plural, asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { pieces, quick } from '../measures.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useAsk, useToast } from '../ui.jsx'
 
@@ -8,6 +8,7 @@ import { copy, SaveCtx, store } from '../offline.js'
 import { Dishes, DowPick, linkify } from '../shared.jsx'
 import { canScan, Scan, Source, useCode } from '../Scan.jsx'
 import { Recipes } from './Recipes.jsx'
+import { MealBook } from '../MealBook.jsx'
 
 const signed = (n, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), digits)}`
 export function Week({ d }) {
@@ -89,6 +90,11 @@ export function FoodLog({ d, kind, reload }) {
     {add && <AddFood food={d.food || []} onPick={(x) => { setAdd(false); save({ items: [...items, x] }, `Dodano: ${x.name}`) }} onClose={() => setAdd(false)} />}</section>
 }
 const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
+const nowKind = (h = new Date().getHours()) => h < 11 ? 'Śniadanie' : h < 16 ? 'Obiad' : h < 18 ? 'Przekąska' : 'Kolacja'
+function KeepMeal({ x, items }) {
+  const [run, busy] = useAction(), [done, setDone] = useState(false)
+  return <button type="button" className="link" disabled={busy || done} onClick={async () => { if (await run(() => post('/my/recipes', { name: x.name, portions: 1, items }), 'Zapisano w Twoich przepisach')) setDone(true) }}>{done ? 'Jest w Twoich przepisach' : 'Zapisz w moich przepisach'}</button>
+}
 export function AddFood({ food, part, onPick, onClose }) {
   const q = useApi('/my/products', 0, PRODUCTS), [text, setText] = useState(''), [at, setAt] = useState(null), [g, setG] = useState('100'), toast = useToast(), t = text.trim(), n = Number(g) || 0
   // Bez szukania na górze są rzeczy jedzone ostatnio, z ostatnią ilością
@@ -96,6 +102,7 @@ export function AddFood({ food, part, onPick, onClose }) {
   const pick = (x) => { setAt(x); setG(String(x.grams || 100)) }
   const [busy, find] = useCode((x) => pick(x), (x) => setAt({ ...x, label: true }))
   if (at?.recipes) return <Recipes food={food} onPick={onPick} onBack={() => setAt(null)} onClose={onClose} />
+  if (at?.book !== undefined) return <MealBook path="/my/mealbook" kind={at.book} verb="Dodaj do dziennika" onPick={(x, items) => onPick(portionOf({ name: x.name, portions: 1, items }))} more={(x, items) => <KeepMeal x={x} items={items} />} onBack={() => setAt(null)} onClose={onClose} />
   if (at?.scan) return <Modal title="Kod z opakowania" onClose={onClose}><Scan onCode={find} busy={busy} /></Modal>
   if (at?.label) return <Modal title="Wartości z etykiety" onClose={onClose}><form className="form" onSubmit={(e) => { const b = formData(e), x = { name: b.name.trim(), ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((m) => [m, Number(b[m])])), fib: b.fib }; put(`/my/codes/${at.code}`, x).catch(() => toast('Etykieta nie została zapamiętana. Sam wpis możesz dodać.', true)); setAt({ ...x, code: at.code, own: false }); setG(String(at.grams || 100)) }}><p className="muted">Przepisz raz. Następnym razem wystarczy zeskanować ten kod.</p><Field label="Nazwa" name="name" defaultValue={at.name} required maxLength={120} /><p className="muted">Wartości na 100 g albo 100 ml</p><div className="grid2">{[['kcal', 'Kalorie', 'kcal', 900], ['p', 'Białko', 'g', 100], ['f', 'Tłuszcz', 'g', 100], ['c', 'Węgle', 'g', 100]].map(([k, l, u, max]) => <Field key={k} label={l} suffix={u} name={k} type="number" min="0" max={max} step="any" inputMode="decimal" defaultValue={at[k] ?? ''} required />)}<Field label="Błonnik" suffix="g, opcjonalnie" name="fib" type="number" min="0" max="100" step="any" inputMode="decimal" defaultValue={at.fib ?? ''} /></div>
     <div className="actions"><button type="button" className="btn" onClick={() => setAt(null)}>Wróć</button><button className="btn primary">Dalej</button></div></form></Modal>
@@ -106,6 +113,7 @@ export function AddFood({ food, part, onPick, onClose }) {
     <MacroBar sum={macros([{ ...at, grams: n }])} />{at.code && <div className="between">{at.own === undefined ? <Source /> : <span />}<button type="button" className="link" onClick={() => setAt({ ...at, label: true })}>Popraw wartości</button></div>}<div className="actions"><button type="button" className="btn" onClick={() => setAt(null)}>Wróć</button><button className="btn primary">Dodaj</button></div></form></Modal>
   return <Modal title={part ? 'Dodaj składnik' : 'Co zjedzone?'} onClose={onClose}><input type="search" autoFocus aria-label="Szukaj produktu" placeholder="Nazwa produktu" value={text} onChange={(e) => setText(e.target.value)} />
     {!part && <button type="button" className="notice plain own" onClick={() => setAt({ recipes: true })}><Icon n="food" /><span><b>Moje przepisy</b><small>Ugotuj raz, zapisuj porcje</small></span><Icon n="right" /></button>}
+    {!part && <button type="button" className="notice plain own" onClick={() => setAt({ book: nowKind() })}><Icon n="book" /><span><b>Gotowe posiłki</b><small>Pomysły z gramaturą i przepisem</small></span><Icon n="right" /></button>}
     {!part && <button type="button" className="notice plain own" onClick={() => setAt({ own: true })}><Icon n="edit" /><span><b>Wpisz własne</b><small>Nazwa i kalorie, bez ważenia</small></span><Icon n="right" /></button>}
     {canScan && <button type="button" className="notice plain own" onClick={() => setAt({ scan: true })}><Icon n="scan" /><span><b>Zeskanuj kod</b><small>Kod kreskowy z opakowania</small></span><Icon n="right" /></button>}
     {list.length ? <ul className="hits">{list.slice(0, 40).map((x) => <li key={`${x.id || ''} ${x.name}`}><button type="button" onClick={() => pick(x)}><b>{x.name}</b><small>{x.grams ? `ostatnio ${nf(x.grams)} g` : `${nf(x.kcal, 0)} kcal w 100 g`}</small></button></li>)}</ul> : <Empty title={q.data ? 'Nic nie znaleziono' : 'Lista produktów wczyta się po połączeniu z internetem'} />}</Modal>

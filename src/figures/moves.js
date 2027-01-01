@@ -2,10 +2,13 @@
 // n głowa względem tułowia, c wygięcie pleców, a/b dłonie (A/B względem barku), f/g stopy, fa/ga kąt stopy, e/k strona zgięcia łokcia i kolana.
 // p: dwie skrajne pozy, loop: ruch w kółko, s: ile sekund trwa powtórzenie.
 import { line, dot } from './draw.js'
+import { MUSCLES_OF } from './muscles.js'
 
 const pad = (x1, y1, x2, y2, w = 7) => line([x1, y1], [x2, y2], w, 'fg-pad'), rig = (x1, y1, x2, y2, w = 3) => line([x1, y1], [x2, y2], w, 'fg-rig'), wire = (a, b) => line(a, b, 1.6, 'fg-wire')
-const plate = (p, r = 14) => dot(p, r, 'fg-plate fg-dot') + dot(p, 3, 'fg-wire fg-dot')
-const bell = (p) => dot(p, 6.8, 'fg-plate fg-dot') + dot(p, 2.4, 'fg-wire fg-dot')
+const plate = (p, r = 14) => dot(p, r, 'fg-plate fg-dot') + dot(p, r * 0.74, 'fg-groove') + dot(p, r * 0.36, 'fg-hub fg-dot') + dot(p, 1.8, 'fg-steel fg-dot')
+// Hantel od czoła: sześciokątna głowica
+const hex = ([x, y], r) => `M${[0, 1, 2, 3, 4, 5].map((i) => `${(x + r * Math.cos(i * Math.PI / 3)).toFixed(1)} ${(y + r * Math.sin(i * Math.PI / 3)).toFixed(1)}`).join('L')}Z`
+const bell = (p) => `<path d="${hex(p, 7.4)}" class="fg-plate fg-dot"/><path d="${hex(p, 4.6)}" stroke-width="1" class="fg-groove"/>` + dot(p, 1.8, 'fg-steel fg-dot')
 const stick = (p, dx = 7, dy = 0) => line([p[0] - dx, p[1] - dy], [p[0] + dx, p[1] + dy], 3, 'fg-wire') + [-1, 1].map((s) => line([p[0] + s * dx - dy * 0.5, p[1] + s * dy - dx * 0.5], [p[0] + s * dx + dy * 0.5, p[1] + s * dy + dx * 0.5], 5, 'fg-plate')).join('')
 const both = (f) => (J) => f(J.b) + f(J.a), one = (f) => (J) => f(J.a)
 const wideBar = (J, p, u, r = 12) => { const y = (J.a[1] + J.b[1]) / 2; return line([32, y], [168, y], 3.4, 'fg-wire') + [40, 160].map((x) => line([x, y - r], [x, y + r], 7, 'fg-plate')).join('') }
@@ -176,3 +179,4 @@ export const MOVES = {
 }
 function up([x, y]) { return [x, y - (x - 44) / 112 * 16 + 1] }
 function rope(J, u) { const y = J.a[1] - 92 * Math.cos((u - 0.25) * 2 * Math.PI) * -1; return `<path d="M${J.b[0]} ${J.b[1]}C${J.b[0] - 24} ${y} ${J.a[0] + 24} ${y} ${J.a[0]} ${J.a[1]}" stroke-width="2.2" class="fg-band"/>` }
+for (const name in MOVES) Object.assign(MOVES[name], MUSCLES_OF[name])

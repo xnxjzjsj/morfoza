@@ -86,6 +86,9 @@ const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, 
 // rest: osobny cel na dni bez treningu; wtedy posiłek może mieć on: 'train' albo 'rest' (bez on obowiązuje codziennie)
 // alt: kolejna wersja posiłku stojącego wyżej, do wyboru zamiast niego. Wynik: dla każdego posiłku numer jego pierwszej wersji
 export const MEALS = 24
+export const MEAL_KINDS = ['Śniadanie', 'Przekąska', 'Obiad', 'Kolacja']
+// Porcja większa albo mniejsza: do 50 g co gram, wyżej co 5 g, jajka w całych sztukach
+export const scaleItems = (items, by) => items.map((i) => { const g = i.grams * by; return { ...i, grams: i.name === 'Jajko' && i.grams % 55 === 0 ? Math.max(1, Math.round(g / 55)) * 55 : Math.min(5000, Math.max(1, g < 50 ? Math.round(g) : Math.round(g / 5) * 5)) } })
 export const versions = (meals) => meals.reduce((l, m, i) => (l.push(m.alt && i ? l[i - 1] : i), l), [])
 const sameDay = (meals) => { const at = versions(meals); return meals.map((m, i) => { if (at[i] === i) return m; const { on, at: _, ...x } = m, h = meals[at[i]]; return { ...x, ...(h.on && { on: h.on }), ...(h.at && { at: h.at }) } }) }
 export const mealOn = (data, kind) => (m) => !data.rest || !m.on || m.on === kind

@@ -7,6 +7,7 @@ import { EXERCISES, FIBRE } from './library.js'
 import { privacyText } from './privacy.js'
 import { PAGES } from './pages.js'
 import { fillDemo } from './demo.js'
+import { MEALS } from './mealbook.js'
 import { DIETS, PLANS } from './templates.js'
 import { hashPassword, checkPassword, feedKey, inviteCode, INVITE_MS, sha, sessionOf, endOthers, startSession, extendSession, endSession, currentUser, limiter } from './auth.js'
 
@@ -720,6 +721,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({})
   })
   my.delete('/recipes/:id', (req, res) => { if (!db.run('DELETE FROM recipes WHERE id = ? AND client_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
+  my.get('/mealbook', (req, res) => res.json(MEALS))
   my.get('/products', (req, res) => res.json(productsFor(req.user.trainer_id)))
   // Pusta wartość usuwa pomiar z danego dnia
   my.put('/weight', (req, res) => {
@@ -1236,6 +1238,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   editable('products', (b) => {
     return { ...per100(b), kind: v.text(b.kind, 'rodzaj', { max: 40, optional: true }) }
   })
+  api.get('/mealbook', (req, res) => res.json(MEALS))
   api.get('/products', (req, res) => res.json(productsFor(req.user.id)))
 
   // Odhaczone dziś posiłki są zapisane numerami: po zmianie kolejności idą za nazwą, a gdy zmieniła się tylko nazwa, zostają na miejscu
