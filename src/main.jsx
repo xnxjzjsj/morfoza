@@ -54,6 +54,17 @@ function Join({ onDone }) {
     <AuthForm path="/join" extra={{ code }} onDone={onDone} submit="Zaczynamy"><Email defaultValue={i.email || ''} /><NewPass />{!i.consent && <Consent text={i.privacy} trainer={i.trainer} />}<Legal join /></AuthForm></Auth>}</Load>
 }
 
+// Strona trenera dla osób bez konta; adres daje trener
+function Apply() {
+  const { code } = useParams(), at = `/trener/${encodeURIComponent(code)}`, q = useApi(at), [sent, setSent] = useState(false), [run, busy] = useAction()
+  if (q.error) return <Auth title="Nie ma takiej strony" foot={<Link to="/">Przejdź do aplikacji</Link>}><p>{q.error.message}</p></Auth>
+  return <Load q={q}>{(t) => sent ? <Auth title="Zgłoszenie wysłane" foot={<Link to="/">Przejdź do aplikacji</Link>}><p>{t.name} odpowie na podany kontakt. Potem dostaniesz link, przez który założysz konto.</p></Auth>
+    : <Auth title={t.name}>{t.photo && !import.meta.env.VITE_PREVIEW && <img className="applyface" src={`/api${at}/photo`} alt="" width="96" height="96" />}{t.text && <p className="pre">{t.text}</p>}
+      <form className="form applyform" onSubmit={async (e) => { const b = formData(e); if (await run(() => post(at, b))) { setSent(true); scrollTo(0, 0) } }}><h2>Chcę zacząć</h2><Field label="Imię i nazwisko" name="name" autoComplete="name" required maxLength={80} /><Field label="E-mail" name="email" type="email" autoComplete="email" /><Field label="Telefon" name="phone" type="tel" autoComplete="tel" maxLength={40} hint="Wystarczy e-mail albo telefon." />
+        <Field textarea rows={3} label="Co chcesz osiągnąć?" suffix="opcjonalnie" name="text" maxLength={1000} hint="Bez szczegółów o zdrowiu. Na nie będzie czas później." /><div className="trap" aria-hidden="true"><input name="www" tabIndex={-1} autoComplete="off" /></div>
+        <label className="check"><input type="checkbox" name="agree" required /><span>Zgadzam się na kontakt w sprawie współpracy<small>Zgłoszenie widzi tylko {t.name}. Zniknie po 90 dniach.</small></span></label><button className="btn primary big-btn" disabled={busy}>Wyślij zgłoszenie</button><Legal /></form></Auth>}</Load>
+}
+
 function App() {
   // Zapamiętane konto pozwala otworzyć aplikację od razu; sesję i tak sprawdzamy w tle
   const [user, set] = useState(() => copy.get('konto') || undefined), [err, setErr] = useState(null), [fresh, setFresh] = useState(false), [run] = useAction(), nav = useNavigate()
@@ -85,7 +96,7 @@ function App() {
   if (user === undefined) return <Waiting first />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
   return <><Paints />{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>
-    <Route path="/dolacz/:code" element={<Join onDone={setUser} />} />
+    <Route path="/dolacz/:code" element={<Join onDone={setUser} />} /><Route path="/trener/:code" element={<Apply />} />
     {!user && <><Route path="/odzyskaj" element={<Recover onDone={setUser} />} /><Route path="/rejestracja" element={<Register onDone={setUser} />} /><Route path="*" element={<Login onDone={setUser} />} /></>}
     {user && <><Route path="/rejestracja" element={<Navigate to="/" />} /><Route path="/*" element={<Area user={user} setUser={setUser} onLogout={logout} />} /></>}
   </Routes></>

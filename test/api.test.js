@@ -1246,3 +1246,21 @@ test('rozpisanie tygodni: zapas maleje, serie rosną, ostatni tydzień lżejszy'
   assert.deepEqual(short(spreadWeeks(it, { n: 5, how: 'rir', light: true })), ['4×6-8 1', '4×6-8 0', '4×6-8 0', '2×6-8 4']); assert.deepEqual(short(spreadWeeks({ ...it, rir: '2-3' }, { n: 3, how: 'rir' })), ['4×6-8 1-2', '4×6-8 0-1'])
   assert.deepEqual(short(spreadWeeks({ sets: 3, reps: '10', rir: '' }, { n: 5, how: 'set' })), ['3×10 ', '4×10 ', '4×10 ', '5×10 ']); assert.deepEqual(short(spreadWeeks({ sets: 1, reps: '10', rir: '' }, { n: 2, how: '', light: true })), ['1×10 '])
 })
+
+test('strona trenera: wyłączona na starcie, zgłoszenie trafia tylko do niego i zamienia się w podopiecznego', async () => {
+  const { t, c } = await pair(), anon = agent(), other = agent(), face = 'data:image/jpeg;base64,/9j/4AAQ'
+  await other.post('/register', { name: 'Inny Trener', email: 'inny-strona@x.pl', password: 'haslo1234' })
+  const p = await t.get('/page'); assert.equal(p.on, false); assert.match(p.code, /^[a-z0-9-]{3,40}$/); await anon.get(`/trener/${p.code}`, 404)
+  await t.put('/page', { on: true, code: 'Żaneta Łąka!', text: 'Pomagam <b>wrócić</b> do formy' }); assert.equal((await t.get('/page')).code, 'zaneta-laka'); await t.put('/me/photo', { photo: face })
+  const { name, ...seen } = await anon.get('/trener/zaneta-laka'); assert.ok(name); assert.deepEqual(seen, { text: 'Pomagam <b>wrócić</b> do formy', photo: true }); await anon.get('/trener/inny', 404)
+  await other.put('/page', { on: true, code: 'zaneta-laka', text: '' }, 409); await other.put('/page', { on: true, code: '!!', text: '' }, 400); await c.get('/leads', 403); await c.get('/page', 403)
+  const at = '/trener/zaneta-laka', b = { name: 'Ola Nowa', email: 'ola.nowa@x.pl', phone: '', text: 'Schudnąć 5 kg', agree: 'on' }
+  await anon.post(at, { ...b, agree: '' }, 400); await anon.post(at, { ...b, email: '', phone: '12' }, 400); await anon.post(at, { ...b, email: 'zły' }, 400); await anon.post(at, { ...b, www: 'x' }); assert.deepEqual(await t.get('/leads'), [])
+  await anon.post(at, b); await anon.post(at, { ...b, text: 'Poprawka' }); await anon.post(at, { ...b, name: 'Jan', email: '', phone: '600 700 800' })
+  const l = await t.get('/leads'); assert.deepEqual(l.map((x) => [x.name, x.text]), [['Jan', 'Schudnąć 5 kg'], ['Ola Nowa', 'Poprawka']]); assert.deepEqual(await other.get('/leads'), []); assert.deepEqual((await t.get('/dashboard')).alerts.filter((a) => a.kind === 'lead').map((a) => a.name), ['Jan', 'Ola Nowa'])
+  await other.del(`/leads/${l[0].id}`, 404); await other.post('/clients', { name: 'Cudza', lead: l[0].id }); assert.equal((await t.get('/leads')).length, 2)
+  const made = await t.post('/clients', { name: 'Ola Nowa', email: 'ola.nowa@x.pl', lead: l[1].id }), prof = await t.get(`/clients/${made.id}`); assert.ok(!('page' in prof) && !('page_text' in prof)); await t.del(`/leads/${l[0].id}`); assert.deepEqual(await t.get('/leads'), [])
+  // Po 90 dniach zgłoszenie znika samo, a wyłączona strona przestaje odpowiadać
+  await anon.post(at, b); mem.run('UPDATE leads SET created = ?', new Date(Date.now() - 91 * 864e5).toISOString()); assert.deepEqual(await t.get('/leads'), [])
+  await t.put('/page', { on: false, code: 'zaneta-laka', text: '' }); await anon.get(at, 404); await anon.post(at, b, 404)
+})

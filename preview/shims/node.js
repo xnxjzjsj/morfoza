@@ -10,4 +10,4 @@ export const scrypt = (pw, salt, len, opts, cb) => cb(null, Buffer.from(kdf(raw(
 export const timingSafeEqual = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 export const createHash = () => { let d; return { update(s) { d = raw(s); return this }, digest: () => Buffer.from(sha256(d)).toString('hex') } }
 export const promisify = (f) => (...a) => new Promise((ok, no) => f(...a, (e, r) => e ? no(e) : ok(r)))
-export const existsSync = () => false, mkdirSync = () => {}, dirname = (s) => s, resolve = (...a) => a.join('/')
+export const existsSync = () => false, readFileSync = () => '', mkdirSync = () => {}, dirname = (s) => s, resolve = (...a) => a.join('/')

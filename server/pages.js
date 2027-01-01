@@ -17,6 +17,7 @@ export const PAGES = {
 <li><b>Konto:</b> imię i nazwisko, adres e-mail, hasło (w postaci zaszyfrowanego skrótu), a jeśli je podasz, także telefon i zdjęcie profilowe.</li>
 <li><b>Zdrowie i aktywność:</b> treningi, ból przy ćwiczeniach, waga i obwody, sen, samopoczucie, nawyki, posiłki, suplementy, odpowiedzi z ankiety i raportów, a dobrowolnie także zdjęcia sylwetki i cykl miesiączkowy.</li>
 <li><b>Rozmowa z trenerem:</b> wiadomości, zdjęcia, nagrania głosowe i filmy, które wyślesz.</li>
+<li><b>Zgłoszenie przez stronę trenera:</b> imię i nazwisko, e-mail lub telefon oraz to, co napiszesz. Widzi je tylko ten trener. Znikają po 90 dniach albo wcześniej, gdy trener je usunie lub założy Ci konto.</li>
 <li><b>Współpraca:</b> spotkania i lista płatności. Aplikacja nie przyjmuje płatności i nie zna numerów kart.</li>
 <li><b>Technicznie:</b> plik cookie, który utrzymuje zalogowanie, adres powiadomień, jeśli je włączysz, oraz adres IP używany przez chwilę do ochrony przed nadużyciami.</li></ul>
 <h2>Aparat i mikrofon</h2><p>Aplikacja prosi o nie dopiero wtedy, gdy robisz zdjęcie, nagrywasz wiadomość albo skanujesz kod z opakowania. Obraz ze skanera nie opuszcza telefonu.</p>

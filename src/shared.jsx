@@ -408,7 +408,7 @@ function Feedback() {
   return <section className="panel"><h2>Uwagi o aplikacji</h2><p className="muted">Coś nie działa albo czegoś brakuje? Napisz, co poprawić.</p><div className="actions start gap"><button type="button" className="btn" onClick={() => setOpen(true)}>Wyślij uwagę</button></div>
     {open && <Modal title="Uwaga o aplikacji" onClose={() => setOpen(false)}><form className="form" onSubmit={send}><Field textarea rows={5} label="Co poprawić?" name="text" required maxLength={2000} hint="Napisz, na którym ekranie i co się stało." /><p className="muted">Zobaczy ją osoba prowadząca aplikację, razem z Twoim imieniem i nazwiskiem oraz typem telefonu.</p><div className="actions"><button className="btn primary" disabled={busy}>Wyślij</button></div></form></Modal>}</section>
 }
-export function Account({ user, setUser, onLogout, children, foot }) {
+export function Account({ user, setUser, onLogout, children, page, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }
   const secure = (fn) => (e) => { const b = formData(e); run(() => fn(b)) }
@@ -416,7 +416,7 @@ export function Account({ user, setUser, onLogout, children, foot }) {
     <div className="cards acc">
       <form className="panel form" onSubmit={save}><h2>Twoje dane</h2><FacePick user={user} setUser={setUser} /><Field label="Imię i nazwisko" name="name" defaultValue={user.name} required maxLength={80} /><div className="actions"><button className="btn primary" disabled={busy}>Zapisz</button></div></form>
       <form className="panel form" onSubmit={save}><h2>Zmiana hasła</h2><input type="hidden" name="name" value={user.name} /><Field label="Obecne hasło" name="password" type="password" autoComplete="current-password" required /><Field label="Nowe hasło" name="newPassword" type="password" autoComplete="new-password" minLength={8} required hint="Co najmniej 8 znaków. Zmiana wyloguje inne urządzenia." /><div className="actions"><button className="btn primary" disabled={busy}>Zmień hasło</button></div></form>
-      <CalendarPanel user={user} setUser={setUser} /><TextPanel /><InstallPanel /><PushPanel user={user} setUser={setUser} />
+      {page}<CalendarPanel user={user} setUser={setUser} /><TextPanel /><InstallPanel /><PushPanel user={user} setUser={setUser} />
       {trainer && <section className="panel"><h2>Kod odzyskiwania</h2><p className="muted">{user.recovery ? 'Kod jest ustawiony. Nowy unieważni poprzedni.' : 'Bez tego kodu nie odzyskasz konta, jeśli zapomnisz hasła.'}</p><div className="actions start gap"><button className={'btn' + (user.recovery ? '' : ' primary')} onClick={() => setM('code')}>{user.recovery ? 'Utwórz nowy kod' : 'Utwórz kod'}</button></div></section>}
       {trainer && <Questions />}
       {trainer && <PrivacyText />}

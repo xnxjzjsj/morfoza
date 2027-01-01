@@ -431,3 +431,7 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 @media (max-width: 760px) { .wkrow { grid-template-columns: 1fr .8fr 1fr .9fr; gap: 8px 10px } .wkwho { grid-column: 1 / -1 } }
 .kitlist > legend { padding-inline: 0 }
 .preview { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px } .preview .rows { margin-top: 4px } .preview .rows li { padding: 7px 0 }
+.pageurl { margin: 12px 0 18px } .pageurl > a { display: block; padding: 10px 0; overflow-wrap: anywhere; font-weight: 500 } .pageurl .actions { margin-top: 4px }
+.leads .rows li { display: grid; gap: 10px } .leads { margin-bottom: 16px } .leads .rows p { margin: 4px 0 0 } .leadto { display: flex; flex-wrap: wrap; gap: 0 18px } .leadto a { display: inline-block; padding: 6px 0; overflow-wrap: anywhere } .leads > .muted { margin-bottom: 0 }
+.applyform { margin-top: 20px } .applyform h2 { margin: 0 } .manyways { display: grid; gap: 8px } .manyways + .form { margin-top: 18px }
+.applyface { width: 96px; height: 96px; border-radius: 28px; object-fit: cover } .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden }

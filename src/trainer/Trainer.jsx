@@ -5,6 +5,7 @@ import { EFFORT, plural, addDays, ago, appBadge, fold, dLong, dMonth, dShort, dW
 import { Avatar, LineChart, MenuCtx, Spark, Confirm, Empty, Field, formData, Head, Icon, IconBtn, Load, Modal, More, useAction, useTitle, Whom } from '../ui.jsx'
 import { Card, Key, Reel, Tiles, Top } from '../look.jsx'
 import { Gone, Owner } from './Owner.jsx'
+import { Leads, PagePanel } from './Page.jsx'
 import { Account, Chat, DownloadLink, Phrases, PushNotice, WhenFields } from '../shared.jsx'
 import ClientPage, { ClientForm, inviteUrl } from './ClientPage.jsx'
 import { TrainerChallenges } from '../Challenge.jsx'
@@ -46,7 +47,7 @@ export default function Trainer({ user, setUser, onLogout }) {
       <Route path="baza" element={<Library />} />
       <Route path="wyzwania" element={<TrainerChallenges />} />
       <Route path="platnosci" element={<Payments />} />
-      <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} foot={<><Gone />{user.owner && <Owner />}</>} />} />
+      <Route path="konto" element={<Account user={user} setUser={setUser} onLogout={onLogout} page={<PagePanel />} foot={<><Gone />{user.owner && <Owner />}</>} />} />
       {/* skróty pod ikoną aplikacji są wspólne dla obu ról */}
       {[['trening', '/plany'], ['dieta', '/diety'], ['czat', '/wiadomosci']].map(([p, to]) => <Route key={p} path={p} element={<Navigate to={to} replace />} />)}
       <Route path="*" element={<Empty title="Nie ma takiej strony"><Link to="/">Wróć na stronę główną</Link></Empty>} />
@@ -66,6 +67,7 @@ function Finder({ onClose }) {
 const ALERT = {
   idea: ['chat', 'Uwaga o aplikacji', () => 'przeczytaj w zakładce Konto'],  flag: ['alert', 'Zgłoszenie do sprawdzenia', (d) => `zgłasza: ${d}`], gone: ['user', 'Konto usunięte przez podopiecznego', (d) => dLong(d)],
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], ask: ['cal', 'Prosi o spotkanie', (d) => dWeek(d)], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
+  lead: ['user', 'Chce zacząć współpracę', (d) => `zgłoszenie: ${ago(d)}`],
   task: ['check', 'Zadanie po terminie', (d) => `termin: ${dLong(d)}`],
   pack: ['cal', 'Kończy się pakiet spotkań', (n) => n ? 'zostało jedno spotkanie' : 'wszystkie spotkania wykorzystane'],
   slow: ['lift', 'Trenuje rzadziej niż zwykle', ([n, was]) => `w 2 tygodnie: ${n}, wcześniej: ${was}`],
@@ -157,13 +159,15 @@ const SORT = { name: ['Nazwisko', (a, b) => a.name.split(' ').at(-1).localeCompa
 function Clients() {
   const q = useApi('/clients'), loc = useLocation(), nav = useNavigate(), [text, setText] = useState(''), [arch, setArch] = useState(0), [run, busy] = useAction(), [by, setBy] = useState(() => SORT[store.get('morfoza-lista')] ? store.get('morfoza-lista') : 'name')
   const [form, setForm] = useState(loc.search === '?nowy'), [made, setMade] = useState(null), [tag, setTag] = useState(''), [many, setMany] = useState(false), kits = useApi(many ? '/kits' : null)
-  const create = async (b) => { const r = await run(() => post('/clients', b)); if (r) { setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
+  const leads = useApi('/leads')
+  const create = async (b) => { const r = await run(() => post('/clients', { ...b, lead: form.id })); if (r) { leads.reload(); setForm(false); setMade(await get(`/clients/${r.id}`)); q.reload() } }
   return <><Head title="Podopieczni" about="Plany, raporty i postępy każdej osoby"><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" /> Dodaj</button></Head>
+    <Leads q={leads} onAdd={(l) => setForm({ id: l.id, name: l.name, email: l.email, phone: l.phone, goal: l.text.slice(0, 500) })} />
     <div className="filters"><input type="search" placeholder="Szukaj osoby" aria-label="Szukaj" value={text} onChange={(e) => setText(e.target.value)} /><div className="seg" role="group" aria-label="Status">{['Aktywni', 'Archiwum'].map((l, k) => <button key={l} aria-pressed={arch === k} onClick={() => setArch(k)}>{l}</button>)}</div>{groupsOf(q.data || []).length > 0 && <select aria-label="Grupa" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">Wszystkie grupy</option>{groupsOf(q.data).map((g) => <option key={g}>{g}</option>)}</select>}<select aria-label="Kolejność" value={by} onChange={(e) => { setBy(e.target.value); store.set('morfoza-lista', e.target.value) }}>{Object.entries(SORT).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <Load q={q}>{(all) => { const list = all.filter((c) => c.archived === arch && (!tag || c.tag === tag) && fold(c.name).includes(fold(text.trim()))).sort(SORT[by][1])
       return !list.length ? <Empty title={text || tag ? 'Nikogo nie znaleziono' : arch ? 'Archiwum jest puste' : 'Nie masz jeszcze podopiecznych'} /> : <div className="panel flush"><ul className="people">{list.map((c) => <li key={c.id}><Link to={`/podopieczni/${c.id}`}><Avatar name={c.name} photo={c.photo} /><span className="who"><b>{c.name}</b><small>{c.goal || 'Bez opisu celu'}</small>{c.tag && !tag && <span className="tag">{c.tag}</span>}{!c.joined && <span className="tag">jeszcze bez konta</span>}{c.away && <span className="tag">przerwa do {dShort(c.away)}</span>}</span>
         <span className="col"><small>Plan</small>{c.plan || 'brak'}</span><span className="col"><small>Trening</small>{ago(c.last_workout)}</span><span className="col wk"><small>Ten tydzień</small>{c.week_goal ? <span className={c.week >= c.week_goal ? 'hit' : ''}>{c.week >= c.week_goal && <Icon n="check" size={14} />}{c.week} z {c.week_goal}</span> : c.week}</span><span className="col"><small>Raport</small>{ago(c.last_report)}</span></Link></li>)}</ul></div> }}</Load>
-    {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}><button type="button" className="btn big-btn manybtn" onClick={() => { setForm(false); setMany(true) }}><Icon n="people" /> Mam całą listę, wkleję ją</button><ClientForm busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
+    {form && <Modal title="Nowy podopieczny" onClose={() => setForm(false)}>{form === true && <div className="manyways"><button type="button" className="btn big-btn manybtn" onClick={() => { setForm(false); setMany(true) }}><Icon n="people" /> Mam całą listę, wkleję ją</button><Link className="btn big-btn manybtn" to="/konto#strona"><Icon n="send" /> Link, przez który zgłoszą się sami</Link></div>}<ClientForm c={form === true ? undefined : form} busy={busy} onSubmit={create} submit="Dodaj i utwórz link" isNew /></Modal>}
     {many && q.data && <PasteClients have={q.data} kits={kits.data || []} urlOf={inviteUrl} onDone={q.reload} onClose={() => setMany(false)} />}
     {made && <Modal title="Wyślij zaproszenie" onClose={() => setMade(null)}><InviteBox client={made} /><div className="actions"><button className="btn" onClick={() => nav(`/podopieczni/${made.id}`)}>Przejdź do profilu</button></div></Modal>}</>
 }

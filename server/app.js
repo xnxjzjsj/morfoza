@@ -1,5 +1,5 @@
 import express from 'express'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
@@ -91,7 +91,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   // Bez logowania przyjmujemy tylko małe żądania; duże (zdjęcia) dopiero po sprawdzeniu sesji
   const json = (limit) => express.json({ limit }), body = (req, res, next) => { req.body = req.body && typeof req.body === 'object' ? req.body : {}; next() }
-  for (const p of ['/register', '/join', '/login', '/recover']) api.use(p, json('10kb'), body)
+  for (const p of ['/register', '/join', '/login', '/recover', '/trener']) api.use(p, json('10kb'), body)
 
   api.get('/health', (req, res) => { db.get('SELECT 1'); res.json({ ok: true }) })
   // Zamknięta rejestracja przepuszcza tylko pierwsze konto, żeby właściciel nie odciął się od pustej instalacji
@@ -165,6 +165,29 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (!ok || u.archived) throw new HttpError(401, 'Nieprawidłowy e-mail lub hasło.')
     startSession(db, res, u.id)
     res.json(me(u))
+  })
+  // Strona trenera dla osób, które jeszcze nie mają konta: imię, zdjęcie, kilka słów i formularz. Widać ją tylko, gdy trener ją włączy.
+  const pageOf = (code) => db.get("SELECT * FROM users WHERE page = ? AND page_on = 1 AND role = 'trainer'", String(code || '').toLowerCase())
+  const publicPage = (req) => pageOf(req.params.code) || (() => { throw new HttpError(404, 'Ta strona jest wyłączona albo link jest niepełny.') })()
+  const looks = limiter(200, 10 * 60e3), asks = limiter(Math.max(20, authLimit), 60 * 60e3)
+  api.get('/trener/:code', looks, (req, res) => { const t = publicPage(req); res.json({ name: t.name, text: t.page_text, photo: !!faceOf(t.id) }) })
+  api.get('/trener/:code/photo', looks, async (req, res) => {
+    const p = db.get('SELECT jpeg, file FROM photos WHERE user_id = ?', publicPage(req).id) || (() => { throw new HttpError(404, 'Nie znaleziono.') })()
+    let jpeg = p.jpeg
+    if (p.file) try { jpeg = await files.get(p.file) } catch (e) { console.error(e.message); throw new HttpError(502, 'Nie udało się pobrać zdjęcia.') }
+    res.set('Cache-Control', 'public, max-age=3600').type('jpeg').send(Buffer.from(jpeg))
+  })
+  api.post('/trener/:code', asks, (req, res) => {
+    const t = publicPage(req), b = req.body
+    if (b.www) return res.status(201).json({}) // pole ukryte przed ludźmi wypełniają tylko automaty
+    if (b.agree !== 'on') v.bad('Zaznacz zgodę na kontakt.')
+    const lead = { name: v.text(b.name, 'imię i nazwisko', { max: 80 }), email: b.email ? v.email(b.email) : '', phone: v.text(b.phone, 'telefon', { max: 40, optional: true }), text: v.text(b.text, 'wiadomość', { max: 1000, optional: true }) }
+    if (!lead.email && !/\d{6}/.test(lead.phone.replace(/\D/g, ''))) v.bad('Podaj e-mail albo numer telefonu, żeby można było odpowiedzieć.')
+    if (db.get('SELECT COUNT(*) AS n FROM leads WHERE trainer_id = ?', t.id).n >= 200) throw new HttpError(409, 'Zgłoszeń jest teraz za dużo. Spróbuj za kilka dni.')
+    // Drugie dotknięcie „Wyślij” albo poprawka nie tworzy drugiego zgłoszenia
+    db.tx(() => { db.run('DELETE FROM leads WHERE trainer_id = ? AND name = ? AND email = ? AND phone = ?', t.id, lead.name, lead.email, lead.phone); db.insert('leads', { trainer_id: t.id, ...lead, created: now() }) })
+    notify(t.id, 'Ktoś chce zacząć współpracę', lead.name, '/podopieczni', 'lead')
+    res.status(201).json({})
   })
   api.post('/logout', (req, res) => { endSession(db, req, res); res.json({}) })
 
@@ -842,6 +865,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       FROM users u WHERE u.trainer_id = ? AND u.archived = 0 ORDER BY u.name COLLATE NOCASE`, t)
     if (owner()?.id === t) for (const f of db.all('SELECT reporter, about, reason FROM flags ORDER BY id')) add(f.reason === 'app' ? 'idea' : 'flag', { id: 0, name: f.reason === 'app' ? f.reporter : f.about }, f.reporter, '/konto')
     for (const g of db.all('SELECT name, at FROM gone WHERE trainer_id = ? ORDER BY id', t)) add('gone', { id: 0, name: g.name }, g.at.slice(0, 10), '/konto')
+    for (const l of db.all('SELECT name, created FROM leads WHERE trainer_id = ? ORDER BY id DESC', t)) add('lead', { id: 0, name: l.name }, l.created.slice(0, 10), '/podopieczni')
     for (const c of clients) if (c.consent_off) add('consent', c, c.consent_off.slice(0, 10), '')
     for (const e of db.all("SELECT e.*, u.name FROM events e JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.answer = 'ask' AND e.date >= ? AND u.archived = 0 ORDER BY e.date, e.time", t, today))
       add('ask', { id: e.client_id, name: e.name }, e.date, `/kalendarz?dzien=${e.date}`)
@@ -942,6 +966,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const f = clientFields(b, req.user.id), email = b.email ? freeEmail(v.email(b.email)) : null, invite = inviteCode()
     const c = { id: db.insert('users', { ...f, email, role: 'client', trainer_id: req.user.id, invite, invite_until: Date.now() + INVITE_MS }), name: f.name, invite }
     if (kit) giveKit(req, kit, c)
+    if (b.lead) db.run('DELETE FROM leads WHERE id = ? AND trainer_id = ?', idOf(b.lead), req.user.id)
     return c
   })
   api.post('/clients', (req, res) => res.status(201).json({ id: addClient(req, req.body, req.body.kit ? kitOf(req, req.body.kit) : null).id }))
@@ -954,7 +979,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, reminded_on, missed, feed, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, reminded_on, missed, feed, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, page, page_on, page_text, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -1435,6 +1460,22 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   boss.delete('/store', (req, res) => { db.run('DELETE FROM users WHERE sandbox = 1'); res.json({}) })
 
+  // Adres strony trenera: z imienia i nazwiska, a potem taki, jaki trener wpisze
+  const slug = (x) => String(x).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
+  const taken = (code, id) => db.get('SELECT 1 FROM users WHERE page = ? AND id <> ?', code, id)
+  const freePage = (u) => { const base = slug(u.name).padEnd(3, 'x').slice(0, 36); for (let n = 1; ; n++) { const c = n > 1 ? `${base}-${n}` : base; if (!taken(c, u.id)) return c } }
+  api.get('/page', (req, res) => res.json({ on: !!req.user.page_on, code: req.user.page || freePage(req.user), text: req.user.page_text }))
+  api.put('/page', (req, res) => {
+    const on = req.body.on ? 1 : 0, code = slug(v.text(req.body.code, 'adres strony', { max: 60 })), text = v.text(req.body.text, 'kilka słów o Tobie', { max: 1500, optional: true })
+    if (code.length < 3) v.bad('Adres strony musi mieć co najmniej 3 litery lub cyfry.')
+    if (taken(code, req.user.id)) throw new HttpError(409, 'Ten adres jest już zajęty. Wpisz inny.')
+    db.run('UPDATE users SET page = ?, page_on = ?, page_text = ? WHERE id = ?', code, on, text, req.user.id)
+    res.json({ on: !!on, code, text })
+  })
+  const LEAD_DAYS = 90
+  app.forget = () => db.run('DELETE FROM leads WHERE created < ?', new Date(Date.now() - LEAD_DAYS * 864e5).toISOString())
+  api.get('/leads', (req, res) => { app.forget(); res.json(db.all('SELECT id, name, email, phone, text, created FROM leads WHERE trainer_id = ? ORDER BY id DESC', req.user.id)) })
+  api.delete('/leads/:id', (req, res) => { if (!db.run('DELETE FROM leads WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   api.get('/privacy', (req, res) => res.json({ text: privacyText(req.user), own: !!req.user.privacy }))
   api.put('/privacy', (req, res) => { db.run('UPDATE users SET privacy = ? WHERE id = ?', v.text(req.body.text, 'informacja o danych', { max: 20000, optional: true }), req.user.id); res.json({}) })
   api.get('/pay-info', (req, res) => res.json({ text: req.user.pay_info }))
@@ -1490,6 +1531,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     app.use(express.static(dist))
     // Telefony z poprzednią wersją pytają jeszcze o dawne ikony
     app.get(/^\/icon(-\d+\.png|\.svg)$/, (req, res) => res.redirect('/logo' + req.params[0]))
+    // Link do strony trenera wklejony na czacie albo na Instagramie pokazuje jego imię, nie nazwę aplikacji
+    const shell = readFileSync(resolve(dist, 'index.html'), 'utf8'), esc = (x) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+    app.get('/trener/:code', (req, res) => {
+      const t = pageOf(req.params.code), title = t && esc(`${t.name}: zacznij współpracę`), lead = t && esc(t.page_text.replace(/\s+/g, ' ').slice(0, 180) || 'Plan treningowy, dieta i stały kontakt z trenerem.')
+      res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(!t ? shell : shell.replace(/<title>.*?<\/title>/, () => `<title>${title}</title><meta property="og:title" content="${title}"><meta property="og:description" content="${lead}">`).replace(/(<meta name="description" content=")[^"]*/, (_, a) => a + lead))
+    })
     app.use((req, res, next) => req.method === 'GET' ? res.sendFile('index.html', { root: dist }) : next())
   }
   app.use((err, req, res, next) => {
@@ -1520,6 +1567,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     return !days.some((x) => onDay(x, day(), moves)) && days.some((x) => onDay(x, d, moves) && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date >= ? AND (day = ? OR date >= ?)', u.id, day(-3), x.name, d))
   }
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
+    if (!paused()) app.forget()
     if (!push || paused() || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
       // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma

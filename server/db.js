@@ -228,6 +228,11 @@ const MIGRATIONS = [
   // Stała karteczka podopiecznego przy ćwiczeniu, na przykład ustawienie maszyny
   `CREATE TABLE cues (client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE, text TEXT NOT NULL, PRIMARY KEY (client_id, exercise_id)) WITHOUT ROWID;
    CREATE INDEX cues_exercise ON cues (exercise_id);`,
+  // Strona trenera dla nowych osób: page to końcówka adresu (zostaje po wyłączeniu, żeby stare linki znów zadziałały), leads to zgłoszenia, kasowane po 90 dniach
+  `ALTER TABLE users ADD COLUMN page TEXT; ALTER TABLE users ADD COLUMN page_on INTEGER NOT NULL DEFAULT 0; ALTER TABLE users ADD COLUMN page_text TEXT NOT NULL DEFAULT '';
+   CREATE UNIQUE INDEX users_page ON users (page) WHERE page IS NOT NULL;
+   CREATE TABLE leads (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL);
+   CREATE INDEX leads_trainer ON leads (trainer_id);`,
 ]
 
 export function openDb(path) {
