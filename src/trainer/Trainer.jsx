@@ -68,6 +68,7 @@ const ALERT = {
   consent: ['alert', 'Wycofana zgoda na dane', (d) => `${dLong(d)}, usuń dane tej osoby`], ask: ['cal', 'Prosi o spotkanie', (d) => dWeek(d)], report: ['report', 'Raport czeka na odpowiedź', (d) => `wysłany: ${ago(d)}`], payment: ['money', 'Płatność po terminie', (d) => `termin: ${dLong(d)}`], late: ['alert', 'Brak raportu', (d) => `termin: ${dLong(d)}`],
   task: ['check', 'Zadanie po terminie', (d) => `termin: ${dLong(d)}`],
   pack: ['cal', 'Kończy się pakiet spotkań', (n) => n ? 'zostało jedno spotkanie' : 'wszystkie spotkania wykorzystane'],
+  slow: ['lift', 'Trenuje rzadziej niż zwykle', ([n, was]) => `w 2 tygodnie: ${n}, wcześniej: ${was}`],
   skip: ['lift', 'Wczoraj bez treningu', (d) => `w planie: ${d}`], idle: ['lift', 'Nie trenuje od tygodnia', (d) => `ostatni trening: ${ago(d)}`], pain: ['alert', 'Bolało na treningu', (d) => d], hard: ['up', 'Dwa treningi na maksa z rzędu', (d) => `ostatni: ${ago(d)}`], plan: ['plus', 'Brak planu treningowego', () => 'przypisz szablon lub ułóż nowy'], old: ['cal', 'Plan bez zmian od 8 tygodni', (d) => `ostatnia zmiana: ${dLong(d)}`], invite: ['user', 'Konto czeka na aktywację', () => 'wyślij link z zaproszeniem'],
 }
 const week = (d) => `7 dni do ${dLong(d)}`, change = (n, unit = '') => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), 0)}${unit}`
@@ -85,6 +86,7 @@ const SAY = {
   pain: (d) => `Cześć! Widzę, że bolało przy: ${d}. Gdzie dokładnie i w którym momencie ruchu? Do czasu, aż to wyjaśnimy, nie rób tego ćwiczenia.`,
   skip: (d) => `Cześć! Widzę, że wczorajszy trening (${d}) nie doszedł do skutku. Wszystko w porządku? Jeśli trzeba, przełożymy go na inny dzień.`,
   idle: () => 'Cześć! Od tygodnia nie widzę Twoich treningów. Co słychać? Daj znać, jeśli mam coś zmienić w planie.',
+  slow: () => 'Cześć! Widzę, że ostatnio masz mniej czasu na treningi. Co słychać? Możemy na chwilę skrócić plan, żeby łatwiej było go utrzymać.',
   late: () => 'Cześć! Czekam na Twój raport. Wyślij go, gdy znajdziesz kilka minut.',
   hard: () => 'Cześć! Widzę, że dwa ostatnie treningi były bardzo ciężkie. Jak się czujesz? Mogę trochę odjąć.',
   task: (d) => `Cześć! Przypominam o zadaniu z terminem ${dLong(d)}. Dasz radę w tym tygodniu?`,

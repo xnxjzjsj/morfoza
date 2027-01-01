@@ -817,9 +817,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       if (due < today && !c.waiting) add('late', c, due, 'raporty')
       // Po przerwie tydzień liczy się od powrotu
       if (c.plan && [c.workout || c.start_date, c.away_from <= today ? c.away_to : ''].sort()[1] < day(-7)) add('idle', c, c.workout, 'trening')
+      // Jeszcze trenuje, ale wyraźnie rzadziej niż przez cztery wcześniejsze tygodnie; przerwa w tym czasie zaburza porównanie
+      else if (c.plan && c.start_date <= day(-42) && !(c.away_to >= day(-42))) {
+        const n = db.get('SELECT SUM(date > ?) AS now, SUM(date <= ?) AS was FROM workouts WHERE client_id = ? AND date > ? AND date <= ?', day(-14), day(-14), c.id, day(-42), today), usual = n.was / 2
+        if (usual >= 3 && n.now <= usual * 0.6) add('slow', c, [n.now, Math.round(usual)], 'trening')
+      }
     }
     // Wczoraj był dzień treningu z planu, a treningu nie ma; kto nie ćwiczy od tygodnia, jest już wyżej
-    for (const x of agendaOf(t, day(-1), day(-1))) if (x.state === 'missed' && clients.some((c) => c.id === x.id && c.joined) && !alerts.some((a) => a.clientId === x.id && a.kind === 'idle')) add('skip', x, x.day, 'trening')
+    for (const x of agendaOf(t, day(-1), day(-1))) if (x.state === 'missed' && clients.some((c) => c.id === x.id && c.joined) && !alerts.some((a) => a.clientId === x.id && ['idle', 'slow'].includes(a.kind))) add('skip', x, x.day, 'trening')
     // Jeden wpis na osobę, z najstarszym terminem
     for (const x of db.all('SELECT x.client_id, u.name, MIN(x.due) AS due FROM tasks x JOIN users u ON u.id = x.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND x.done IS NULL AND x.due < ? GROUP BY u.id ORDER BY due', t, today))
       add('task', { id: x.client_id, name: x.name }, x.due, 'nawyki')

@@ -1150,3 +1150,19 @@ test('karteczka przy ćwiczeniu: jedna na ćwiczenie, puste pole usuwa, trener w
   assert.deepEqual((await t.get(`/clients/${id}`)).cues, await of()); await other.c.put(`/my/cues/${mine}`, { text: 'x' }, 404); await c.put('/my/cues/999999', { text: 'x' }, 404); await c.put('/my/cues/1', { text: 'x'.repeat(301) }, 400); await t.put('/my/cues/1', { text: 'x' }, 403)
   assert.deepEqual((await c.get('/my/export')).karteczki.map((x) => x.tekst).sort(), ['Siedzisko na 5', 'x']); await c.put('/my/cues/1', { text: ' ' }); await t.del(`/exercises/${mine}`); assert.deepEqual(await of(), {})
 })
+
+test('ćwiczenie na później: serie, notatki i wyniki idą za nim, superserie się nie mieszają', async () => {
+  const { postpone } = await import('../src/lib.js'), it = (name, ss) => ({ name, ss })
+  const s = { items: [it('A', true), it('B'), it('C'), it('D', true)], rows: [['a'], ['b'], ['c'], ['d']], notes: { 1: 'nb', 3: 'nd' }, pains: { 0: 'A' }, rings: { 2: 'rc' } }, x = postpone(s, 0)
+  assert.deepEqual([x.items.map((i) => i.name).join(''), x.rows.join(''), x.notes, x.pains, x.rings], ['CABD', 'cabd', { 2: 'nb', 3: 'nd' }, { 1: 'A' }, { 0: 'rc' }]); assert.deepEqual(postpone(x, 0).items.map((i) => i.name).join(''), 'ABCD')
+  const y = postpone(s, 1); assert.deepEqual(y.items.map((i) => [i.name, !!i.ss]), [['A', true], ['B', false], ['D', false], ['C', false]]); assert.equal(postpone(s, 2), s); assert.equal(s.items[3].ss, true)
+})
+
+test('pulpit: trenuje rzadziej niż zwykle, zanim zupełnie przestanie', async () => {
+  const { t, id } = await pair(), db = mem, slow = async () => (await t.get('/dashboard')).alerts.filter((a) => a.kind === 'slow').map((a) => a.detail)
+  await t.post('/plans', { name: 'P', clientId: id, active: true, data: { note: '', days: [{ name: 'A', items: [{ exerciseId: 1, name: 'x', sets: 3, reps: '8', rest: 90 }] }] } }); db.run('UPDATE users SET start_date = ? WHERE id = ?', back(60), id)
+  const w = (n) => db.insert('workouts', { client_id: id, uid: 'dzien-' + n, date: back(n), day: 'A', items: '[]', minutes: 30, note: '' })
+  ;[15, 18, 20, 22, 25, 27, 30, 32, 35, 38].forEach(w); w(2); w(5); w(9); assert.deepEqual(await slow(), [[3, 5]]); w(7); assert.deepEqual(await slow(), [])
+  db.run('DELETE FROM workouts WHERE client_id = ? AND date > ?', id, back(8)); assert.deepEqual(await slow(), []); w(2); assert.deepEqual(await slow(), [[2, 5]]) // tydzień ciszy to osobna sprawa
+  db.run('UPDATE users SET away_from = ?, away_to = ? WHERE id = ?', back(20), back(16), id); assert.deepEqual(await slow(), []); db.run('UPDATE users SET away_from = NULL, away_to = NULL, start_date = ? WHERE id = ?', back(30), id); assert.deepEqual(await slow(), [])
+})

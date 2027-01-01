@@ -95,6 +95,14 @@ export function portionOf({ name, portions, items }, n = 1) {
   const all = items.reduce((s, i) => s + (Number(i.grams) || 0), 0), sum = macros(items), to = (x) => all ? Math.round(x / all * 1e4) / 100 : 0
   return { name, grams: Math.max(1, Math.round(all / (Number(portions) || 1) * n)), kcal: to(sum.kcal), p: to(sum.p), f: to(sum.f), c: to(sum.c), ...(sum.fib !== undefined && !sum.some && { fib: to(sum.fib) }) }
 }
+// Ćwiczenie (albo cała superseria czy obwód) zamienia się miejscem z następnym; serie, notatki, ból i wyniki idą za nim
+export const groupsOfItems = (items) => items.reduce((l, it, i) => { if (i && items[i - 1].ss) l.at(-1).push(i); else l.push([i]); return l }, [])
+export function postpone(s, at) {
+  const g = groupsOfItems(s.items); if (!g[at + 1]) return s
+  const order = [...g.slice(0, at), g[at + 1], g[at], ...g.slice(at + 2)], ends = new Set(order.map((x) => x.at(-1))), list = order.flat()
+  const keys = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, x]) => [list.indexOf(Number(k)), x]))
+  return { ...s, moved: true, items: list.map((i) => ends.has(i) && s.items[i].ss ? { ...s.items[i], ss: undefined } : s.items[i]), rows: list.map((i) => s.rows[i]), ...Object.fromEntries(['notes', 'pains', 'rings'].filter((k) => s[k]).map((k) => [k, keys(s[k])])) }
+}
 // Terminy, na które podopieczni zapisują się sami
 export const CUTOFF = [[0, 'do rozpoczęcia'], [2, 'do 2 godzin przed'], [12, 'do 12 godzin przed'], [24, 'do 24 godzin przed'], [48, 'do 48 godzin przed']]
 export const seatsText = (free) => plural(free, 'wolne miejsce', 'wolne miejsca', 'wolnych miejsc')
