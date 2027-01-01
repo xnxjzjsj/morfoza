@@ -1219,18 +1219,22 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const have = new Set(db.all('SELECT name FROM habits WHERE client_id = ?', c.id).map((h) => h.name.toLowerCase()))
     for (const h of k.habits) if (!have.has(h.name.toLowerCase())) db.insert('habits', { client_id: c.id, added: day(), name: h.name, target: h.target, unit: h.unit, dow: JSON.stringify(h.dow) })
     for (const x of k.tasks) db.insert('tasks', { client_id: c.id, text: x.text, due: x.days === null ? null : addDays(day(), x.days), created: now() })
-    if (k.message && !c.chat_off) db.insert('messages', { client_id: c.id, from_trainer: 1, text: k.message.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0]), sent: now() })
+    const named = (text) => text.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0])
+    if (k.message && !c.chat_off) db.insert('messages', { client_id: c.id, from_trainer: 1, text: named(k.message), sent: now() })
+    if (!c.chat_off) for (const x of k.letters || []) db.insert('later', { client_id: c.id, text: named(x.text), at: new Date(utc(addDays(day(), x.day), '09:00')).toISOString() })
   }
   const kitRow = (req) => {
     const b = req.body, ref = (t, id) => id ? (template(req, t, idOf(id)) || missing()).id : null
     const data = { planId: ref('plans', b.planId), dietId: ref('diets', b.dietId), habits: v.few(b.habits, 'nawyki', 10).map((h) => ({ name: v.text(h?.name, 'nawyk', { max: 80 }), target: v.num(h.target, 'cel', { min: 0.01 }), unit: v.text(h.unit, 'jednostka', { max: 20, optional: true }), dow: v.dow(h.dow ?? []) })),
-      tasks: v.few(b.tasks, 'zadania', 10).map((x) => ({ text: v.text(x?.text, 'zadanie', { max: 300 }), days: v.num(x.days, 'ile dni na zadanie', { max: 365, int: true, optional: true }) })), message: v.text(b.message, 'powitanie', { max: 2000, optional: true }) }
-    if (!data.planId && !data.dietId && !data.habits.length && !data.tasks.length && !data.message) v.bad('Dodaj do zestawu choć jedną rzecz.')
+      tasks: v.few(b.tasks, 'zadania', 10).map((x) => ({ text: v.text(x?.text, 'zadanie', { max: 300 }), days: v.num(x.days, 'ile dni na zadanie', { max: 365, int: true, optional: true }) })), message: v.text(b.message, 'powitanie', { max: 2000, optional: true }),
+      // Wiadomości na kolejne dni: trafiają do zaplanowanych, więc trener może każdą odwołać
+      letters: v.few(b.letters ?? [], 'wiadomości', 10).map((x) => ({ day: v.num(x?.day, 'dzień wiadomości', { min: 1, max: 90, int: true }), text: v.text(x.text, 'wiadomość', { max: 2000 }) })).sort((a, c) => a.day - c.day) }
+    if (!data.planId && !data.dietId && !data.habits.length && !data.tasks.length && !data.message && !data.letters.length) v.bad('Dodaj do zestawu choć jedną rzecz.')
     return { name: v.text(b.name, 'nazwa', { max: 80 }), data: JSON.stringify(data) }
   }
   api.get('/kits', (req, res) => res.json(db.all('SELECT id, name, data FROM kits WHERE trainer_id = ? ORDER BY name COLLATE NOCASE', req.user.id).map((r) => parse(r)).map(({ data, ...k }) => {
     const plan = template(req, 'plans', data.planId), diet = template(req, 'diets', data.dietId)
-    return { ...k, ...data, plan: plan?.name || null, diet: diet?.name || null, planGone: !!data.planId && !plan, dietGone: !!data.dietId && !diet }
+    return { ...k, letters: [], ...data, plan: plan?.name || null, diet: diet?.name || null, planGone: !!data.planId && !plan, dietGone: !!data.dietId && !diet }
   })))
   api.post('/kits', (req, res) => {
     if (db.get('SELECT COUNT(*) AS n FROM kits WHERE trainer_id = ?', req.user.id).n >= 50) throw new HttpError(409, 'Masz już 50 zestawów. Usuń któryś z nich.')

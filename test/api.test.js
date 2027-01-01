@@ -943,6 +943,10 @@ test('zestaw startowy: wszystko naraz dla nowej i obecnej osoby', async () => {
   // Zły zestaw nie zostawia po sobie osoby; nawyk o tej samej nazwie się nie dubluje
   await other.t.post('/clients', { name: 'X', kit: kit.id }, 404); assert.equal((await other.t.get('/clients')).length, 1)
   await t.post(`/clients/${id}/kit`, { kit: kit.id }); await t.post(`/clients/${id}/kit`, { kit: kit.id }); assert.equal((await c.get('/my/home')).habits.length, 1); await other.t.post(`/clients/${id}/kit`, { kit: kit.id }, 404)
+  // Wiadomości na kolejne dni: w zaplanowanych, po kolei, o 9:00 i z imieniem
+  const far = await t.post('/kits', { name: 'Na później', habits: [], tasks: [], letters: [{ day: 7, text: 'Tydzień, {imię}' }, { day: 3, text: 'Trzy dni' }] }), wait = await t.post('/clients', { name: 'Ola Lis', start_date: back(0) }); await t.post(`/clients/${wait.id}/kit`, { kit: far.id })
+  const l = await t.get(`/later/${wait.id}`); assert.deepEqual(l.map((x) => [x.text, x.at.slice(0, 10), new Date(x.at).toLocaleTimeString('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit' })]), [['Trzy dni', back(-3), '09'], ['Tydzień, Ola', back(-7), '09']])
+  await t.post('/kits', { name: 'x', habits: [], tasks: [], letters: [{ day: 0, text: 'x' }] }, 400); await t.del(`/kits/${far.id}`)
   await t.del(`/plans/${p.id}`); assert.deepEqual((await t.get('/kits')).map((x) => [x.plan, x.planGone]), [[null, true]]); await t.post(`/clients/${id}/kit`, { kit: kit.id }); await other.t.del(`/kits/${kit.id}`, 404); await t.del(`/kits/${kit.id}`); assert.deepEqual(await t.get('/kits'), [])
 })
 test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
