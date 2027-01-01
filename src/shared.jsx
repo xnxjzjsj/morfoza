@@ -3,7 +3,7 @@ import { canRecord, RecordRow, useRecorder, VoiceNote } from './Voice.jsx'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { fibText, planText, scoreText, setsText, timedText, partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, fold, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
+import { fibText, muscleSets, planText, scoreText, setsText, timedText, partAt, real, SET_KINDS, strides, EFFORT, dowText, repText, setText, DAY_KINDS, mealsOn, fold, targetOn, usualKind, put, marks, api, post, patch, del, toJpeg, toFace, swapsFor, DONE, useApi, measured, weekMean, addDays, oneRep, dLong, dShort, dTime, iso, nf, volume, macros, MEASURES, SCORES, SIDES, plural, dMonth, planned, daysFrom, toDate, DOW, DOW2 } from './lib.js'
 import { buy, pieces } from './measures.js'
 import { FLAGS } from '../server/validate.js'
 import { copy, SaveCtx, showText, showTheme, store, textSize, themeAt } from './offline.js'
@@ -160,10 +160,19 @@ export function Progress({ name, reports, workouts, weights, sizes = [], goal_kg
       {lift ? <><p className="muted">{LIFT[how][1]}</p><LineChart points={lift.pts} unit="kg" label={lift.name} /><div className="actions start"><button type="button" className="btn small" onClick={() => setPast({ exerciseId: liftId, name: lift.name })}>Wszystkie serie</button></div>{past && <Past workouts={workouts} item={past} onClose={() => setPast(null)} />}</> : <p className="muted">Wykres pojawi się po pierwszych treningach z ciężarem.</p>}
       {moves.length > 0 && <details><summary>Zmiana siły w 4 tygodnie</summary><p className="muted">Szacowany ciężar na jedno powtórzenie, w porównaniu z poprzednimi 4 tygodniami.</p><ul className="rows">{moves.map((x) => <li key={x.id}><span><b>{x.name}</b><small>około {nf(x.now, 0)} kg</small></span><b className={'num move' + (x.diff > 0 ? ' up' : '')}>{x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)}%` : 'bez zmian'}</b></li>)}</ul></details>}
       {best.size > 0 && <details><summary>Rekordy ({best.size})</summary><ul className="rows">{[...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.w - a.w).map((x) => <li key={x.name}><span><b>{x.name}</b><small>{dLong(x.date)}</small></span><b className="num">{setText(x, x.u)}</b></li>)}</ul></details>}</section>
+    <MuscleSets workouts={workouts} />
     <AnswerChart reports={reports} />
     <Compare reports={reports} />
     <Results name={name} all={all} workouts={workouts} />
   </div>
+}
+// Ile serii na partię naprawdę wykonano; lista ćwiczeń z telefonu, żeby działało bez zasięgu
+const KNOWN = { get: () => copy.get('cwiczenia'), set: (d) => copy.set('cwiczenia', d) }
+function MuscleSets({ workouts }) {
+  const lib = useApi('/exercises', 0, KNOWN).data, list = lib ? muscleSets(workouts, lib) : [], top = Math.max(1, ...list.map((x) => Math.max(x.now, x.was || 0))), had = list.some((x) => x.was !== null)
+  if (!list.length) return null
+  return <section className="panel"><h2>Serie na partię</h2><p className="muted">Ostatnie 7 dni, bez rozgrzewki{had && '. Kreska to średnia tygodniowa z poprzednich 4 tygodni'}.</p>
+    <dl className="vol sofar">{list.map((x) => <div key={x.m}><dt>{x.m}</dt><dd><span className="lane"><i style={{ width: x.now / top * 100 + '%' }} />{x.was > 0 && <u style={{ left: x.was / top * 100 + '%' }} />}</span><b className="num">{x.now}</b>{had && <small className="num">śr. {x.was}</small>}</dd></div>)}</dl></section>
 }
 // Dzień tygodnia do zaznaczenia: plan treningowy i nawyki
 export const DowPick = ({ value = [], label, onChange }) => <div className="dow" role="group" aria-label={label}>{DOW.map((l, n) => { const has = value.includes(n + 1); return <button key={l} type="button" aria-pressed={has} aria-label={l} title={l} onClick={() => onChange(has ? value.filter((y) => y !== n + 1) : [...value, n + 1].sort())}>{['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'][n]}</button> })}</div>

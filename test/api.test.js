@@ -1196,3 +1196,10 @@ test('raporty bez odpowiedzi: od najdłużej czekającej osoby', async () => {
   put(id, 1); put(two.id, 3); put(other.id, 9); const list = await t.get('/reports/waiting'); assert.deepEqual(list.map((x) => [x.name, x.date]), [['Druga', back(3)], ['Klient', back(1)]])
   await t.put(`/reports/${(await t.get(`/clients/${two.id}`)).reports[0].id}/reply`, { reply: 'Dobrze' }); assert.deepEqual((await t.get('/reports/waiting')).map((x) => x.id), [id]); await c.get('/reports/waiting', 403)
 })
+
+test('wykonane serie na partię: ten tydzień obok średniej z poprzednich', async () => {
+  const { muscleSets } = await import('../src/lib.js'), today = '2027-01-15', ago = (n) => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10), set = { w: 50, r: 5 }, lib = [{ id: 1, muscle: 'Nogi' }, { id: 2, muscle: 'Plecy' }]
+  const w = (n, ...items) => ({ date: ago(n), items: items.map(([exerciseId, k]) => ({ exerciseId, sets: [{ ...set, t: 'w' }, ...Array(k).fill(set)] })) })
+  assert.deepEqual(muscleSets([w(0, [1, 4]), w(6, [1, 2], [9, 1])], lib, today), [{ m: 'Nogi', now: 6, was: null }, { m: 'Inne', now: 1, was: null }])
+  assert.deepEqual(muscleSets([w(0, [1, 4]), w(7, [1, 3], [2, 6]), w(14, [1, 3]), w(20, [2, 2]), w(40, [2, 50])], lib, today), [{ m: 'Nogi', now: 4, was: 3 }, { m: 'Plecy', now: 0, was: 4 }])
+})

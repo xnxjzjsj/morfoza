@@ -156,6 +156,17 @@ export function tempoText(t) {
   return [say(p[0], 'opuszczanie'), say(p[1], 'pauza na dole'), say(p[2], 'podnoszenie'), p[3] && say(p[3], 'pauza u góry')].filter(Boolean).join(', ')
 }
 export const partAt = (items, i) => items.some((x) => x.part) && (!i || (items[i].part || '') !== (items[i - 1].part || '')) ? PARTS[items[i].part] || 'Część główna' : ''
+// Serie na partię: ostatnie 7 dni i średnia tygodniowa z najwyżej czterech wcześniejszych tygodni (null, gdy ich nie ma)
+export function muscleSets(workouts, lib, today = iso()) {
+  const by = new Map(), part = new Map(lib.map((x) => [x.id, x.muscle])), from = addDays(today, -7), since = addDays(today, -35), old = workouts.filter((w) => w.date <= from && w.date > since).map((w) => w.date).sort()[0]
+  const weeks = old ? Math.min(4, Math.max(1, Math.ceil((toDate(from) - toDate(old)) / 864e5 / 7))) : 0
+  for (const w of workouts) if (w.date > since && w.date <= today) for (const i of w.items) {
+    const m = part.get(i.exerciseId) || 'Inne', x = by.get(m) || { m, now: 0, was: 0 }, n = setCount(real(i.sets))
+    if (w.date > from) x.now += n; else x.was += n / weeks
+    by.set(m, x)
+  }
+  return [...by.values()].filter((x) => x.now || x.was >= 0.5).map((x) => ({ ...x, was: weeks ? Math.round(x.was) : null })).sort((a, b) => b.now - a.now || b.was - a.was)
+}
 export const volume = (w) => w.items.reduce((s, i) => s + real(i.sets).reduce((a, x) => a + x.w * x.r, 0), 0)
 export const MEASURES = { weight: ['Waga', 'kg'], waist: ['Talia', 'cm'], hips: ['Biodra', 'cm'], chest: ['Klatka', 'cm'], arm: ['Ramię', 'cm'], thigh: ['Udo', 'cm'] }
 // Siła w ostatnich 4 tygodniach na tle 4 poprzednich, po szacowanym ciężarze na raz: { id, name, now, diff w procentach }
