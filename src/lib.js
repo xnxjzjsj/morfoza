@@ -84,11 +84,16 @@ export function plural(n, one, few, many) {
   const t = n % 10, h = n % 100
   return `${n} ${n === 1 ? one : t > 1 && t < 5 && (h < 12 || h > 14) ? few : many}`
 }
-export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
+// fib: błonnik z produktów, w których go znamy; some: w niektórych nie wiadomo, więc suma to „co najmniej”
+export const macros = (items) => items.reduce((s, i) => { const part = (x) => (Number(x) || 0) * (Number(i.grams) || 0) / 100; for (const k of ['kcal', 'p', 'f', 'c']) s[k] += part(i[k]); if (known(i.fib)) s.fib = (s.fib || 0) + part(i.fib); else if (part(i.kcal) > 0) s.some = true; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
+const known = (x) => x !== undefined && x !== null && x !== ''
+// Produkt z bazy albo z etykiety jako pozycja diety lub dziennika
+export const asItem = (x, grams) => ({ name: x.name, grams, kcal: x.kcal, p: x.p, f: x.f, c: x.c, fib: known(x.fib) ? Number(x.fib) : undefined })
+export const fibText = (s) => s.fib === undefined ? '' : `${s.some ? 'co najmniej ' : ''}${nf(s.fib, 0)} g`
 // Jedna porcja przepisu jako zwykły produkt: waga porcji i wartości w 100 g całości
 export function portionOf({ name, portions, items }, n = 1) {
   const all = items.reduce((s, i) => s + (Number(i.grams) || 0), 0), sum = macros(items), to = (x) => all ? Math.round(x / all * 1e4) / 100 : 0
-  return { name, grams: Math.max(1, Math.round(all / (Number(portions) || 1) * n)), kcal: to(sum.kcal), p: to(sum.p), f: to(sum.f), c: to(sum.c) }
+  return { name, grams: Math.max(1, Math.round(all / (Number(portions) || 1) * n)), kcal: to(sum.kcal), p: to(sum.p), f: to(sum.f), c: to(sum.c), ...(sum.fib !== undefined && !sum.some && { fib: to(sum.fib) }) }
 }
 // Terminy, na które podopieczni zapisują się sami
 export const CUTOFF = [[0, 'do rozpoczęcia'], [2, 'do 2 godzin przed'], [12, 'do 12 godzin przed'], [24, 'do 24 godzin przed'], [48, 'do 48 godzin przed']]

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { MEALS } from '../../server/validate.js'
-import { macros, mealsOn, nf, plural, post } from '../lib.js'
+import { asItem, macros, mealsOn, nf, plural, post } from '../lib.js'
 import { keep } from '../meals.js'
 import { toGrams } from '../measures.js'
 import { closest, readPlan, SURE } from '../paste.js'
@@ -34,7 +34,7 @@ export function PasteDiet({ lib, room, onAdd, onClose }) {
   const [text, setText] = useState(''), [meals, setMeals] = useState(null), [run, busy] = useAction()
   const read = (e) => { e.preventDefault(); setMeals(readDiet(text).map((m) => ({ ...m, items: m.items.map((i) => { const near = nearFood(i.raw, lib); return { ...i, near, id: i.own ? OWN : near[0]?.score >= SURE_FOOD ? String(near[0].x.id) : SKIP } }) }))) }
   const set = (g, k, id) => setMeals((l) => l.map((d, a) => a === g ? { ...d, items: d.items.map((i, b) => b === k ? { ...i, id } : i) } : d))
-  const real = (i) => { const x = i.id === OWN ? { name: i.raw, ...i.own } : i.near.find((m) => String(m.x.id) === i.id)?.x; if (!x) return null; const g = i.unit === 'g' ? { grams: Math.min(5000, Math.round(i.n * 10) / 10), sure: true } : toGrams(x.name, i.n, i.unit); return { sure: g.sure, item: { name: x.name, grams: g.grams, kcal: x.kcal, p: x.p, f: x.f, c: x.c } } }
+  const real = (i) => { const x = i.id === OWN ? { name: i.raw, ...i.own } : i.near.find((m) => String(m.x.id) === i.id)?.x; if (!x) return null; const g = i.unit === 'g' ? { grams: Math.min(5000, Math.round(i.n * 10) / 10), sure: true } : toGrams(x.name, i.n, i.unit); return { sure: g.sure, item: asItem(x, g.grams) } }
   const ready = keep(meals?.map((m) => ({ name: m.name, ...(m.at && { at: m.at }), recipe: m.recipe, ...(m.alt && { alt: true }), items: m.items.map(real).filter(Boolean).map((x) => x.item) })) || [], (m) => m.items.length), total = ready.reduce((s, m) => s + m.items.length, 0), lost = meals?.flatMap((m) => m.items).filter((i) => i.id === SKIP) || []
   if (!meals) return <Modal title="Wklej dietę" wide onClose={onClose}><form className="form" onSubmit={read}><p className="muted">Skopiuj jadłospis z Excela, Worda, notatek albo wiadomości i wklej tutaj. Najpierw nazwa posiłku, pod nią produkty z ilością.</p>
     <Field textarea rows={10} label="Jadłospis" value={text} required maxLength={50000} onChange={(e) => setText(e.target.value)} placeholder={'Śniadanie\nPłatki owsiane 60 g\n2 jajka\nŁyżka oliwy\n\nObiad\nPierś z kurczaka 150 g\nRyż 80 g'} /><div className="actions"><button className="btn primary" disabled={!text.trim()}>Odczytaj</button></div></form></Modal>

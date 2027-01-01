@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { EXERCISES, PRODUCTS } from './library.js'
+import { EXERCISES, FIBRE, PRODUCTS } from './library.js'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -221,6 +221,8 @@ const MIGRATIONS = [
    CREATE INDEX recipes_client ON recipes (client_id);`,
   // Drugie przypomnienie o raporcie, opuszczony trening i co ile tygodni trener prosi o zdjęcia sylwetki
   `ALTER TABLE users ADD COLUMN reminded_on TEXT; ALTER TABLE users ADD COLUMN missed TEXT; ALTER TABLE users ADD COLUMN photos_every INTEGER NOT NULL DEFAULT 0;`,
+  // Błonnik w 100 g; puste znaczy, że nie wiadomo
+  `ALTER TABLE products ADD COLUMN fib REAL; ALTER TABLE labels ADD COLUMN fib REAL;`,
 ]
 
 export function openDb(path) {
@@ -256,9 +258,10 @@ export function openDb(path) {
   const old = db.get("SELECT 1 FROM products WHERE trainer_id IS NULL AND kind = ''")
   if (ex.length + pr.length || old) db.tx(() => {
     for (const [name, muscle, equipment, tip] of ex) db.insert('exercises', { name, muscle, equipment, tip })
-    for (const [name, kcal, p, f, c, kind] of pr) db.insert('products', { name, kcal, p, f, c, kind })
+    for (const [name, kcal, p, f, c, kind] of pr) db.insert('products', { name, kcal, p, f, c, kind, fib: FIBRE.get(name) ?? null })
     if (old) for (const [name, , , , , kind] of PRODUCTS) db.run('UPDATE products SET kind = ? WHERE trainer_id IS NULL AND name = ?', kind, name)
   })
+  if (db.get('SELECT 1 FROM products WHERE trainer_id IS NULL AND fib IS NULL')) db.tx(() => { for (const [name, g] of FIBRE) db.run('UPDATE products SET fib = ? WHERE trainer_id IS NULL AND name = ?', g, name) })
   // Jednostkę ćwiczeń wspólnych podaje ich wskazówka
   for (const [unit, word] of [['s', 'sekundy'], ['min', 'minuty'], ['m', 'metry']]) db.run("UPDATE exercises SET unit = ? WHERE trainer_id IS NULL AND unit = '' AND tip LIKE ?", unit, `%Powtórzenia to ${word}%`)
   return db

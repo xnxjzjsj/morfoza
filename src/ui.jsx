@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { groupsOf, nf, dShort, dLong } from './lib.js'
+import { groupsOf, fibText, nf, dShort, dLong } from './lib.js'
 
 const P = {
   share: 'M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
@@ -138,6 +138,7 @@ export function MacroBar({ sum, target }) {
     <div className="macro-top"><b className="num">{nf(sum.kcal, 0)}</b> <span className="muted">{target ? `z ${nf(target.kcal, 0)} ` : ''}kcal</span></div>
     <div className="macro-bar" aria-hidden="true">{['p', 'f', 'c'].map((k) => kcal[k] > 0 && <i key={k} className={'m-' + k} style={{ flexGrow: kcal[k] / all }} />)}</div>
     <div className="macro-legend">{[['p', 'Białko'], ['f', 'Tłuszcz'], ['c', 'Węgle']].map(([k, l]) => <span key={k}><i className={'m-' + k} />{l} <b>{nf(sum[k], 0)}{target && <small> / {nf(target[k], 0)}</small>} g</b></span>)}</div>
+    {sum.fib !== undefined && <p className="muted fib">Błonnik <b className="num">{fibText(sum)}</b>{target && ', zalecane od 25 g'}</p>}
   </div>
 }
 

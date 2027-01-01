@@ -7,12 +7,12 @@ const line = (x) => typeof x === 'string' ? x.replace(/[\p{Cc}\p{Cf}]/gu, ' ').r
 export function readProduct(p) {
   const n = p?.nutriments || {}, name = line(p?.product_name_pl) || line(p?.product_name), brand = line(p?.brands).split(',')[0].trim()
   if (!name && !brand) return null
-  const kj = num(n['energy-kj_100g'] ?? n.energy_100g), x = { kcal: num(n['energy-kcal_100g']) ?? (kj === null ? null : Math.round(kj / 4.184)), p: num(n.proteins_100g), f: num(n.fat_100g), c: num(n.carbohydrates_100g) }
+  const kj = num(n['energy-kj_100g'] ?? n.energy_100g), x = { kcal: num(n['energy-kcal_100g']) ?? (kj === null ? null : Math.round(kj / 4.184)), p: num(n.proteins_100g), f: num(n.fat_100g), c: num(n.carbohydrates_100g) }, fib = num(n.fiber_100g)
   const all = Object.values(x).every((v) => v !== null), sum = x.p * 4 + x.f * 9 + x.c * 4
   // Alkohol, błonnik i słodziki dają różnice, dlatego margines jest szeroki
   const sane = all && x.kcal <= 900 && x.p + x.f + x.c <= 105 && sum <= x.kcal * 1.35 + 25 && (x.kcal <= sum * 1.35 + 60 || x.kcal <= 300 && x.p + x.f + x.c < 60)
   const portion = num(p.serving_quantity)
-  return { name: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name || 'Produkt'}, ${brand}`.replace(/^Produkt, /, '') : name).slice(0, 120), ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v !== null && v <= (k === 'kcal' ? 900 : 100) ? v : null])), ...(portion >= 1 && portion <= 2000 && { grams: portion }), ...(!sane && { partial: true }) }
+  return { name: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name || 'Produkt'}, ${brand}`.replace(/^Produkt, /, '') : name).slice(0, 120), ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v !== null && v <= (k === 'kcal' ? 900 : 100) ? v : null])), ...(fib !== null && fib <= 100 && { fib }), ...(portion >= 1 && portion <= 2000 && { grams: portion }), ...(!sane && { partial: true }) }
 }
 
 export function createLookup({ go = fetch } = {}) {

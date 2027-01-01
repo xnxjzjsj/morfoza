@@ -38,7 +38,7 @@ test('kod kreskowy: cały kadr, także obrócony i przekrzywiony', () => {
 })
 test('Open Food Facts: czytanie odpowiedzi', async () => {
   const p = (nutriments, o) => ({ product_name: 'Twaróg półtłusty', brands: 'Mleczna, Inna', nutriments, ...o }), n = { 'energy-kcal_100g': 133, proteins_100g: '18', fat_100g: 4.7, carbohydrates_100g: 3.7 }
-  assert.deepEqual(readProduct(p(n, { serving_quantity: '50' })), { name: 'Twaróg półtłusty, Mleczna', kcal: 133, p: 18, f: 4.7, c: 3.7, grams: 50 })
+  assert.deepEqual(readProduct(p(n, { serving_quantity: '50' })), { name: 'Twaróg półtłusty, Mleczna', kcal: 133, p: 18, f: 4.7, c: 3.7, grams: 50 }); assert.equal(readProduct(p({ ...n, fiber_100g: '2.4' })).fib, 2.4)
   assert.equal(readProduct(p({ ...n, 'energy-kcal_100g': undefined, energy_100g: '556' })).kcal, 133)
   assert.equal(readProduct(p({ ...n, fat_100g: undefined })).partial, true); assert.equal(readProduct(p({ ...n, 'energy-kcal_100g': 556 })).partial, true) // kJ wpisane jako kcal
   assert.equal(readProduct(p({ ...n, 'energy-kcal_100g': 1e9 })).kcal, null); assert.equal(readProduct({}), null); assert.equal(readProduct(null), null); assert.ok(!readProduct(p({ 'energy-kcal_100g': 42, proteins_100g: 0, fat_100g: 0, carbohydrates_100g: 0 })).partial)

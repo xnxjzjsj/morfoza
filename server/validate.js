@@ -75,6 +75,8 @@ export const planData = (d) => ({
     })).map((i, k, l) => { if (!l[k - 1]?.ss) return i; const { timed: _, ...x } = i; return x }),
   })),
 })
+// Błonnik bywa nieznany, wtedy pola po prostu nie ma
+const fibre = (i) => i.fib === undefined || i.fib === null || i.fib === '' ? {} : { fib: num(i.fib, 'błonnik', { max: 1000 }) }
 const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(t?.[k], 'cel dzienny', { max: 20000 })]))
 // rest: osobny cel na dni bez treningu; wtedy posiłek może mieć on: 'train' albo 'rest' (bez on obowiązuje codziennie)
 // alt: kolejna wersja posiłku stojącego wyżej, do wyboru zamiast niego. Wynik: dla każdego posiłku numer jego pierwszej wersji
@@ -98,14 +100,14 @@ export const dietData = (d) => ({
     items: list(m.items, 'produkty', 40).map((i) => ({
       name: text(i.name, 'produkt'),
       grams: num(i.grams, 'gramatura', { max: 5000 }),
-      ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k], 'makroskładniki', { max: 1000 })])),
+      ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k], 'makroskładniki', { max: 1000 })])), ...fibre(i),
     })),
   }))),
 })
 // own: wpis bez wagi, na przykład „obiad w restauracji, 900 kcal”; wartości są wtedy za całość, a grams wynosi 100
 export const foodItems = (v) => list(v, 'produkty', 30).map((i) => ({
   name: text(i.name, 'produkt', { max: 120 }), grams: i.own ? 100 : num(i.grams, 'gramatura', { min: 1, max: 5000 }),
-  ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k] ?? 0, 'makroskładniki', { max: i.own ? 10000 : 1000 })])), ...(i.own && { own: true }),
+  ...Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(i[k] ?? 0, 'makroskładniki', { max: i.own ? 10000 : 1000 })])), ...fibre(i), ...(i.own && { own: true }),
 }))
 // Ile pełnych tygodni planu zabrała przerwa przed dniem at. Zaokrąglamy, żeby tydzień planu zaczynał się wciąż tego samego dnia:
 // do 3 dni nic się nie zmienia, 10 dni to jeden tydzień

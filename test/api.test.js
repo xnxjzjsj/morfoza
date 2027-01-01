@@ -774,7 +774,7 @@ test('nawyk na wybrane dni tygodnia', async () => {
 
 test('dziennik jedzenia: produkty z gramami obok opisu', async () => {
   const { t, c, id } = await pair(), of = async () => (await t.get(`/clients/${id}`)).food[0], egg = { name: 'Jajko', grams: 60, kcal: 140, p: 13, f: 10, c: 1 }, own = { name: 'Pizza', grams: 5, kcal: 1200, own: true }
-  await c.put('/my/food', { date: back(0), text: '', items: [egg, own] }); assert.deepEqual((await of()).items, [egg, { name: 'Pizza', grams: 100, kcal: 1200, p: 0, f: 0, c: 0, own: true }])
+  await c.put('/my/food', { date: back(0), text: '', items: [egg, own] }); assert.deepEqual((await of()).items, [{ ...egg, fib: 0 }, { name: 'Pizza', grams: 100, kcal: 1200, p: 0, f: 0, c: 0, own: true }])
   // Starsza wersja aplikacji wysyła tylko opis
   await c.put('/my/food', { date: back(0), text: 'w pracy' }); let x = await of(); assert.deepEqual([x.text, x.items.length], ['w pracy', 2])
   await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, kcal: 1200 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: [{ ...egg, grams: 0 }] }, 400); await c.put('/my/food', { date: back(0), text: '', items: Array(31).fill(egg) }, 400)
@@ -962,7 +962,7 @@ test('pakiet spotkań: zużycie wynika z kalendarza', async () => {
 test('produkt po kodzie z opakowania i własna etykieta', async () => {
   const { t, c } = await pair(), other = await pair(), code = '4006381333931', x = { name: 'Baton', kcal: 380, p: 30, f: 12, c: 35 }
   await c.get(`/codes/${code}`, 404); await c.get('/codes/4006381333932', 404); await c.put('/my/codes/1', x, 404); await c.put(`/my/codes/${code}`, { ...x, p: 101 }, 400); await c.put(`/my/codes/${code}`, x); await c.put(`/my/codes/${code}`, { ...x, kcal: 390 })
-  assert.deepEqual(await c.get(`/codes/${code}`), { ...x, kcal: 390, own: true }); await other.c.get(`/codes/${code}`, 404); await t.get(`/codes/${code}`, 404); await t.put(`/my/codes/${code}`, x, 403); assert.equal((await c.get('/my/export')).etykiety[0].name, 'Baton')
+  assert.deepEqual(await c.get(`/codes/${code}`), { ...x, kcal: 390, fib: null, own: true }); await c.put(`/my/codes/${code}`, { ...x, kcal: 390, fib: '6.5' }); assert.equal((await c.get(`/codes/${code}`)).fib, 6.5); await c.put(`/my/codes/${code}`, { ...x, fib: 101 }, 400); await other.c.get(`/codes/${code}`, 404); await t.get(`/codes/${code}`, 404); await t.put(`/my/codes/${code}`, x, 403); assert.equal((await c.get('/my/export')).etykiety[0].name, 'Baton')
 })
 test('materiały w działach i zamiana ćwiczenia w wielu planach', async () => {
   const { t, c, id } = await pair(), other = await pair(), ex = await t.get('/exercises'), a = ex.find((x) => !x.unit), b = ex.find((x) => !x.unit && x.id !== a.id), plank = ex.find((x) => x.unit === 's')
@@ -1128,4 +1128,18 @@ test('szukanie: nazwa od początku wyżej, słowa w dowolnej kolejności', async
   const { search } = await import('../src/lib.js'), l = ['Komosa ryżowa', 'Mleko ryżowe', 'Ryż basmati', 'Ryżanka', 'Pierś z kurczaka', 'Wafle, ryż'].map((name) => ({ name, m: 'Nogi' })), n = (...a) => search(l, ...a).map((x) => x.name)
   assert.deepEqual(n('ryz'), ['Ryż basmati', 'Ryżanka', 'Wafle, ryż', 'Komosa ryżowa', 'Mleko ryżowe']); assert.deepEqual(n('kurczak PIERŚ'), ['Pierś z kurczaka']); assert.deepEqual(n('  '), l.map((x) => x.name))
   assert.deepEqual(n('nogi basm', (x) => x.m), ['Ryż basmati']); assert.deepEqual(n('zupa'), [])
+})
+
+test('błonnik: wspólna baza, starsze diety, sumy i to, czego nie wiadomo', async () => {
+  const { PRODUCTS, FIBRE } = await import('../server/library.js'), { asItem, fibText, macros, portionOf } = await import('../src/lib.js')
+  assert.deepEqual(PRODUCTS.filter((x) => !FIBRE.has(x[0])).map((x) => x[0]), []); assert.equal([...FIBRE.keys()].filter((n) => !PRODUCTS.some((x) => x[0] === n)).join(), '')
+  const { t, c, id } = await pair(), all = await t.get('/products'), oats = all.find((x) => x.name === 'Płatki owsiane'); assert.ok(oats.fib > 5); assert.equal(all.some((x) => x.fib === null), false)
+  const old = { name: oats.name, grams: 50, kcal: oats.kcal, p: oats.p, f: oats.f, c: oats.c }, own = { name: 'Zupa mamy', grams: 100, kcal: 60, p: 2, f: 2, c: 8 }
+  const data = { note: '', target: { kcal: 2000, p: 140, f: 65, c: 210 }, meals: [{ name: 'Śniadanie', recipe: '', items: [old, { ...old, name: 'Baton', fib: 4 }, own] }] }
+  const { id: d } = await t.post('/diets', { name: 'Stara', clientId: id, active: true, data }), items = (await t.get(`/diets/${d}`)).data.meals[0].items
+  assert.deepEqual(items.map((x) => x.fib), [oats.fib, 4, undefined]); assert.deepEqual((await c.get('/my/home')).diet.data.meals[0].items.map((x) => x.fib), items.map((x) => x.fib))
+  const s = macros(items); assert.equal(s.fib, oats.fib / 2 + 2); assert.match(fibText(s), /^co najmniej /); assert.equal(fibText(macros(items.slice(0, 2))), '7 g'); assert.equal(fibText(macros([own])), '')
+  assert.equal(portionOf({ name: 'x', portions: 2, items }).fib, undefined); assert.equal(portionOf({ name: 'x', portions: 2, items: items.slice(0, 2) }).fib, 7); assert.equal(asItem({ name: 'a', fib: null }, 1).fib, undefined); assert.equal(asItem({ name: 'a', fib: '' }, 1).fib, undefined)
+  const p = (await t.post('/products', { name: 'Bułka domowa', kcal: 250, p: 8, f: 3, c: 45, kind: 'Inne', fib: '' })).id, mine = async () => (await t.get('/products')).find((x) => x.id === p); assert.equal((await mine()).fib, null)
+  await t.put(`/products/${p}`, { name: 'Bułka domowa', kcal: 250, p: 8, f: 3, c: 45, kind: 'Inne', fib: '5.5' }); assert.equal((await mine()).fib, 5.5); await t.put(`/products/${p}`, { name: 'x', kcal: 1, p: 1, f: 1, c: 1, fib: -1 }, 400)
 })

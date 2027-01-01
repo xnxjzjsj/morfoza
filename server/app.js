@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as v from './validate.js'
 import { HttpError } from './validate.js'
-import { EXERCISES } from './library.js'
+import { EXERCISES, FIBRE } from './library.js'
 import { privacyText } from './privacy.js'
 import { PAGES } from './pages.js'
 import { fillDemo } from './demo.js'
@@ -14,7 +14,10 @@ import { countPacks } from './packs.js'
 const now = () => new Date().toISOString()
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 const day = (offset = 0) => addDays(new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ_APP || 'Europe/Warsaw' }).format(Date.now()), offset)
-const per100 = (b) => { const g = (k, l, max = 100) => v.num(b[k], l, { max }); return { name: v.text(b.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany') } }
+const per100 = (b) => { const g = (k, l, max = 100) => v.num(b[k], l, { max }); return { name: v.text(b.name, 'nazwa', { max: 120 }), kcal: g('kcal', 'kcal', 900), p: g('p', 'białko'), f: g('f', 'tłuszcz'), c: g('c', 'węglowodany'), fib: v.num(b.fib, 'błonnik', { max: 100, optional: true }) } }
+// Dieta i dziennik sprzed wprowadzenia błonnika: produkty ze wspólnej bazy poznajemy po nazwie
+const fibre = (items) => items.map((i) => i.fib === undefined && !i.own && FIBRE.has(i.name) ? { ...i, fib: FIBRE.get(i.name) } : i)
+const withFibre = (d) => d?.data.meals ? { ...d, data: { ...d.data, meals: d.data.meals.map((m) => ({ ...m, items: fibre(m.items) })) } } : d
 const missing = () => { throw new HttpError(404, 'Nie znaleziono.') }
 const parse = (row, key = 'data') => row && ({ ...row, [key]: JSON.parse(row[key]) })
 const idOf = (x) => ['string', 'number'].includes(typeof x) && /^\d{1,15}$/.test(x) ? Number(x) : missing()
@@ -278,13 +281,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Produkt po kodzie z opakowania: najpierw własne wartości z etykiety, potem Open Food Facts
   const codeOf = (x) => v.validCode(String(x)) ? String(x) : missing()
   api.get('/codes/:code', codes, async (req, res) => {
-    const code = codeOf(req.params.code), own = db.get('SELECT name, kcal, p, f, c FROM labels WHERE client_id = ? AND code = ?', req.user.id, code)
+    const code = codeOf(req.params.code), own = db.get('SELECT name, kcal, p, f, c, fib FROM labels WHERE client_id = ? AND code = ?', req.user.id, code)
     if (own) return res.json({ ...own, own: true })
     let x = null
     try { x = lookup && await lookup(code) } catch (e) { console.warn('Baza produktów nie odpowiada:', e.message); throw new HttpError(503, 'Baza produktów nie odpowiada. Przepisz wartości z etykiety.') }
     res.json(x || (() => { throw new HttpError(404, 'Nie znamy tego produktu.') })())
   })
-  const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
+  const productsFor = (t) => db.all('SELECT id, name, kind, kcal, p, f, c, fib, trainer_id IS NOT NULL AS own FROM products WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY name COLLATE NOCASE', t)
   api.get('/exercises', (req, res) => res.json(db.all(
     `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
       FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
@@ -409,7 +412,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // Materiał „od 8. dnia współpracy” ma after = 7; bez daty startu widać wszystko
   const dayNo = (u) => u.start_date ? Math.round((Date.parse(day()) - Date.parse(u.start_date)) / 864e5) : 1e6, opened = (m, u) => !m.after || m.after <= dayNo(u)
   const guidesOf = (u) => { const read = new Map(db.all('SELECT material_id, at FROM material_reads WHERE client_id = ?', u.id).map((r) => [r.material_id, r.at])); return materialsOf(u.trainer_id).filter((m) => opened(m, u)).map(({ after, ...m }) => ({ ...m, read: read.get(m.id) || null })) }
-  const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => parse(r, 'items'))
+  const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => { const x = parse(r, 'items'); return { ...x, items: fibre(x.items) } })
   const cycleOf = (u) => u.cycle ? { shared: u.cycle === 2, list: db.all('SELECT date, days FROM periods WHERE client_id = ? ORDER BY date', u.id) } : null
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
@@ -466,7 +469,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     plany: db.all('SELECT name, data, active, updated FROM plans WHERE client_id = ?', u.id).map((r) => parse(r)), diety: db.all('SELECT name, data, active, updated FROM diets WHERE client_id = ?', u.id).map((r) => parse(r)),
     treningi: db.all('SELECT date, day, items, minutes, note, effort AS wysilek_1_do_5, pain AS bol_przy, reply AS komentarz_trenera FROM workouts WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r, 'items'), 'bol_przy')),
     raporty: db.all('SELECT date, data, note, reply, marks AS uwagi_trenera FROM reports WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(parse(r), 'uwagi_trenera')),
-    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c FROM labels WHERE client_id = ? ORDER BY name', u.id), przepisy: recipesOf(u.id).map(({ id, ...r }) => r), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
+    wazenia: weightsOf(u.id), obwody: sizesOf(u.id), poza_jadlospisem: foodOf(u.id), suplementy: suppsOf(u.id), pakiety: db.all('SELECT total, start, until FROM packs WHERE client_id = ? ORDER BY start', u.id), etykiety: db.all('SELECT code, name, kcal, p, f, c, fib FROM labels WHERE client_id = ? ORDER BY name', u.id), przepisy: recipesOf(u.id).map(({ id, ...r }) => r), przeczytane_materialy: db.all('SELECT m.title, r.at FROM material_reads r JOIN materials m ON m.id = r.material_id WHERE r.client_id = ? ORDER BY r.at', u.id), zadania: tasksOf(u.id, ''), posilki: db.all('SELECT date, done, total FROM meal_logs WHERE client_id = ? ORDER BY date', u.id).map((r) => parse(r, 'done')), nawyki: db.all('SELECT h.name, h.target, h.unit, l.date, l.value FROM habits h JOIN habit_logs l ON l.habit_id = h.id WHERE h.client_id = ? ORDER BY l.date', u.id), wyzwania: db.all('SELECT c.name, c.unit, m.nick AS podpis, m.joined, l.date, l.value FROM challenge_members m JOIN challenges c ON c.id = m.challenge_id LEFT JOIN challenge_logs l ON l.challenge_id = m.challenge_id AND l.client_id = m.client_id WHERE m.client_id = ? ORDER BY c.id, l.date', u.id),
     wiadomosci: db.all("SELECT sent, from_trainer, text, CASE WHEN p.audio LIKE 'video/%' THEN 'film' WHEN p.audio IS NOT NULL THEN 'nagranie' WHEN p.id THEN 'zdjęcie' END AS zalacznik FROM messages m LEFT JOIN photos p ON p.message_id = m.id WHERE m.client_id = ? ORDER BY m.id", u.id), platnosci: db.all('SELECT title, amount / 100.0 AS kwota, due, paid FROM payments WHERE client_id = ? ORDER BY due', u.id), ...extra,
   })
   // Apostrof przed =, +, -, @ chroni arkusz przed wykonaniem wpisanego tekstu jako formuły; przecinek w liczbach i średnik między polami rozumie polski Excel
@@ -529,7 +532,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
     res.json({
-      plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
+      plan: shifted(timed(active('plans'))), diet: withFibre(active('diets')), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), photosDue: photosDue(u), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT e.id, e.title, e.date, e.time, e.minutes, e.answer, e.slot, s.cutoff FROM events e LEFT JOIN slots s ON s.id = e.slot WHERE e.client_id = ? AND e.date >= ? ORDER BY e.date, e.time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask' || e.slot).map(({ cutoff, ...e }) => ({ ...e, ...(e.slot && { late: !!e.answer && untilStart(e) < cutoff * 60 }) })),
@@ -627,7 +630,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.put('/codes/:code', (req, res) => {
     const code = codeOf(req.params.code), x = per100(req.body)
     if (db.get('SELECT COUNT(*) AS n FROM labels WHERE client_id = ?', req.user.id).n >= 1000) v.bad('Masz już tysiąc zapisanych etykiet.')
-    db.run('INSERT INTO labels (client_id, code, name, kcal, p, f, c) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, kcal = excluded.kcal, p = excluded.p, f = excluded.f, c = excluded.c', req.user.id, code, x.name, x.kcal, x.p, x.f, x.c)
+    db.run('INSERT INTO labels (client_id, code, name, kcal, p, f, c, fib) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, kcal = excluded.kcal, p = excluded.p, f = excluded.f, c = excluded.c, fib = excluded.fib', req.user.id, code, x.name, x.kcal, x.p, x.f, x.c, x.fib)
     res.json({})
   })
   const recipesOf = (id) => db.all('SELECT id, name, portions, items FROM recipes WHERE client_id = ? ORDER BY name COLLATE NOCASE', id).map((r) => parse(r, 'items'))
@@ -1169,8 +1172,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       const move = (i) => ({ exerciseId: db.get('SELECT id FROM exercises WHERE trainer_id IS NULL AND name = ?', i.name).id, ...i })
       res.status(201).json({ id: create(req, name, t === 'plans' ? { ...data, days: data.days.map((d) => ({ ...d, items: d.items.map(move) })) } : data, null) })
     })
-    api.get(`/${t}`, (req, res) => res.json(db.all(`SELECT * FROM ${t} WHERE trainer_id = ? AND client_id IS NULL ORDER BY name COLLATE NOCASE`, req.user.id).map((r) => parse(r))))
-    api.get(`/${t}/:id`, (req, res) => { const x = own(req, req.params.id); res.json(x.client_id ? { ...x, away: awayOf(db.get('SELECT away_from, away_to FROM users WHERE id = ?', x.client_id)) } : x) })
+    api.get(`/${t}`, (req, res) => res.json(db.all(`SELECT * FROM ${t} WHERE trainer_id = ? AND client_id IS NULL ORDER BY name COLLATE NOCASE`, req.user.id).map((r) => withFibre(parse(r)))))
+    api.get(`/${t}/:id`, (req, res) => { const x = withFibre(own(req, req.params.id)); res.json(x.client_id ? { ...x, away: awayOf(db.get('SELECT away_from, away_to FROM users WHERE id = ?', x.client_id)) } : x) })
     api.post(`/${t}`, (req, res) => {
       const clientId = req.body.clientId ? clientOf(req, req.body.clientId).id : null
       res.status(201).json({ id: create(req, v.text(req.body.name, 'nazwa', { max: 120 }), clean(req.body.data), clientId) })
