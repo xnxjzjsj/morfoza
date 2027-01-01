@@ -11,6 +11,7 @@ import { Intake } from './Intake.jsx'
 import { canClip, ClipDialog } from '../Clip.jsx'
 import { Sides, MoveDay, SetInfo, SetKind, SetNo, AddExercise, EditWorkout, Effort, Plates, FoodLog, Guides, Week } from './Extra.jsx'
 import { Circuit } from './Circuit.jsx'
+import { Afterwards } from '../trainer/Live.jsx'
 import { Help } from './First.jsx'
 import { CycleSettings } from '../Cycle.jsx'
 import { Account, Chat, DietView, Month, Past, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
@@ -33,7 +34,7 @@ export default function Client({ user, setUser, onLogout }) {
   return <SaveCtx.Provider value={edits.save}><MenuCtx.Provider value={() => setMenu(true)}><div className={'capp' + (pathname === '/' ? ' home' : '') + (live ? ' live' : '')}>
     <main className="cmain">{(q.offline || queue.list.length > 0 || edits.stuck) && <p className="offline" role="status">{edits.stuck ? 'Brak połączenia. Wpisy są w telefonie i wyślą się same.' : q.offline ? 'Brak połączenia. Widzisz ostatnio zapisane dane.' : 'Trening czeka na wysłanie.'}</p>}{data && !live && <Ongoing d={data} draftKey={draftKey} at={pathname} />}<Routes>
       <Route index element={wrap((d) => <Today d={d} user={user} draftKey={draftKey} unread={n} />)} />
-      <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} drop={queue.drop} />)} />
+      <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} queue={queue} me={user.id} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} me={user.id} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
       <Route path="dieta" element={wrap((d) => <><DietPage d={d} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
       <Route path="nawyki" element={wrap((d) => <Habits d={d} />)} />
@@ -105,17 +106,20 @@ function DietPage({ d }) {
   return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodLog d={d} kind={kind} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodLog d={d} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
-function Training({ d, draftKey, reload, drop }) {
+function Training({ d, draftKey, reload, queue, me }) {
+  const [past, setPast] = useState(null), drop = queue.drop, send = (body) => post('/my/workouts', body, { timeout: 20e3 }).catch((e) => { if (e.status !== 401 && later(e) && queue.add(body)) return { waiting: true }; throw e })
   const draft = loadDraft(draftKey), days = d.plan?.data.days || [], ask = useAsk(), [edit, setEdit] = useState(null), [demo, setDemo] = useState(null), lib = useApi('/exercises', 0, LIB), [move, setMove] = useState(null), fresh = useSeen('w', d.workouts)
   const about = (i) => ({ name: i.name, ...lib.data?.find((x) => x.id === i.exerciseId) })
   return <><Head title="Trening" sub={d.plan && d.plan.name + (d.plan.since ? `, ${planWeek(d.plan, d.away)}. tydzień` : '')}>{days.length > 0 && <PrintBtn doc={d.plan.varies ? { ...d.plan, name: `${d.plan.name}, ${planWeek(d.plan, d.away) || 1}. tydzień` } : d.plan} plan />}</Head>{!days.length ? <Empty title="Nie masz jeszcze planu">Pojawi się tutaj, gdy trener go przygotuje.</Empty> : <div className="stack">
     {d.plan.data.note && <p className="quote">{d.plan.data.note}</p>}
     {days.map((x, k) => <section className="panel" key={k}><div className="between"><h2>{x.name}{dowText(x) && <small className="dows">{dowText(x)}</small>}</h2>{x.items.length > 0 ? <Link className={'btn' + (k === nextDay(d.plan.data.days, d.workouts) ? ' primary' : '')} to={`/trening/${k}`}>{draft?.day === k && draft.planId === d.plan.id ? 'Wróć' : 'Zacznij'}</Link> : <span className="muted">Jeszcze bez ćwiczeń</span>}</div>
-      {(() => { const lost = missedOn(x, d.workouts, d.away, d.plan.since), next = nextOn(x, d.workouts), was = x.moved?.find((m) => m.to === next); return next && <div className="when-row"><span className="muted">{lost ? `Opuszczony: ${dWeek(lost)}` : `${next === iso() ? 'Dzisiaj' : `Najbliżej: ${dWeek(next)}`}${was ? ' (przełożony)' : ''}`}</span><button type="button" className="link" aria-label={`${lost ? 'Nadrób' : 'Przełóż'}: ${x.name}`} onClick={() => setMove({ x, from: lost || next })}>{lost ? 'Nadrób' : 'Przełóż'}</button></div> })()}
+      {(() => { const lost = missedOn(x, d.workouts, d.away, d.plan.since), next = nextOn(x, d.workouts), was = x.moved?.find((m) => m.to === next); return next && <div className="when-row"><span className="muted">{lost ? `Opuszczony: ${dWeek(lost)}` : `${next === iso() ? 'Dzisiaj' : `Najbliżej: ${dWeek(next)}`}${was ? ' (przełożony)' : ''}`}</span><button type="button" className="link" aria-label={`${lost ? 'Nadrób' : 'Przełóż'}: ${x.name}`} onClick={() => setMove({ x, from: lost || next })}>{lost ? 'Nadrób' : 'Przełóż'}</button>{lost && <button type="button" className="link" aria-label={`Zrobiony, wpisz wynik: ${x.name}`} onClick={() => setPast({ day: x.name, date: lost })}>Zrobiony</button>}</div> })()}
       <ul className="ingredients">{x.items.map((i, j) => <li key={j} className={partAt(x.items, j) || i.timed ? 'parted' : ''}>{partAt(x.items, j) && <small className="parthead">{partAt(x.items, j)}</small>}{i.timed && <small className="parthead">{timedText(i.timed)}</small>}<button type="button" className="exrow" aria-label={`Pokaż ruch: ${i.name}`} onClick={() => setDemo(about(i))}><Thumb x={about(i)} /><span><span className="exno num">{marks(x.items)[j]}</span><span className="exname">{i.name}</span></span></button><b>{planText(x.items, j)}</b></li>)}</ul></section>)}</div>}
     {demo && <Demo x={demo} onClose={() => setDemo(null)} />}{move && <MoveDay {...move} days={days} reload={reload} onClose={() => setMove(null)} />}
     <Soon x={d.nextPlan} what="Następny plan" />
     <Link className="notice plain own" to="/trening/wlasny"><Icon n="plus" /><span><b>Trening spoza planu</b><small>Siłownia, bieganie albo cokolwiek innego</small></span><Icon n="right" /></Link>
+    <button type="button" className="notice plain own" onClick={() => setPast({})}><Icon n="edit" /><span><b>Wpisz trening po fakcie</b><small>Zrobiony bez telefonu, dzisiaj albo wcześniej</small></span><Icon n="right" /></button>
+    {past && <Afterwards {...{ me, d, send, reload }} from={past.day && past} onClose={() => setPast(null)} />}
     {edit && <EditWorkout w={edit} reload={reload} onClose={() => setEdit(null)} />}
     {d.workouts.length > 0 && <><h2 className="sec">Historia</h2><Month workouts={d.workouts} days={days}>{(list) => <More list={list}>{(w) => <WorkoutCard key={w.id} w={w} open={fresh.includes(w.id)} talk>{w.waiting ? <>{w.error && <p className="err">Serwer nie przyjął treningu: {w.error}</p>}<div className="actions"><button className="btn small" onClick={async () => { if (await ask('Usunąć ten trening? Nie został jeszcze wysłany.', 'Usuń trening')) drop(w.id) }}>Usuń trening</button></div></> : <Remove title="Usunąć ten trening z historii?" action="Usuń trening" path={`/my/workouts/${w.id}`} reload={reload}><ShareWorkout w={w} /><button className="btn small" onClick={() => setEdit(w)}>Popraw</button></Remove>}</WorkoutCard>}</More>}</Month></>}</>
 }
