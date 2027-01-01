@@ -431,6 +431,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const packs = db.all('SELECT id, total, start, until FROM packs WHERE client_id = ?', id)
     return packs.length ? countPacks(packs, db.all('SELECT date, time, answer, counts FROM events WHERE client_id = ? AND date >= ?', id, packs.map((p) => p.start).sort()[0]), day(), clockNow()) : null
   }
+  // Trener prosi o zdjęcia co kilka tygodni; dwa dni zapasu, bo raport rzadko wypada co do dnia
+  const photosDue = (u) => { const last = u.photos_every && db.get('SELECT MAX(r.date) AS d FROM reports r JOIN photos p ON p.report_id = r.id WHERE r.client_id = ?', u.id).d; return !!u.photos_every && (!last || last <= day(2 - u.photos_every * 7)) }
   const nextReport = (u, last) => { const due = addDays(last || u.start_date, last ? u.report_every : 0); return u.away_to && due <= u.away_to && (due >= u.away_from || u.away_from <= day()) ? addDays(u.away_to, 1) : due }
   const awayOf = (u) => u.away_from ? { from: u.away_from, to: u.away_to } : null
   const isAway = (u) => !!u.away_from && u.away_from <= day() && u.away_to >= day()
@@ -528,7 +530,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const reports = reportsOf(u.id)
     res.json({
       plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
-      cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
+      cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), photosDue: photosDue(u), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT e.id, e.title, e.date, e.time, e.minutes, e.answer, e.slot, s.cutoff FROM events e LEFT JOIN slots s ON s.id = e.slot WHERE e.client_id = ? AND e.date >= ? ORDER BY e.date, e.time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask' || e.slot).map(({ cutoff, ...e }) => ({ ...e, ...(e.slot && { late: !!e.answer && untilStart(e) < cutoff * 60 }) })),
       slots: openSlots(u),
@@ -850,6 +852,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     report_every: v.num(b.report_every ?? 7, 'co ile dni raport', { min: 1, max: 90, int: true }), start_date: v.date(b.start_date || day(), 'data startu'),
     weekly: v.num(b.weekly ?? 0, 'treningi w tygodniu', { max: 14, optional: true, int: true }) ?? 0,
     goal_kg: v.num(b.goal_kg, 'waga docelowa', { min: 20, max: 400, optional: true }), tag: groupName(b.tag, trainerId, id),
+    photos_every: v.num(b.photos_every ?? 0, 'co ile tygodni zdjęcia', { min: 0, max: 12, int: true }),
   })
   // Ile treningów w tygodniu wynika z planu: z dni tygodnia, a bez nich z liczby treningów
   const perWeek = "COALESCE(NULLIF((SELECT SUM(json_array_length(j.value, '$.dow')) FROM json_each(p.data, '$.days') j WHERE json_array_length(j.value, '$.items') > 0), 0), json_array_length(p.data, '$.days'))"
@@ -880,7 +883,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, reminded_on, missed, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -894,7 +897,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const c = clientOf(req, req.params.id)
     const f = clientFields({ ...c, ...req.body }, req.user.id, c.id)
     const archived = 'archived' in req.body ? (req.body.archived ? 1 : 0) : c.archived
-    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, tag=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
+    db.run('UPDATE users SET name=?, phone=?, goal=?, health=?, report_every=?, start_date=?, weekly=?, goal_kg=?, tag=?, photos_every=?, archived=? WHERE id=?', ...Object.values(f), archived, c.id)
     // Do osoby z archiwum nic już samo nie wychodzi
     if (archived) db.run('DELETE FROM later WHERE client_id = ?', c.id)
     res.json({})
@@ -1400,15 +1403,26 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (let k = -1; k >= -30 && day(k) > from && n < 3; k--) if (due(day(k))) n++
     return n >= 3 && due(day()) ? from : ''
   }
+  // Wczorajszy trening z planu, którego nie ma ani wpisanego, ani przełożonego
+  const lostDay = (u, plan) => {
+    const d = day(-1), moves = movesOf(plan)
+    if (plan.since && plan.since >= d || u.away_from <= d && u.away_to >= d) return false
+    const days = JSON.parse(plan.data).days
+    return !days.some((x) => onDay(x, day(), moves)) && days.some((x) => onDay(x, d, moves) && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date >= ? AND (day = ? OR date >= ?)', u.id, day(-3), x.name, d))
+  }
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
     if (!push || paused() || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
       // Trening ze stałym dniem tygodnia: raz, najpóźniej przed wieczorem i tylko gdy jeszcze go nie ma
-      const today = day(), plan = db.get('SELECT data, moves FROM plans WHERE client_id = ? AND active = 1', u.id)
+      const today = day(), plan = db.get('SELECT data, moves, since FROM plans WHERE client_id = ? AND active = 1', u.id)
       if (hour < 18 && !isAway(u) && u.trained !== today && !u.consent_off && !db.get('SELECT 1 FROM workouts WHERE client_id = ? AND date = ?', u.id, today)
         && plan && JSON.parse(plan.data).days.some((x) => onDay(x, today, movesOf(plan)))) {
         db.run('UPDATE users SET trained = ? WHERE id = ?', today, u.id)
         notify(u.id, 'Masz dziś trening', 'Otwórz, żeby zobaczyć ćwiczenia.', '/trening', 'trening')
+      } else if (hour >= 10 && !isAway(u) && u.trained !== today && !u.consent_off && plan && !(u.missed > day(-7)) && lostDay(u, plan)) {
+        // Najwyżej raz na tydzień i nie w dniu kolejnego treningu: ma pomóc wrócić, a nie wypominać
+        db.run('UPDATE users SET missed = ? WHERE id = ?', today, u.id)
+        notify(u.id, 'Wczoraj wypadł trening', 'Możesz go przełożyć na inny dzień albo wpisać, jeśli był bez telefonu.', '/trening', 'trening')
       }
       // Materiał, który otwiera się dzisiaj
       const fresh = u.lesson !== today && !u.consent_off && !isAway(u) && dayNo(u) > 0 && guidesDue(u)
@@ -1416,9 +1430,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       const quiet = hour >= 17 && !u.consent_off && !isAway(u) && quietHabits(u)
       if (quiet && u.nagged !== quiet) { db.run('UPDATE users SET nagged = ? WHERE id = ?', quiet, u.id); notify(u.id, 'Jak idą nawyki?', 'Od kilku dni nic tu nie ma. Możesz zacząć od dziś, zaległości nie musisz nadrabiać.', '/nawyki', 'nawyki') }
       const due = nextReport(u, u.last)
-      if (due > day() || u.reminded === due) continue
-      db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)
-      notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.', '/raport', 'termin')
+      if (due > today) continue
+      const photos = photosDue(u) ? ' Tym razem prosi też o zdjęcia sylwetki.' : ''
+      if (u.reminded !== due) {
+        db.run('UPDATE users SET reminded = ?, reminded_on = ? WHERE id = ?', due, today, u.id)
+        notify(u.id, 'Czas na raport', 'Trener czeka na Twój raport.' + photos, '/raport', 'termin')
+      } else if (u.reminded_on && u.reminded_on <= day(-2) && !isAway(u) && !u.consent_off) {
+        // Drugi i ostatni raz, po dwóch dniach
+        db.run('UPDATE users SET reminded_on = NULL WHERE id = ?', u.id)
+        notify(u.id, 'Raport wciąż czeka', 'Zajmie kilka minut, a wymagana jest tylko waga i samopoczucie.', '/raport', 'termin')
+      }
     }
     // Trener dostaje rano jedno podsumowanie wczorajszego dnia; nic się nie działo, nie ma powiadomienia
     if (hour < 13) for (const t of db.all("SELECT id FROM users WHERE role = 'trainer' AND trained IS NOT ? AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = users.id)", day())) {

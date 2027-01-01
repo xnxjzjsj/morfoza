@@ -19,7 +19,7 @@ const taskWhen = (t) => t.done ? `Zrobione ${dLong(t.done)}` : !t.due ? 'Bez ter
 export function waitingFor(d) {
   const today = iso(), left = openTasks(d)
   return [d.privacy && !d.consent && ['/konto', 'alert', d.consentOff ? 'Zgoda na dane jest wycofana' : 'Potwierdź zgodę na dane o zdrowiu', d.consentOff ? 'Nie dodasz nowych treningów ani raportów.' : 'Trener potrzebuje jej, żeby prowadzić Twój plan.'],
-    d.nextReport <= today && ['/raport', 'report', 'Czas na raport', d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`],
+    d.nextReport <= today && ['/raport', 'report', 'Czas na raport', (d.nextReport === today ? 'Termin mija dzisiaj' : `Termin minął ${ago(d.nextReport)}`) + (d.photosDue ? ', trener prosi też o zdjęcia' : '')],
     d.consent && !d.intake && d.workouts.length < 5 && ['/ankieta', 'edit', 'Wypełnij ankietę startową', 'Zajmie około 2 minut. Trener ułoży na jej podstawie Twój plan.'],
     ...unseen('w', d.workouts).slice(0, 1).map((w) => [`/trening#trening-${w.id}`, 'chat', `Trener skomentował: ${w.day}`, w.reply]),
     ...unseen('r', d.reports).slice(0, 1).map((r) => ['/raporty', 'chat', 'Trener odpowiedział na raport', r.reply]),

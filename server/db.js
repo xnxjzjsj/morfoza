@@ -219,6 +219,8 @@ const MIGRATIONS = [
   // Własne przepisy podopiecznego: produkty na cały garnek i liczba porcji
   `CREATE TABLE recipes (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, portions INTEGER NOT NULL, items TEXT NOT NULL);
    CREATE INDEX recipes_client ON recipes (client_id);`,
+  // Drugie przypomnienie o raporcie, opuszczony trening i co ile tygodni trener prosi o zdjęcia sylwetki
+  `ALTER TABLE users ADD COLUMN reminded_on TEXT; ALTER TABLE users ADD COLUMN missed TEXT; ALTER TABLE users ADD COLUMN photos_every INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 export function openDb(path) {
