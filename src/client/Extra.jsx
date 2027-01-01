@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { plural, asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { pieces, quick } from '../measures.js'
 import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
 
@@ -75,11 +75,11 @@ export function EditWorkout({ w, reload, onClose }) {
 }
 // Zjedzone poza jadłospisem: produkty z gramami albo opis, na dziś lub wczoraj. Sumuje się z odhaczonymi posiłkami.
 export function FoodLog({ d, kind }) {
-  const [back, setBack] = useState(0), [add, setAdd] = useState(false), send = useContext(SaveCtx), toast = useToast(), date = addDays(iso(), -back), row = d.food?.find((x) => x.date === date), items = row?.items || [], sum = eatenOn(d, date)
+  const [back, setBack] = useState(0), [add, setAdd] = useState(false), send = useContext(SaveCtx), toast = useToast(), date = addDays(iso(), -back), row = d.food?.find((x) => x.date === date), items = row?.items || [], sum = eatenOn(d, date), before = d.food?.find((x) => x.date === addDays(date, -1))?.items || [], left = before.filter((x) => !items.some((y) => y.name === x.name)).slice(0, 30 - items.length)
   const save = (p, ok) => { send('/my/food', { date, text: row?.text || '', items, ...p }); toast(ok) }
   return <section className="panel"><div className="between"><h2>{d.diet ? 'Zjedzone poza planem' : 'Dziennik jedzenia'}</h2><div className="seg" role="group" aria-label="Dzień">{['Dzisiaj', 'Wczoraj'].map((l, k) => <button key={l} type="button" aria-pressed={back === k} onClick={() => setBack(k)}>{l}</button>)}</div></div>
     {items.length > 0 && <ul className="rows ate">{items.map((x, k) => <li key={k}><span><b>{x.name}</b>{!x.own && <small>{[`${nf(x.grams)} g`, pieces(x.name, x.grams)].filter(Boolean).join(', ')}</small>}</span><span className="num">{nf(x.kcal * x.grams / 100, 0)} kcal</span><IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => save({ items: items.filter((_, i) => i !== k) }, 'Usunięto')} /></li>)}</ul>}
-    <div className="actions start"><button type="button" className="btn" disabled={items.length >= 30} onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Dodaj produkt</button></div>
+    <div className="actions start"><button type="button" className="btn" disabled={items.length >= 30} onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Dodaj produkt</button>{left.length > 0 && <button type="button" className="btn" title={left.map((x) => x.name).join(', ')} onClick={() => save({ items: [...items, ...left] }, `Dodano: ${plural(left.length, 'produkt', 'produkty', 'produktów')}`)}><Icon n="copy" size={18} /> {back ? 'Jak przedwczoraj' : 'Jak wczoraj'}</button>}</div>
     {sum.kcal > 0 && <div className="total"><h3>{back ? 'Razem wczoraj' : 'Razem dzisiaj'}</h3><MacroBar sum={sum} target={d.diet && !back ? targetOn(d.diet.data, kind) : undefined} /></div>}
     <form className="form" key={date} onSubmit={(e) => { const { text } = formData(e); save({ text }, text.trim() ? 'Zapisano' : 'Usunięto opis') }}><textarea name="text" rows={2} maxLength={1000} aria-label="Co to było" placeholder="Albo opisz słowami: kawałek ciasta i latte" defaultValue={row?.text || ''} />
       <div className="between"><small className="muted">Trener to zobaczy.</small><button className="btn">Zapisz opis</button></div></form>
