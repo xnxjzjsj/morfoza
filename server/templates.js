@@ -3,6 +3,7 @@ import { EXERCISES, PRODUCTS } from './library.js'
 
 const foods = new Map(PRODUCTS.map((x) => [x[0], x])), moves = new Set(EXERCISES.map((x) => x[0]))
 const item = (name, sets, reps, rest = 90, rir = '2', note = '', ss = false) => { if (!moves.has(name)) throw new Error(`Brak ćwiczenia: ${name}`); return { name, sets, reps, rir, rest, note, ...(ss && { ss }) } }
+const ring = (t, n, ...a) => ({ ...item(...a), ss: true, timed: { t, n } }) // początek obwodu na czas
 const pair = (...a) => ({ ...item(...a), ss: true }) // superseria z następnym
 const food = (name, grams) => { const [, kcal, p, f, c] = foods.get(name) || (() => { throw new Error(`Brak produktu: ${name}`) })(); return { name, grams, kcal, p, f, c } }
 const PROGRESS = 'Zanim dołożysz ciężar, zrób górny zakres powtórzeń we wszystkich seriach.'
@@ -37,6 +38,11 @@ export const PLANS = [
     { name: 'Trening 1', items: [item('Przysiad z ciężarem ciała', 4, '15-20', 60), item('Pompki', 4, '6-12', 75), item('Mostek biodrowy', 3, '15-20', 60), item('Plank', 3, '30-45', 45, '')] },
     { name: 'Trening 2', items: [item('Krzesełko przy ścianie', 3, '30-45', 60, ''), item('Pompki w podporze tyłem', 3, '8-12', 60), item('Superman', 3, '12-15', 45), item('Bird dog', 3, '10', 45, ''), item('Pajacyki', 3, '40', 45, '')] },
     { name: 'Trening 3', items: [item('Wspięcia na palce jednonóż', 3, '12-15', 45), item('Pompki na podwyższeniu', 4, '10-15', 60), item('Przysiad z ciężarem ciała', 4, '15-20', 60), item('Rowerek', 3, '15-20', 45, ''), item('Wspinaczka górska', 3, '30', 45, '')] },
+  ] }],
+  ['Obwody na czas', 'Masa własnego ciała, 3 dni po około 25 minut', { note: 'Tempo ma pozwalać na poprawną technikę do końca. Zapisany wynik spróbuj następnym razem poprawić.', days: [
+    { name: 'Jak najwięcej rund', items: [ring('amrap', 15, 'Burpees', 1, '5', 0, ''), pair('Pompki', 1, '10', 0, ''), item('Wspinaczka górska', 1, '20', 0, '')] },
+    { name: 'Co minutę', items: [ring('emom', 12, 'Wykrok w tył', 1, '12', 0, ''), pair('Pompki', 1, '8', 0, ''), item('Plank', 1, '30', 0, '')] },
+    { name: 'Na czas', items: [ring('time', 5, 'Pajacyki', 1, '30', 0, ''), pair('Pompki', 1, '10', 0, ''), item('Mostek biodrowy', 1, '15', 0, '')] },
   ] }],
   ['Dom z hantlami', 'Para hantli i guma, 3 dni', { note: PROGRESS, days: [
     { name: 'Trening A', items: [item('Przysiad goblet', 4, '10-12'), item('Wyciskanie hantli leżąc', 4, '8-12'), item('Wiosłowanie hantlem', 4, '10-12'), item('Wznosy bokiem', 3, '12-15', 60, '1'), item('Plank bokiem', 3, '30', 45, '')] },

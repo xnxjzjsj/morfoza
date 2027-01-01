@@ -46,7 +46,7 @@ export function fillDemo(db, { pass, sandbox = 0, mail = (x) => x }) {
             return { exerciseId: it.exerciseId, name: it.name, sets: Array.from({ length: it.sets }, (_, s) => ({ w, r: Math.max(1, parseInt(it.reps) + (s < 2 ? 1 : 0)) })) } })) })
       }
       for (const [hn, target, unit] of [['Kroki', 8000, 'kroków'], ['Woda', 2, 'l'], ['Sen', 7.5, 'h']]) {
-        const h = db.insert('habits', { client_id: id, name: hn, target, unit })
+        const h = db.insert('habits', { client_id: id, name: hn, target, unit, added: day(-21) })
         for (let i = 1; i < 21; i++) db.insert('habit_logs', { habit_id: h, date: day(-i), value: +(target * (.75 + ((i * 3 + k) % 5) * .1)).toFixed(target < 100 ? 1 : 0) })
       }
       if (k === 0) for (const [text, due, done] of [['Kup wagę kuchenną i zważ posiłki z jednego dnia', day(2), null], ['Zapisz się na badanie krwi: morfologia i ferrytyna', null, null], ['Nagraj przysiad z boku i wyślij na czacie', day(-3), at(-4)]]) db.insert('tasks', { client_id: id, text, due, done, created: at(-6) })

@@ -85,6 +85,9 @@ export function plural(n, one, few, many) {
   return `${n} ${n === 1 ? one : t > 1 && t < 5 && (h < 12 || h > 14) ? few : many}`
 }
 export const macros = (items) => items.reduce((s, i) => { for (const k of ['kcal', 'p', 'f', 'c']) s[k] += (Number(i[k]) || 0) * (Number(i.grams) || 0) / 100; return s }, { kcal: 0, p: 0, f: 0, c: 0 })
+// Terminy, na które podopieczni zapisują się sami
+export const CUTOFF = [[0, 'do rozpoczęcia'], [2, 'do 2 godzin przed'], [12, 'do 12 godzin przed'], [24, 'do 24 godzin przed'], [48, 'do 48 godzin przed']]
+export const seatsText = (free) => plural(free, 'wolne miejsce', 'wolne miejsca', 'wolnych miejsc')
 // Rodzaje serii; rozgrzewkowe nie liczą się do objętości, rekordów i podpowiedzi
 export const SET_KINDS = { w: ['R', 'Rozgrzewkowa', 'Nie liczy się do rekordów, objętości i podpowiedzi ciężaru.', 'rozgrzewka'], d: ['D', 'Drop set', 'Od razu po poprzedniej serii, z mniejszym ciężarem.', 'drop set'], f: ['U', 'Do upadku', 'Aż kolejne powtórzenie nie wyjdzie.', 'do upadku'] }
 export const real = (sets) => sets.filter((s) => s.t !== 'w')
@@ -109,6 +112,22 @@ export const addSet = (sets, make) => { const k = sets.length - 1; return [...se
 export const dropLast = (sets, done) => sets.slice(0, paired(sets, sets.length - 1) && !done(sets.at(-2)) ? -2 : -1)
 // Wynik tej samej serii (i strony) z poprzedniego razu
 export const prevOf = (prev, sets, n) => { const x = sets[n], at = setIndex(prev), k = setNumber(sets, n) - 1; return x.t === 'w' ? null : prev.find((s, i) => at[i] === k && (!s.side || !x.side || s.side === x.side)) }
+// Obwód na czas: rodzaj stoi przy pierwszym ćwiczeniu grupy (grupa to superseria). n: minuty albo liczba rund.
+export const TIMED = { amrap: ['AMRAP', 'Jak najwięcej rund w wyznaczonym czasie.', 'Minuty', 12], emom: ['EMOM', 'Co minutę kolejne ćwiczenie, do końca minuty odpoczynek.', 'Minuty', 10], time: ['Na czas', 'Wszystkie rundy jak najszybciej.', 'Rundy', 5] }
+export const groupAt = (items, i) => { let a = i, b = i; while (a && items[a - 1].ss) a--; while (items[b]?.ss && items[b + 1]) b++; return [a, b] }
+export const timedOf = (items, i) => items[groupAt(items, i)[0]]?.timed
+export const timedText = ({ t, n }) => t === 'time' ? `Na czas, ${plural(n, 'runda', 'rundy', 'rund')}` : `${TIMED[t][0]} ${n} min`
+export const planText = (items, i) => { const it = items[i], r = repText(it.reps, it.u); return timedOf(items, i) ? r : `${it.sets} × ${r}` }
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
+// Wynik obwodu: rundy i powtórzenia z ostatniej, niepełnej; sec to czas całości albo moment przerwania
+export const scoreText = ({ t, n, rounds, extra, sec }) => t === 'time' ? `${timedText({ t, n })}: ${rounds < n ? `zrobione ${rounds}, ` : ''}${mmss(sec)}`
+  : t === 'emom' ? `${timedText({ t, n })}: udane minuty ${rounds} z ${n}` : `${timedText({ t, n })}: ${plural(rounds, 'runda', 'rundy', 'rund')}${extra ? ` i ${extra} powt.` : ''}${sec ? `, przerwane po ${mmss(sec)}` : ''}`
+// Serie z obwodu. group: [{ w, r }] na jedną rundę; mins: ile minut EMOM minęło, missed: numery nieudanych
+export function circuitSets(group, t, { rounds = 0, extra = 0, mins = 0, missed = [] }) {
+  if (t === 'emom') return group.map((x, k) => Array.from({ length: mins }, (_, m) => m).filter((m) => m % group.length === k && !missed.includes(m)).map(() => ({ ...x })))
+  let left = extra
+  return group.map((x) => { const part = Math.min(left, x.r); left -= part; return [...Array.from({ length: rounds }, () => ({ ...x })), ...(part ? [{ ...x, r: part }] : [])] })
+}
 export const PARTS = { warm: 'Rozgrzewka', cool: 'Na koniec' }
 // Nagłówek części, gdy to ćwiczenie zaczyna inną niż poprzednie; plan bez podziału nie ma nagłówków
 // Tempo 3-1-1-0 słowami: opuszczanie, pauza na dole, podnoszenie, pauza u góry; X to ruch dynamiczny. Inny zapis zostaje bez opisu.
@@ -163,6 +182,8 @@ export function weekMean(pts, to = iso()) {
 export const UNITS = { '': 'Powtórzenia', s: 'Sekundy', min: 'Minuty', m: 'Metry' }, UNIT_HEAD = { s: 'Sek.', min: 'Min', m: 'Metry' }
 export const repText = (r, u) => u && !/[a-z]/i.test(r) ? `${r} ${u}` : `${r}`
 export const setText = (s, u) => { const about = [SIDE[s.side]?.[1], setInfo(s)].filter(Boolean).join(', '); return (s.w ? `${nf(s.w, 2)} kg × ${repText(nf(s.r), u)}` : repText(nf(s.r), u)) + (about && ` (${about})`) }
+// Wiele takich samych serii pod rząd, jak w obwodzie, zapisujemy raz
+export const setsText = (sets, u) => sets.map((s) => setText(s, u)).reduce((l, x) => { if (l.at(-1)?.x === x) l.at(-1).n++; else l.push({ x, n: 1 }); return l }, []).map(({ x, n }) => n > 4 ? `${x} (${plural(n, 'seria', 'serie', 'serii')})` : Array(n).fill(x).join(', ')).join(', ')
 export const oneRep = (s) => s.w > 0 && s.r >= 1 && s.r <= 12 ? s.r === 1 ? s.w : s.w * (1 + s.r / 30) : 0
 // Numery ćwiczeń: superserie dostają wspólny numer i litery (1, 2a, 2b, 3)
 export function marks(items) {

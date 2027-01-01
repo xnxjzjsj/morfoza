@@ -230,13 +230,22 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   // --- powiadomienia ---
   // Treść widać na zablokowanym ekranie, więc podajemy tylko, że coś przyszło, bez tekstu wiadomości i danych o zdrowiu
   // Rodzaj wynika z początku znacznika; wycofania zgody na dane nie da się wyciszyć
-  const KIND = { bol: 'report', konto: 'report', zgloszenie: 'report', czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', wyzwanie: 'fun', dzien: 'day' }
+  const KIND = { bol: 'report', konto: 'report', zgloszenie: 'report', czat: 'chat', komentarz: 'chat', raport: 'report', ankieta: 'report', odpowiedz: 'report', termin: 'report', plans: 'plan', diets: 'plan', spotkanie: 'event', platnosc: 'pay', material: 'guide', trening: 'train', zadanie: 'task', nawyki: 'task', wyzwanie: 'fun', dzien: 'day' }
   const KINDS = { trainer: ['chat', 'report', 'event', 'day'], client: ['chat', 'plan', 'train', 'report', 'event', 'pay', 'guide', 'task', 'fun'] }
   const hourOf = v.hour
   const eventRow = (b) => {
     hourOf(b.time)
     return { title: v.text(b.title, 'tytuł', { max: 120 }), date: v.date(b.date), time: b.time, minutes: v.num(b.minutes, 'czas trwania', { min: 5, max: 1440, int: true }) }
   }
+  // Wolne terminy: kto się zapisał i czy trener nie ma w tym czasie czegoś innego (wtedy termin znika podopiecznym)
+  const clock = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), untilStart = (e) => (Date.parse(e.date) - Date.parse(day())) / 6e4 + clock(e.time) - clock(clockNow())
+  const slotsOf = (trainerId, from, to, id) => {
+    const near = db.all("SELECT e.id, e.client_id, e.date, e.time, e.minutes, e.answer, e.slot, u.name FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? AND e.answer NOT IN ('no', 'ask') ORDER BY e.id", trainerId, from, to)
+    return db.all(`SELECT * FROM slots WHERE trainer_id = ? AND date BETWEEN ? AND ?${id ? ' AND id = ?' : ''} ORDER BY date, time, id`, trainerId, from, to, ...(id ? [id] : [])).map((s) => ({ ...s,
+      people: near.filter((e) => e.slot === s.id).map((e) => ({ event: e.id, id: e.client_id, name: e.name, answer: e.answer })),
+      busy: near.some((e) => e.slot !== s.id && e.date === s.date && clock(e.time) < clock(s.time) + s.minutes && clock(s.time) < clock(e.time) + e.minutes) }))
+  }
+  const join = (s, c, answer) => db.insert('events', { trainer_id: s.trainer_id, client_id: c.id, title: s.title, date: s.date, time: s.time, minutes: s.minutes, counts: s.counts, slot: s.id, answer })
   const eventText = (e) => `${e.title}: ${longDate(e.date)}, ${e.time}`
   const notify = (userId, title, body, url, tag) => {
     if (!push || JSON.parse(db.get('SELECT muted FROM users WHERE id = ?', userId)?.muted || '[]').includes(KIND[tag.split('-')[0]])) return
@@ -507,6 +516,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     db.run('UPDATE plans SET moves = ? WHERE id = ?', JSON.stringify(moves), p.id)
     res.json({ moves })
   })
+  // Nazwisk innych zapisanych osób nie wysyłamy, tylko liczbę wolnych miejsc
+  const openSlots = (u) => slotsOf(u.trainer_id, day(), day(60)).filter((s) => !s.busy && (!s.tag || s.tag === u.tag) && untilStart(s) > 0 && !s.people.some((p) => p.id === u.id) && (s.seats > 1 || !s.people.length)).slice(0, 80)
+    .map((s) => ({ id: s.id, title: s.title, date: s.date, time: s.time, minutes: s.minutes, seats: s.seats, free: Math.max(0, s.seats - s.people.length), cutoff: s.cutoff }))
   my.get('/home', (req, res) => {
     const u = req.user
     const timed = (p) => { if (p) { const unit = units(); p.data.days = p.data.days.map((x) => ({ ...x, items: x.items.map(unit) })) } return p }
@@ -518,7 +530,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       plan: shifted(timed(active('plans'))), diet: active('diets'), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
-      events: db.all('SELECT id, title, date, time, minutes, answer FROM events WHERE client_id = ? AND date >= ? ORDER BY date, time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask'),
+      events: db.all('SELECT e.id, e.title, e.date, e.time, e.minutes, e.answer, e.slot, s.cutoff FROM events e LEFT JOIN slots s ON s.id = e.slot WHERE e.client_id = ? AND e.date >= ? ORDER BY e.date, e.time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask' || e.slot).map(({ cutoff, ...e }) => ({ ...e, ...(e.slot && { late: !!e.answer && untilStart(e) < cutoff * 60 }) })),
+      slots: openSlots(u),
       // Nieopłacone od najstarszych, żeby seria na przyszłość nie zasłoniła zaległej
       payments: [...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NULL ORDER BY due LIMIT 24', u.id), ...db.all('SELECT id, title, amount, due, paid FROM payments WHERE client_id = ? AND paid IS NOT NULL ORDER BY due DESC LIMIT 24', u.id)].sort((a, b) => b.due.localeCompare(a.due)),
     })
@@ -640,6 +653,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   my.put('/events/:id', (req, res) => {
     const e = db.get('SELECT * FROM events WHERE id = ? AND client_id = ? AND date >= ?', idOf(req.params.id), req.user.id, day()) || missing(), a = ['yes', 'no'].includes(req.body.answer) ? req.body.answer : ''
     if (e.answer === 'ask') throw new HttpError(409, 'Trener jeszcze nie odpowiedział na tę propozycję.')
+    if (e.slot && a !== 'yes') throw new HttpError(409, 'Z tego terminu zrezygnujesz przyciskiem „Zrezygnuj”.')
     db.run('UPDATE events SET answer = ? WHERE id = ?', a, e.id)
     if (a && a !== e.answer) notify(e.trainer_id, a === 'yes' ? 'Spotkanie potwierdzone' : 'Podopieczny nie może przyjść', `${req.user.name}, ${eventText(e)}`, '/kalendarz', `spotkanie-${e.id}`)
     res.json({})
@@ -654,6 +668,25 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.status(201).json({ id })
   })
   my.delete('/events/:id', (req, res) => { if (!db.run("DELETE FROM events WHERE id = ? AND client_id = ? AND answer = 'ask'", idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
+  my.post('/slots/:id', (req, res) => {
+    const u = req.user, id = idOf(req.params.id)
+    const e = db.tx(() => {
+      const s = openSlots(u).find((x) => x.id === id)
+      if (!s?.free) throw new HttpError(409, 'Ten termin jest już zajęty. Wybierz inny.')
+      const row = db.get('SELECT * FROM slots WHERE id = ?', id)
+      return { ...row, id: join(row, u, 'yes') }
+    })
+    notify(u.trainer_id, 'Zapis na termin', `${u.name}, ${eventText(e)}`, `/kalendarz?dzien=${e.date}`, `spotkanie-${e.id}`)
+    res.status(201).json({ id: e.id })
+  })
+  my.delete('/slots/:id', (req, res) => {
+    const u = req.user, e = db.get('SELECT e.*, s.cutoff FROM events e JOIN slots s ON s.id = e.slot WHERE e.slot = ? AND e.client_id = ?', idOf(req.params.id), u.id) || missing()
+    // Po zmianie terminu przez trenera (answer puste) zrezygnować można zawsze
+    if (untilStart(e) <= 0 || (e.answer && untilStart(e) < e.cutoff * 60)) throw new HttpError(409, 'Na rezygnację jest już za późno. Napisz do trenera.')
+    db.run('DELETE FROM events WHERE id = ?', e.id)
+    notify(u.trainer_id, 'Rezygnacja z terminu', `${u.name}, ${eventText(e)}`, `/kalendarz?dzien=${e.date}`, `spotkanie-${e.id}`)
+    res.json({})
+  })
   // Trener dowiaduje się o przerwie z czatu
   my.put('/away', (req, res) => {
     const u = req.user, had = u.away_to >= day(), pl = (d) => d.split('-').reverse().join('.')
@@ -790,7 +823,9 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       series: { workouts: weekly('workouts'), reports: weekly('reports'), income: months.map((date) => ({ date, value: (paid[date.slice(0, 7)] || 0) / 100 })) },
       people: clients.map((c) => ({ id: c.id, name: c.name, photo: faceOf(c.id), workout: c.workout, weight: weighed(c.id) })),
       recent: db.all('SELECT w.id, w.client_id, w.day, w.date, w.effort, w.note, w.records, w.replied IS NOT NULL AS answered, u.name FROM workouts w JOIN users u ON u.id = w.client_id WHERE u.trainer_id = ? AND u.archived = 0 AND w.by_trainer = 0 AND w.date >= ? ORDER BY w.date DESC, w.id DESC LIMIT 6', t, day(-3)).map((w) => ({ ...parse(w, 'records'), photo: faceOf(w.client_id) })),
-      events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time', t, today, day(6)),
+      // Zajęcia grupowe to jeden wiersz, nie osobny dla każdej osoby
+      events: db.all('SELECT e.*, u.name AS client FROM events e LEFT JOIN users u ON u.id = e.client_id WHERE e.trainer_id = ? AND e.date BETWEEN ? AND ? ORDER BY e.date, e.time, e.id', t, today, day(6)).filter((e, i, l) => !e.slot || l.findIndex((x) => x.slot === e.slot) === i)
+        .map((e, i, l) => { const n = e.slot ? db.get("SELECT COUNT(*) AS n FROM events WHERE slot = ? AND answer != 'no'", e.slot).n : 1; return n > 1 ? { ...e, client: `osoby: ${n}`, answer: '' } : e }),
     })
   })
 
@@ -832,7 +867,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })))
   })
   api.get('/clients/:id', (req, res) => {
-    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
+    const { pass, trainer_id, role, recovery, questions, question_kinds, reminded, nagged, trained, pay_info, privacy, intake, phrases, muted, lesson, cycle, contact, sandbox, chat_off, ...c } = clientOf(req, req.params.id)
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
@@ -915,7 +950,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   api.post('/clients/:id/habits', (req, res) => {
     const c = clientOf(req, req.params.id)
-    res.status(201).json({ id: db.insert('habits', { client_id: c.id, ...habitRow(req.body) }) })
+    res.status(201).json({ id: db.insert('habits', { client_id: c.id, added: day(), ...habitRow(req.body) }) })
   })
   const habitRow = (b) => ({ name: v.text(b.name, 'nawyk', { max: 80 }), target: v.num(b.target, 'cel', { min: 0.01 }), unit: v.text(b.unit, 'jednostka', { max: 20, optional: true }), ...(b.dow !== undefined && { dow: JSON.stringify(v.dow(b.dow)) }) })
   for (const [t, row] of [['habits', habitRow], ['notes', (b) => ({ text: v.text(b.text, 'notatka', { max: 4000 }) })]]) api.put(`/${t}/:id`, (req, res) => {
@@ -1062,7 +1097,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const giveKit = (req, { data: k }, c) => {
     for (const [t, id] of [['plans', k.planId], ['diets', k.dietId]]) { const d = template(req, t, id); if (d) giveDoc[t](req, d.name, d.data, c.id) }
     const have = new Set(db.all('SELECT name FROM habits WHERE client_id = ?', c.id).map((h) => h.name.toLowerCase()))
-    for (const h of k.habits) if (!have.has(h.name.toLowerCase())) db.insert('habits', { client_id: c.id, name: h.name, target: h.target, unit: h.unit, dow: JSON.stringify(h.dow) })
+    for (const h of k.habits) if (!have.has(h.name.toLowerCase())) db.insert('habits', { client_id: c.id, added: day(), name: h.name, target: h.target, unit: h.unit, dow: JSON.stringify(h.dow) })
     for (const x of k.tasks) db.insert('tasks', { client_id: c.id, text: x.text, due: x.days === null ? null : addDays(day(), x.days), created: now() })
     if (k.message && !c.chat_off) db.insert('messages', { client_id: c.id, from_trainer: 1, text: k.message.replace(/\{imi[eę]\}/gi, () => c.name.split(' ')[0]), sent: now() })
   }
@@ -1199,7 +1234,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const old = eventOf(req), row = eventFor(req), moved = old.date !== row.date || old.time !== row.time, same = old.client_id === row.client_id
     // Zaznaczone odliczanie przy odwołanym spotkaniu: odlicz mimo to
     if (row.counts === 1 && same && !moved && old.answer === 'no') row.counts = 2
-    change(req, 'events', { ...row, ...(moved && { reminded: 0 }), ...(moved || !same ? { answer: '' } : old.answer === 'ask' && { answer: 'yes' }) })
+    change(req, 'events', { ...row, ...((moved || !same) && { slot: null }), ...(moved && { reminded: 0 }), ...(moved || !same ? { answer: '' } : old.answer === 'ask' && { answer: 'yes' }) })
     if (old.client_id && old.client_id !== row.client_id) eventNews('Spotkanie odwołane', old)
     if (old.client_id !== row.client_id) eventNews('Nowe spotkanie', row)
     else if (moved) eventNews(old.answer === 'ask' ? 'Trener proponuje inny termin' : 'Zmiana terminu spotkania', row)
@@ -1216,6 +1251,48 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const e = eventOf(req), n = req.query.rest && e.series ? db.run('DELETE FROM events WHERE trainer_id = ? AND series = ? AND (date >= ? OR id = ?)', req.user.id, e.series, e.date, e.id).changes : db.run('DELETE FROM events WHERE id = ?', e.id).changes
     eventNews(n > 1 ? `Odwołane spotkania (${n})` : e.answer === 'ask' ? 'Ten termin nie pasuje trenerowi' : 'Spotkanie odwołane', e)
     res.json({ count: n })
+  })
+  const slotRow = (b) => ({ ...eventRow(b), seats: v.num(b.seats, 'liczba miejsc', { min: 1, max: 100, int: true }), tag: v.text(b.tag, 'grupa', { max: 40, optional: true }), cutoff: v.num(b.cutoff ?? 12, 'czas na rezygnację', { min: 0, max: 168, int: true }), counts: b.pack === false ? 0 : 1 })
+  const slotOf = (req) => db.get('SELECT * FROM slots WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id) || missing()
+  api.get('/slots', (req, res) => res.json(slotsOf(req.user.id, v.date(req.query.from), v.date(req.query.to))))
+  // row: ile terminów jeden po drugim tego samego dnia, weeks: przez ile tygodni
+  api.post('/slots', (req, res) => {
+    const t = req.user.id, s = slotRow(req.body), row = v.num(req.body.row ?? 1, 'liczba terminów', { min: 1, max: 16, int: true }), weeks = v.num(req.body.weeks ?? 1, 'liczba tygodni', { min: 1, max: 26, int: true }), series = weeks > 1 ? now() : null
+    if (clock(s.time) + s.minutes * row > 1440) v.bad('Ostatni termin kończyłby się po północy.')
+    if (s.date < day()) v.bad('Wybierz dzień od dzisiaj.')
+    if (db.get('SELECT COUNT(*) AS n FROM slots WHERE trainer_id = ? AND date >= ?', t, day()).n + row * weeks > 500) v.bad('Możesz mieć najwyżej 500 przyszłych terminów.')
+    db.tx(() => { for (let w = 0; w < weeks; w++) for (let i = 0; i < row; i++) { const m = clock(s.time) + i * s.minutes; db.insert('slots', { trainer_id: t, ...s, date: addDays(s.date, w * 7), time: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, series }) } })
+    if (req.body.tell) for (const c of db.all('SELECT id FROM users WHERE trainer_id = ? AND archived = 0 AND pass IS NOT NULL AND consent_off IS NULL AND (? = \'\' OR tag = ?)', t, s.tag, s.tag)) notify(c.id, 'Nowe terminy do wyboru', eventText(s), '/spotkania', 'spotkanie-wolne')
+    res.status(201).json({ count: row * weeks })
+  })
+  api.put('/slots/:id', (req, res) => {
+    const old = slotOf(req), s = slotRow(req.body), moved = old.date !== s.date || old.time !== s.time, people = db.all("SELECT * FROM events WHERE slot = ? AND answer != 'no'", old.id)
+    if (people.length > s.seats) v.bad(`Zapisane osoby: ${people.length}. Zostaw co najmniej tyle miejsc.`)
+    db.tx(() => {
+      change(req, 'slots', s)
+      db.run(`UPDATE events SET title = ?, date = ?, time = ?, minutes = ?${moved ? ", reminded = 0, answer = ''" : ''} WHERE slot = ?`, s.title, s.date, s.time, s.minutes, old.id)
+    })
+    if (moved) for (const e of people) eventNews('Zmiana terminu spotkania', { ...s, client_id: e.client_id })
+    res.json({})
+  })
+  // Trener dopisuje osobę sam; wypisuje ją usunięciem spotkania
+  api.post('/slots/:id/people', (req, res) => {
+    const s = slotOf(req), c = clientOf(req, req.body.clientId)
+    db.tx(() => {
+      const in_ = db.all("SELECT client_id, answer FROM events WHERE slot = ? AND answer != 'no'", s.id)
+      if (in_.some((e) => e.client_id === c.id)) throw new HttpError(409, 'Ta osoba jest już zapisana.')
+      if (in_.length >= s.seats) throw new HttpError(409, 'Nie ma już wolnych miejsc.')
+      join(s, c, '')
+    })
+    eventNews('Nowe spotkanie', { ...s, client_id: c.id })
+    res.status(201).json({})
+  })
+  // Przyszłe zapisy znikają razem z terminem, a odbyte spotkania zostają w kalendarzu i w pakietach
+  api.delete('/slots/:id', (req, res) => {
+    const s = slotOf(req), all = req.query.rest && s.series ? db.all('SELECT * FROM slots WHERE trainer_id = ? AND series = ? AND time = ? AND (date >= ? OR id = ?)', req.user.id, s.series, s.time, s.date, s.id) : [s], off = []
+    db.tx(() => { for (const x of all) { if (untilStart(x) > 0) { off.push(...db.all('SELECT * FROM events WHERE slot = ?', x.id)); db.run('DELETE FROM events WHERE slot = ?', x.id) } db.run('DELETE FROM slots WHERE id = ?', x.id) } })
+    for (const id of new Set(off.map((e) => e.client_id))) { const mine = off.filter((e) => e.client_id === id); eventNews(mine.length > 1 ? `Odwołane spotkania (${mine.length})` : 'Spotkanie odwołane', mine[0]) }
+    res.json({ count: all.length })
   })
   api.get('/gone', (req, res) => res.json(db.all('SELECT id, name, at, paid FROM gone WHERE trainer_id = ? ORDER BY id DESC', req.user.id).map((g) => parse(g, 'paid'))))
   api.delete('/gone/:id', (req, res) => { if (!db.run('DELETE FROM gone WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
@@ -1300,6 +1377,16 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   })
   const guidesDue = (u) => !!db.get('SELECT 1 FROM materials m WHERE trainer_id = ? AND after = ? AND NOT EXISTS (SELECT 1 FROM material_reads r WHERE r.material_id = m.id AND r.client_id = ?)', u.trainer_id, dayNo(u), u.id)
   // Przypomnienia o raporcie, spotkaniu i płatności: raz na termin, w ciągu dnia. Uruchamia je index.js, gdy serwer nie śpi.
+  // Cisza w nawykach: ostatni wpis (albo dzień dodania nawyku), po którym minęły już co najmniej trzy dni z nawykiem. Dni przerwy się nie liczą.
+  const quietHabits = (u) => {
+    const list = db.all('SELECT dow, added FROM habits WHERE client_id = ? AND added IS NOT NULL', u.id).map((h) => ({ added: h.added, dow: JSON.parse(h.dow) }))
+    if (!list.length) return ''
+    const last = db.get('SELECT MAX(l.date) AS d FROM habit_logs l JOIN habits h ON h.id = l.habit_id WHERE h.client_id = ?', u.id).d, from = [last, list.map((h) => h.added).sort()[0]].filter(Boolean).sort().at(-1)
+    const due = (date) => !(u.away_from <= date && u.away_to >= date) && list.some((h) => h.added <= date && (!h.dow.length || h.dow.includes(dowOf(date))))
+    let n = 0
+    for (let k = -1; k >= -30 && day(k) > from && n < 3; k--) if (due(day(k))) n++
+    return n >= 3 && due(day()) ? from : ''
+  }
   app.remind = (hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.TZ_APP || 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()))) => {
     if (!push || paused() || hour < 8 || hour >= 21) return
     for (const u of db.all(`SELECT u.*, ${lastReport} AS last FROM users u WHERE u.role = 'client' AND u.archived = 0 AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id)`)) {
@@ -1313,6 +1400,8 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
       // Materiał, który otwiera się dzisiaj
       const fresh = u.lesson !== today && !u.consent_off && !isAway(u) && dayNo(u) > 0 && guidesDue(u)
       if (fresh) { db.run('UPDATE users SET lesson = ? WHERE id = ?', today, u.id); notify(u.id, 'Nowy materiał od trenera', 'Otwórz, żeby przeczytać.', '/materialy', 'material') }
+      const quiet = hour >= 17 && !u.consent_off && !isAway(u) && quietHabits(u)
+      if (quiet && u.nagged !== quiet) { db.run('UPDATE users SET nagged = ? WHERE id = ?', quiet, u.id); notify(u.id, 'Jak idą nawyki?', 'Od kilku dni nic tu nie ma. Możesz zacząć od dziś, zaległości nie musisz nadrabiać.', '/nawyki', 'nawyki') }
       const due = nextReport(u, u.last)
       if (due > day() || u.reminded === due) continue
       db.run('UPDATE users SET reminded = ? WHERE id = ?', due, u.id)

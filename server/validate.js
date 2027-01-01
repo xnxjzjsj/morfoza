@@ -47,6 +47,7 @@ const opt = (max) => ({ max, optional: true })
 // Dni tygodnia: 1 to poniedziałek, pusta lista oznacza każdy dzień
 export const few = (v, label, max) => list(v ?? [], label, max)
 export const dow = (x) => [...new Set(list(x, 'dni tygodnia', 7).map((n) => num(n, 'dzień tygodnia', { min: 1, max: 7, int: true })))].sort()
+const CIRCUITS = ['amrap', 'emom', 'time'], oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
 export const planData = (d) => ({
   note: text(d?.note, 'uwagi', opt(4000)),
   ...(d?.hint === false && { hint: false }), // bez podpowiedzi większego ciężaru
@@ -70,7 +71,8 @@ export const planData = (d) => ({
       // Zamienniki wskazane przez trenera: numery ćwiczeń z bazy
       ...(i.subs?.length && { subs: [...new Set(list(i.subs, 'zamienniki', 5).map((x) => num(x, 'zamiennik', { min: 1, max: 1e12, int: true })))] }),
       ...(i.ss && { ss: true }), // superseria: bez przerwy przechodzi do następnego ćwiczenia
-    })),
+      ...(i.timed && { timed: { t: oneOf(i.timed.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.timed.n, i.timed.t === 'time' ? 'rundy' : 'minuty', { min: 1, max: 60, int: true }) } }), // obwód na czas, przy pierwszym ćwiczeniu grupy
+    })).map((i, k, l) => { if (!l[k - 1]?.ss) return i; const { timed: _, ...x } = i; return x }),
   })),
 })
 const target = (t) => Object.fromEntries(['kcal', 'p', 'f', 'c'].map((k) => [k, num(t?.[k], 'cel dzienny', { max: 20000 })]))
@@ -120,7 +122,9 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
   name: text(i.name, 'ćwiczenie'),
   ...(i.was && { was: text(i.was, 'ćwiczenie') }), // zamienione w trakcie treningu
   ...(i.note && { note: text(i.note, 'notatka do ćwiczenia', opt(500)) }),
-  sets: list(i.sets, 'serie', 30).map((s) => ({
+  // Wynik obwodu na czas, przy pierwszym ćwiczeniu grupy
+  ...(i.score && { score: { t: oneOf(i.score.t, CIRCUITS, 'rodzaj obwodu'), n: num(i.score.n, 'obwód', { min: 1, max: 60, int: true }), rounds: num(i.score.rounds, 'rundy', { max: 60, int: true }), extra: num(i.score.extra || 0, 'powtórzenia', { max: 1000, int: true }), sec: num(i.score.sec || 0, 'czas', { max: 86400, int: true }) } }),
+  sets: list(i.sets, 'serie', 61).map((s) => ({
     w: num(s.w, 'ciężar', { max: 1000, optional: true }) ?? 0,
     r: num(s.r, 'powtórzenia', { max: 1000 }),
     ...(['w', 'd', 'f'].includes(s.t) && { t: s.t }), // rozgrzewkowa, drop set, do upadku
@@ -132,7 +136,6 @@ export const workoutItems = (v) => list(v, 'ćwiczenia', 40).map((i) => ({
 const MEASURES = { weight: ['waga', 20, 400], waist: ['talia', 20, 300], hips: ['biodra', 20, 300], chest: ['klatka', 20, 300], arm: ['ramię', 5, 100], thigh: ['udo', 10, 150] }
 export const SCORES = { sleep: 'sen', energy: 'energia', stress: 'stres', diet: 'dieta', training: 'trening' }
 const PLACES = ['gym', 'home', 'none'], LEVELS = ['new', 'mid', 'pro'], ACTIVE = [1.2, 1.375, 1.55, 1.725]
-const oneOf = (v, l, label) => l.includes(v) ? v : bad(`Wybierz: ${label}.`)
 export const intake = (d, year) => ({
   sex: oneOf(d?.sex, ['k', 'm'], 'płeć'), born: num(d.born, 'rok urodzenia', { min: year - 100, max: year - 13, int: true }), cm: num(d.cm, 'wzrost', { min: 120, max: 230 }),
   level: oneOf(d.level, LEVELS, 'doświadczenie'), place: oneOf(d.place, PLACES, 'miejsce treningów'), active: oneOf(Number(d.active), ACTIVE, 'aktywność'), days: num(d.days, 'dni treningowe', { min: 1, max: 7, int: true }),

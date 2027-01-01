@@ -208,6 +208,14 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN contact TEXT NOT NULL DEFAULT ''; ALTER TABLE users ADD COLUMN sandbox INTEGER NOT NULL DEFAULT 0; ALTER TABLE users ADD COLUMN chat_off INTEGER NOT NULL DEFAULT 0;
    CREATE TABLE flags (id INTEGER PRIMARY KEY, reporter TEXT NOT NULL, about TEXT NOT NULL, text TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL, created TEXT NOT NULL);
    CREATE TABLE gone (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, at TEXT NOT NULL, paid TEXT NOT NULL);`,
+  // Terminy, na które podopieczni zapisują się sami. Zapis to zwykłe spotkanie z numerem terminu. tag: tylko dla grupy, cutoff: ile godzin przed startem można zrezygnować
+  `CREATE TABLE slots (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, date TEXT NOT NULL, time TEXT NOT NULL, minutes INTEGER NOT NULL,
+     seats INTEGER NOT NULL, tag TEXT NOT NULL, cutoff INTEGER NOT NULL, counts INTEGER NOT NULL, series TEXT);
+   CREATE INDEX slots_trainer ON slots (trainer_id, date);
+   ALTER TABLE events ADD COLUMN slot INTEGER REFERENCES slots(id) ON DELETE SET NULL;
+   CREATE INDEX events_slot ON events (slot);`,
+  // Przypomnienie o nawykach: od kiedy jest nawyk i o której ciszy już przypomnieliśmy
+  `ALTER TABLE habits ADD COLUMN added TEXT; UPDATE habits SET added = date('now'); ALTER TABLE users ADD COLUMN nagged TEXT;`,
 ]
 
 export function openDb(path) {

@@ -287,6 +287,12 @@ test('powiadomienia: kto, kiedy i o czym; bez treści; giną z sesją', async ()
     assert.deepEqual(await t.put('/push/kinds', { muted: ['pay', 'report', 'chat'] }), ['chat', 'report']); assert.equal('muted' in await t.get(`/clients/${id}`), false); await c.put('/push/kinds', { muted: [] }); await t.put('/push/kinds', { muted: [] })
     const m = await t.post('/materials', { title: 'Zakupy', text: 'x' }); assert.deepEqual(sent(), []); assert.equal((await t.post(`/materials/${m.id}/tell`, {}, 200)).count, 1); assert.deepEqual(sent(), ['klient: Nowy materiał od trenera'])
     await c.put('/push/kinds', { muted: ['guide'] }); await t.post(`/materials/${m.id}/tell`, {}, 200); assert.deepEqual(sent(), []); await c.put('/push/kinds', { muted: [] })
+    // nawyki: raz po trzech dniach ciszy, nie w przerwie, a nowy wpis zaczyna liczenie od początku
+    { db.run("UPDATE users SET start_date = ? WHERE id = ?", back(0), id); const hb = (await t.post(`/clients/${id}/habits`, { name: 'Woda', target: 2, unit: 'l', dow: [] })).id; db.run('UPDATE habits SET added = ? WHERE id = ?', back(3), hb); app.remind(17); sent(); assert.equal(db.get('SELECT nagged FROM users WHERE id = ?', id).nagged, null)
+      db.run('UPDATE habits SET added = ? WHERE id = ?', back(4), hb); app.remind(16); assert.deepEqual(sent(), [])
+      db.run('UPDATE users SET away_from = ?, away_to = ? WHERE id = ?', back(2), back(1), id); app.remind(18); assert.deepEqual(sent(), []); db.run('UPDATE users SET away_from = NULL, away_to = NULL WHERE id = ?', id)
+      app.remind(18); app.remind(19); assert.deepEqual(sent(), ['klient: Jak idą nawyki?']); await c.put(`/my/habits/${hb}`, { date: back(0), value: 1 }); app.remind(19); assert.deepEqual(sent(), [])
+      db.run('UPDATE habit_logs SET date = ? WHERE habit_id = ?', back(4), hb); db.run('UPDATE users SET nagged = ? WHERE id = ?', back(20), id); app.remind(19); assert.deepEqual(sent(), ['klient: Jak idą nawyki?']); assert.equal('nagged' in await t.get(`/clients/${id}`), false); await t.del(`/habits/${hb}`) }
     await other.t.del('/push'); assert.equal(subs(), 3)
     const phone = agent(); await phone.post('/login', { email: `c${k}@x.pl`, password: 'haslo1234' }, 200); await phone.post('/push', cd, 200)
     await c.post('/logout', {}, 200); assert.equal(subs(), 3) // to samo urządzenie po ponownym logowaniu
@@ -1044,4 +1050,47 @@ test('zgłoszenia, kontakt i konto testowe widzi tylko właściciel aplikacji', 
   const next = await boss('POST', '/owner/store'); await who()('POST', '/login', { email: s.trainer, password: s.password }, 401); await who()('POST', '/login', { email: s.trainer, password: next.password })
   await c('GET', '/owner', null, 403); await boss('DELETE', '/me', { password: 'haslo1234' }); assert.equal(db.get('SELECT COUNT(*) AS n FROM users').n, 0)
   srv.close()
+})
+
+test('wolne terminy: limit miejsc, rezygnacja, zajęty trener, grupa', async () => {
+  const db = openDb(':memory:'), srv = createApp(db, { authLimit: 1000 }).listen(0); await new Promise((r) => srv.once('listening', r)); const at = `http://localhost:${srv.address().port}`
+  const who = () => { let cookie = ''; return async (m, p, b, want) => { const r = await fetch(at + '/api' + p, { method: m, headers: { 'content-type': 'application/json', cookie }, body: m === 'GET' ? undefined : JSON.stringify(b ?? {}) }); const x = r.headers.get('set-cookie'); if (x) cookie = x.split(';')[0]; const j = await r.json(); if (want) assert.equal(r.status, want, `${m} ${p}: ${JSON.stringify(j)}`); else assert.ok(r.ok, `${m} ${p} ${r.status}: ${JSON.stringify(j)}`); return j } }
+  const t = who(), a = who(), b = who(); await t('POST', '/register', { name: 'Trener', email: 'sl@t.pl', password: 'haslo1234' })
+  const mk = async (c, k) => { const { id } = await t('POST', '/clients', { name: `Osoba ${k}`, tag: k === 'a' ? 'Online' : '' }); await c('POST', '/join', { code: (await t('GET', `/clients/${id}`)).invite, email: `sl${k}@t.pl`, password: 'haslo1234', consent: 'on' }); return id }
+  const ia = await mk(a, 'a'), ib = await mk(b, 'b'), d = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+  const row = { title: 'Trening', date: d(3), time: '16:00', minutes: 60, seats: 1, cutoff: 24, tag: '' }, list = async (c) => (await c('GET', '/my/home')).slots, week = () => t('GET', `/slots?from=${d(0)}&to=${d(20)}`)
+  await t('POST', '/slots', { ...row, time: '22:00', row: 3 }, 400); await t('POST', '/slots', { ...row, date: d(-1) }, 400); await t('POST', '/slots', { ...row, seats: 0 }, 400)
+  assert.equal((await t('POST', '/slots', { ...row, row: 3, weeks: 2 })).count, 6)
+  const l = await list(a); assert.deepEqual(l.slice(0, 3).map((s) => s.time), ['16:00', '17:00', '18:00']); assert.equal(l.length, 6)
+  // jedno miejsce: drugi się nie zapisze i już tego terminu nie widzi
+  await a('POST', `/my/slots/${l[0].id}`); await a('POST', `/my/slots/${l[0].id}`, {}, 409); await b('POST', `/my/slots/${l[0].id}`, {}, 409); assert.equal((await list(b)).length, 5); assert.equal((await list(a)).length, 5)
+  const mine = (await a('GET', '/my/home')).events[0]; assert.deepEqual([mine.slot, mine.answer, mine.late], [l[0].id, 'yes', false]); assert.equal('name' in (await list(b))[0] || 'people' in (await list(b))[0], false)
+  await a('PUT', `/my/events/${mine.id}`, { answer: 'no' }, 409); await b('DELETE', `/my/slots/${l[0].id}`, {}, 404)
+  // termin przesunięty przez trenera trzeba potwierdzić, a zrezygnować można mimo limitu godzin
+  await t('PUT', `/slots/${l[0].id}`, { ...row, date: d(0), time: '23:59', minutes: 5 }); const m2 = (await a('GET', '/my/home')).events.find((e) => e.slot === l[0].id); assert.deepEqual([m2.answer, m2.late, m2.time], ['', false, '23:59'])
+  await a('PUT', `/my/events/${m2.id}`, { answer: 'yes' }); assert.equal((await a('GET', '/my/home')).events.find((e) => e.slot).late, true); await a('DELETE', `/my/slots/${l[0].id}`, {}, 409)
+  await t('PUT', `/slots/${l[0].id}`, { ...row, cutoff: 0 }); await a('DELETE', `/my/slots/${l[0].id}`); assert.equal((await list(b)).length, 6)
+  // inne spotkanie trenera zasłania terminy, które się z nim nakładają
+  await t('POST', '/events', { title: 'Lekarz', date: d(3), time: '16:30', minutes: 60 }); assert.deepEqual((await list(b)).filter((s) => s.date === d(3)).map((s) => s.time), ['18:00']); await b('POST', `/my/slots/${l[1].id}`, {}, 409)
+  // zajęcia grupowe: trener dopisuje, miejsc nie może być mniej niż osób, na pulpicie jeden wiersz
+  await t('POST', '/slots', { ...row, title: 'Grupa', date: d(5), time: '09:00', seats: 2 }); const g = (await week()).find((s) => s.title === 'Grupa'); await t('POST', `/slots/${g.id}/people`, { clientId: ia }); await t('POST', `/slots/${g.id}/people`, { clientId: ia }, 409)
+  assert.equal((await list(b)).find((s) => s.id === g.id).free, 1); await b('POST', `/my/slots/${g.id}`); await t('PUT', `/slots/${g.id}`, { ...row, title: 'Grupa', date: d(5), time: '09:00', seats: 1 }, 400)
+  assert.deepEqual((await t('GET', '/dashboard')).events.filter((e) => e.title === 'Grupa').map((e) => e.client), ['osoby: 2']); assert.deepEqual((await week()).find((s) => s.id === g.id).people.map((p) => p.id), [ia, ib])
+  // tylko dla grupy
+  await t('POST', '/slots', { ...row, title: 'Online', date: d(6), tag: 'Online' }); assert.equal((await list(a)).some((s) => s.title === 'Online'), true); assert.equal((await list(b)).some((s) => s.title === 'Online'), false)
+  // usunięcie: zapisy znikają, a seria kasuje tylko tę samą godzinę
+  await t('DELETE', `/slots/${g.id}`); assert.equal((await b('GET', '/my/home')).events.length, 0); assert.equal((await t('DELETE', `/slots/${l[1].id}?rest=1`)).count, 2); assert.equal((await week()).filter((s) => s.time === '18:00').length, 2)
+  srv.close()
+})
+
+test('obwód na czas: serie z rund i wynik słowami', async () => {
+  const { circuitSets, scoreText, setsText, timedOf } = await import('../src/lib.js'), { planData, workoutItems } = await import('../server/validate.js')
+  const g = [{ w: 0, r: 5 }, { w: 20, r: 10 }], n = (l) => l.map((x) => x.map((s) => s.r))
+  assert.deepEqual(n(circuitSets(g, 'amrap', { rounds: 2, extra: 7 })), [[5, 5, 5], [10, 10, 2]]); assert.deepEqual(n(circuitSets(g, 'time', { rounds: 1, extra: 7 })), [[5, 5], [10, 2]])
+  assert.deepEqual(n(circuitSets(g, 'emom', { mins: 5, missed: [2] })), [[5, 5], [10, 10]])
+  assert.equal(scoreText({ t: 'time', n: 5, rounds: 5, sec: 502 }), 'Na czas, 5 rund: 8:22'); assert.equal(scoreText({ t: 'amrap', n: 12, rounds: 7, extra: 0, sec: 0 }), 'AMRAP 12 min: 7 rund')
+  assert.equal(setsText(Array(7).fill({ w: 20, r: 10 })), '20 kg × 10 (7 serii)'); assert.equal(setsText([{ w: 0, r: 8 }, { w: 0, r: 8 }]), '8, 8')
+  const it = (x) => ({ exerciseId: 1, name: 'x', sets: 1, reps: '5', rest: 0, ...x }), t = { t: 'amrap', n: 10 }, d = planData({ days: [{ name: 'a', items: [it({ ss: true, timed: t }), it({ timed: t })] }] }).days[0].items
+  assert.deepEqual([d[0].timed, d[1].timed, timedOf(d, 1)], [t, undefined, t]); assert.throws(() => planData({ days: [{ name: 'a', items: [it({ timed: { t: 'zly', n: 10 } })] }] }))
+  assert.equal(workoutItems([{ exerciseId: 1, name: 'x', sets: Array(60).fill({ w: 0, r: 5 }), score: { ...t, rounds: 60 } }])[0].score.rounds, 60)
 })

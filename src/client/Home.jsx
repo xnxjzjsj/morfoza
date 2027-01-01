@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isAway, addDays, dShort, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealNow, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
-import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useTitle, useToast } from '../ui.jsx'
+import { timedText, isAway, CUTOFF, seatsText, addDays, dShort, dowText, habitOn, habitScore, ago, daysFrom, del, dLong, DONE, eatenOn, dWeek, iso, macros, mealNow, mealsOn, nextDay, nf, perWeek, plural, post, put, suppKey, toDate, upcoming, useApi, weekGoal, weekMean, weighings, zl } from '../lib.js'
+import { Empty, Field, formData, Head, Icon, Modal, Spark, useAction, useAsk, useTitle, useToast } from '../ui.jsx'
 import { Thumb } from '../Figure.jsx'
 import { Card, Face, Key, Nutrients, Reel, Ring, Tiles, Top } from '../look.jsx'
 import { ChallengeStrips } from '../Challenge.jsx'
@@ -47,7 +47,7 @@ function TrainCard({ d, draftKey }) {
   if (done) return <Card title="Trening" aside={dots} className="hero" foot={<span className="done-line"><Icon n="check" size={18} /> Na dziś zrobione</span>}><Ring value={week.goal ? week.done / week.goal : 1} size={64}>{week.done}{week.goal > 0 && `/${week.goal}`}</Ring><div><h3>{done.day}</h3><p>{plural(done.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} za Tobą.{week.row > 1 && ` Cel wykonany ${week.row} tyg. z rzędu.`}</p></div></Card>
   if (!day?.items.length) return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn big-btn" to="/trening/wlasny">Zapisz własny trening</Link>}><div><h3>Plan jest w przygotowaniu</h3><p>Trener udostępni go tutaj.</p></div></Card>
   const x = day.items[0], when = isAway(d.away) ? `Przerwa do ${dShort(d.away.to)}` : !fix ? 'Następny trening' : fix.date === today ? 'Na dziś' : fix.date === addDays(today, 1) ? 'Jutro' : dWeek(fix.date)
-  return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link>}><span className="photo"><Thumb x={{ name: x.name, ...lib?.find((y) => y.id === x.exerciseId) }} /></span><div><span className="mini-tag">{when}</span><h3>{day.name}</h3><p>{plural(day.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, {plural(day.items.reduce((s, i) => s + (Number(i.sets) || 0), 0), 'seria', 'serie', 'serii')}</p></div></Card>
+  return <Card title="Trening" aside={dots} className="hero" foot={<Link className="btn accent big-btn" to={`/trening/${k}`}>Zacznij trening</Link>}><span className="photo"><Thumb x={{ name: x.name, ...lib?.find((y) => y.id === x.exerciseId) }} /></span><div><span className="mini-tag">{when}</span><h3>{day.name}</h3><p>{plural(day.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, {day.items.some((i) => i.timed) ? day.items.filter((i) => i.timed).map((i) => timedText(i.timed)).join(', ') : plural(day.items.reduce((s, i) => s + (Number(i.sets) || 0), 0), 'seria', 'serie', 'serii')}</p></div></Card>
 }
 function DietCard({ d }) {
   const [kind, setKind] = useKind(d), [chosen] = useVersions(d.diet, d.meals, kind), meals = mealsOn(d.diet.data, kind, chosen), eaten = DONE(d.meals, d.diet.id, iso()), first = mealNow(meals, eaten), [pick, setPick] = useState(null), timer = useRef(), at = Math.min(pick ?? first, meals.length - 1), m = meals[at]
@@ -69,15 +69,29 @@ function WeightCard({ d }) {
     <div className="t-p wide-spark"><Spark values={kgs.slice(-14).map((p) => p.value)} /><p>{way?.done ? 'Cel osiągnięty' : way ? `Do celu: ${nf(way.left)} kg` : mean?.n > 1 ? `Średnia z 7 dni: ${nf(mean.value)} kg` : 'Najlepiej rano, przed śniadaniem'}</p></div></Card>
 }
 
-export function MeetingsPage({ d, reload }) { return <><Head title="Spotkania" />{d.packs && <section className="panel packs"><h2>Pakiet spotkań</h2><PackSum k={d.packs} dates /></section>}<Meetings list={d.events} reload={reload} /></> }
-function Meetings({ list, reload }) {
+export function MeetingsPage({ d, reload }) { return <><Head title="Spotkania" />{d.packs && <section className="panel packs"><h2>Pakiet spotkań</h2><PackSum k={d.packs} dates /></section>}<Meetings list={d.events} reload={reload} slots={d.slots || []} /></> }
+// Godziny wystawione przez trenera: dotknięcie godziny pokazuje szczegóły, drugie zapisuje
+function Slots({ list, reload }) {
+  const [sel, setSel] = useState(null), [all, setAll] = useState(false), [run, busy] = useAction(), days = [...new Set(list.map((s) => s.date))], shown = all ? days : days.slice(0, 5)
+  const book = async () => { await run(() => post(`/my/slots/${sel.id}`), 'Termin zarezerwowany'); setSel(null); reload() }
+  return <section className="panel slots"><h2>Wolne terminy</h2><p className="muted">Wybierz godzinę, żeby się zapisać.</p>
+    {shown.map((d) => <div key={d} className="slotday"><h3>{dWeek(d)}</h3><div className="slotlist">{list.filter((s) => s.date === d).map((s) => <button type="button" key={s.id} disabled={!s.free} onClick={() => setSel(s)}><b className="num">{s.time}</b><span>{s.title}</span><small>{s.minutes} min{s.seats > 1 && `, ${s.free ? seatsText(s.free) : 'brak miejsc'}`}</small></button>)}</div></div>)}
+    {days.length > shown.length && <button type="button" className="btn small" onClick={() => setAll(true)}>Pokaż kolejne dni ({days.length - shown.length})</button>}
+    {sel && <Modal title={sel.title} onClose={() => setSel(null)}><p>{dWeek(sel.date)}, {sel.time}, {sel.minutes} min{sel.seats > 1 && <><br />{seatsText(sel.free)} z {sel.seats}</>}</p><p className="muted">Zrezygnować możesz {CUTOFF.find(([h]) => h === sel.cutoff)?.[1] || `do ${sel.cutoff} godzin przed`}.</p><div className="actions"><button type="button" className="btn primary" disabled={busy} onClick={book}>Zapisz się</button></div></Modal>}</section>
+}
+function Meetings({ list, reload, slots }) {
   const [add, setAdd] = useState(false), [run, busy] = useAction()
   const send = async (e) => { const b = formData(e); if (await run(() => post('/my/events', b), 'Wysłano propozycję')) { setAdd(false); reload() } }
   return <><section className="panel meet"><div className="between"><h2>Najbliższe</h2></div>
-    {list.length > 0 && <ul className="rows">{list.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{e.answer === 'ask' ? <small>Czeka na odpowiedź trenera</small> : DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b>{e.answer === 'ask' ? <button className="btn small" disabled={busy} onClick={() => run(() => del(`/my/events/${e.id}`).then(reload), 'Wycofano propozycję')}>Wycofaj</button> : <Going e={e} reload={reload} />}</li>)}</ul>}{!list.length && <Empty title="Brak spotkań">Tu zobaczysz konsultacje i treningi umówione z trenerem.</Empty>}
+    {list.length > 0 && <ul className="rows">{list.map((e) => <li key={e.id}><span><b>{e.title}</b><small>{dWeek(e.date)}, {e.minutes} min</small>{e.answer === 'ask' ? <small>Czeka na odpowiedź trenera</small> : DownloadLink(`/events/${e.id}/ics`, 'Dodaj do kalendarza', 'cal')}</span><b className="num">{e.time}</b>{e.answer === 'ask' ? <button className="btn small" disabled={busy} onClick={() => run(() => del(`/my/events/${e.id}`).then(reload), 'Wycofano propozycję')}>Wycofaj</button> : e.slot ? <Leave e={e} reload={reload} /> : <Going e={e} reload={reload} />}</li>)}</ul>}{!list.length && <Empty title="Brak spotkań">Tu zobaczysz konsultacje i treningi umówione z trenerem.</Empty>}
     {add && <Modal title="Zaproponuj termin" onClose={() => setAdd(false)}><form className="form" onSubmit={send}><Field label="Czego dotyczy" name="title" defaultValue="Konsultacja" required maxLength={120} />
       <div className="grid2"><Field label="Data" name="date" type="date" min={addDays(iso(), 1)} max={addDays(iso(), 90)} defaultValue={addDays(iso(), 1)} required /><Field label="Godzina" name="time" type="time" defaultValue="17:00" required /><Field label="Czas trwania" suffix="min" name="minutes" type="number" inputMode="numeric" min="5" max="1440" defaultValue="30" required /></div>
-      <div className="actions"><button className="btn primary" disabled={busy}>Wyślij trenerowi</button></div></form></Modal>}</section><button type="button" className="btn primary wide-btn" onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Zaproponuj termin</button></>
+      <div className="actions"><button className="btn primary" disabled={busy}>Wyślij trenerowi</button></div></form></Modal>}</section>{slots.length > 0 && <Slots list={slots} reload={reload} />}<button type="button" className={'btn wide-btn' + (slots.length ? '' : ' primary')} onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Zaproponuj termin</button></>
+}
+// Termin wybrany z listy trenera: można zrezygnować, dopóki pozwala na to trener
+function Leave({ e, reload }) {
+  const [run, busy] = useAction(), ask = useAsk(), leave = async () => { if (await ask('Zrezygnować z tego terminu?', 'Zrezygnuj')) { await run(() => del(`/my/slots/${e.slot}`), 'Zrezygnowano z terminu'); reload() } }
+  return e.late ? <small className="wide-note">Na rezygnację w aplikacji jest za późno. <Link to="/czat">Napisz do trenera</Link></small> : <span className="ops">{!e.answer && <button className="btn small" disabled={busy} onClick={() => run(() => put(`/my/events/${e.id}`, { answer: 'yes' }).then(reload), 'Potwierdzono')}>Będę</button>}<button className="btn small" disabled={busy} onClick={leave}>Zrezygnuj</button></span>
 }
 // Druga próba tego samego przycisku cofa odpowiedź
 function Going({ e, reload }) {
