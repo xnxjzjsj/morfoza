@@ -410,3 +410,8 @@ dialog.view { width: 100vw; max-width: none; height: 100dvh; max-height: none; m
 .ingredients .exrow > span:has(> .exno) { display: flex; align-items: baseline } .ingredients .exrow .exno { flex: none } .ingredients .exrow .exname { min-width: 0; overflow-wrap: anywhere; hyphens: auto }
 .macro .fib { margin: 8px 0 0 } .macro .fib b { color: var(--ink) }
 .cue { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 40px; margin: 10px 0; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--brand-soft); color: var(--ink); text-align: left; font: inherit } .cue .icon { flex: none; margin-top: 2px; color: var(--brand) } .cued .icon { vertical-align: -2px } .pinit { display: inline-flex; align-items: center; gap: 6px; min-height: 36px }
+
+/* Produkt w edytorze diety: gramy, wartości i zamiana w jednym rzędzie */
+.gramrow { display: flex; align-items: center; gap: 12px } .gramrow > span { flex: 1; min-width: 0; font-size: .933rem; color: var(--mute) } .gramrow > span b { color: var(--ink); font-weight: 500 } .gramrow small { display: block } .gramrow .trade { margin: 0; flex: none }
+.gramin { position: relative; flex: none } .gramin input { width: 92px; min-height: 40px; padding-right: 26px } .gramin span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mute); pointer-events: none } .addrow { display: flex; flex-wrap: wrap; gap: 8px } .addrow:not(:first-child) { margin-top: 4px }
+@media (max-width: 480px) { .gh:has(> .muted) > :not(.gname) { order: 2 } .gh:has(> .muted) > .muted { order: 1 } .gh:has(> .muted) > .tools { order: 3; margin-left: auto } }
