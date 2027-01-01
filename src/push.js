@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { api, post } from './lib.js'
 import { installed, ios } from './install.js'
 
@@ -33,4 +34,17 @@ export async function pushSync(key) {
   if (!able() || Notification.permission !== 'granted') return
   const sub = await current()
   if (sub) await (sameKey(sub, key) ? save(sub) : pushOn(key))
+}
+// Telefon gaśnie w trakcie przerwy: o jej końcu powie serwer. Po powrocie do aplikacji wystarczy stoper na ekranie.
+export function useRestPush(rest, next) {
+  const now = useRef(), sent = useRef(false)
+  now.current = { rest, next }
+  useEffect(() => {
+    const tell = (sec) => { sent.current = sec > 0; fetch('/api/push/rest', { method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sec, next: now.current.next?.() || '' }) }).catch(() => {}) }
+    const f = () => {
+      const sec = Math.round((now.current.rest - Date.now()) / 1000)
+      if (!document.hidden) { if (sent.current) tell(0) } else if (sec > 2 && able() && Notification.permission === 'granted') tell(Math.min(900, sec))
+    }
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f)
+  }, [])
 }

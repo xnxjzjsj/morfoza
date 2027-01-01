@@ -9,9 +9,9 @@ export function createPush(db, { send = webpush.sendNotification, subject = proc
   let keys = db.get("SELECT value FROM settings WHERE key = 'vapid'")?.value
   if (!keys) db.insert('settings', { key: 'vapid', value: keys = JSON.stringify(webpush.generateVAPIDKeys()) })
   keys = JSON.parse(keys)
-  const deliver = async (s, msg) => {
+  const deliver = async (s, { ttl = 86400, ...msg }) => {
     try {
-      await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 86400, urgency: 'high', timeout: 10e3, vapidDetails: { subject, ...keys } })
+      await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: ttl, urgency: 'high', timeout: 10e3, vapidDetails: { subject, ...keys } })
       return true
     } catch (e) {
       // 404 i 410: przeglądarka wycofała zgodę albo aplikację odinstalowano

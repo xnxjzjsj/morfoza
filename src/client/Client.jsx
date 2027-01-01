@@ -15,6 +15,7 @@ import { Afterwards } from '../trainer/Live.jsx'
 import { Help } from './First.jsx'
 import { CycleSettings } from '../Cycle.jsx'
 import { Account, Chat, DietView, Month, Cue, Past, useKind, PrintBtn, Progress, ReportCard, Seen, useSeen, ShareWorkout, WorkoutCard } from '../shared.jsx'
+import { useRestPush } from '../push.js'
 
 export default function Client({ user, setUser, onLogout }) {
   const q = useApi('/my/home', 0, HOME), unread = useApi('/unread', 15000), toast = useToast(), { reload } = q
@@ -90,6 +91,7 @@ function Ongoing({ d, draftKey, at }) {
   useEffect(() => setRest(draft?.rest > Date.now() ? draft.rest : null), [draft])
   useEffect(() => { if (!rest) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [rest])
   useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); if (!store.get('morfoza-cisza')) beep(); toast('Koniec przerwy, następna seria') } }, [left, rest])
+  useRestPush(at.startsWith('/trening/') || store.get('morfoza-cisza') ? null : rest)
   if (!draft || (['/', '/trening'].includes(at) && !rest)) return null
   const all = (f) => draft.rows.reduce((n, r) => n + setCount(r.filter(f)), 0)
   return <Link className="ongoing" to="/trening/w-toku"><Icon n="lift" size={18} /><span><b>{draft.name}</b> <span className="muted">{all((x) => x.done)} z {all(() => true)} serii</span></span>{rest && left > 0 ? <b className="num" role="timer" aria-label="Przerwa">{clock(left)}</b> : <span className="up">Wróć</span>}<Icon n="right" size={16} /></Link>
@@ -184,6 +186,8 @@ function SessionForm({ d, me, reload, draftKey, queue, start, onNewer }) {
   useEffect(() => { if (work && wleft <= 0) { navigator.vibrate?.(300); if (!quiet) beep(); workDone(work.sec) } }, [wleft, work])
   const left = rest ? Math.ceil((rest - Date.now()) / 1000) : 0
   useEffect(() => { if (rest && left <= 0) { setRest(null); navigator.vibrate?.(300); if (!quiet) beep(); if (auto) goOn(); else toast('Koniec przerwy, następna seria') } }, [left, rest])
+  const upNext = () => { for (const i of [...(groups[s.at] || []), ...items.keys()]) { const n = s.rows[i].findIndex((x) => !x.done); if (n >= 0) return `${items[i].name}, ${setLabel(s.rows[i], n)}` } }
+  useRestPush(quiet ? null : rest, upNext)
   const goOn = () => { const x = s.rows[auto.i]?.[auto.n]?.done ? following(auto) : auto; setRest(null); setAuto(null); if (x && s.rows[x.i]?.[x.n] && items[x.i].u === 's') launch(x, 0, true) }
   // Trzy ostatnie sekundy słychać, bo przy interwałach nikt nie patrzy w telefon
   const soon = auto ? left : work?.all ? (wleft > work.sec ? wleft - work.sec : wleft) : 0

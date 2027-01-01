@@ -280,6 +280,14 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     })
     api.delete('/push', (req, res) => { db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', str(req.body.endpoint), req.user.id); res.json({}) })
     api.put('/push/kinds', (req, res) => { const m = v.muted(req.body.muted, KINDS[req.user.role]); db.run('UPDATE users SET muted = ? WHERE id = ?', JSON.stringify(m), req.user.id); res.json(m) })
+    // Zgaszony telefon zatrzymuje stoper w przeglądarce, więc o końcu przerwy mówi serwer: tylko temu urządzeniu i tylko w pamięci
+    const rests = new Map()
+    api.put('/push/rest', limiter(300, 60 * 60e3, byUser), (req, res) => {
+      const s = sessionOf(req), sec = v.num(req.body.sec, 'przerwa', { max: 900, int: true }), body = v.text(req.body.next, 'seria', { max: 200, optional: true }), u = req.user.id
+      clearTimeout(rests.get(s)); rests.delete(s)
+      if (sec) rests.set(s, setTimeout(() => { rests.delete(s); push.notify(u, { title: 'Koniec przerwy', body, url: '/trening/w-toku', tag: 'przerwa', ttl: 60 }, s).catch((e) => console.error('Powiadomienie nie wyszło:', e.message)) }, sec * 1000).unref())
+      res.json({})
+    })
     api.post('/push/test', limiter(10, 10 * 60e3, byUser), async (req, res) => {
       if (!await push.notify(req.user.id, { title: 'Powiadomienia działają', body: 'Tak będą wyglądać na tym urządzeniu.', url: '/konto', tag: 'test' }, sessionOf(req))) throw new HttpError(502, 'Nie udało się wysłać powiadomienia. Wyłącz je i włącz ponownie.')
       res.json({})
