@@ -8,8 +8,17 @@ import { AskProvider, Consent, Field, formData, Legal, Load, ToastProvider, useA
 import { pushSync } from './push.js'
 import { barColor, copy, outdated, showText, showTheme } from './offline.js'
 import { Paints } from './look.jsx'
-import Trainer from './trainer/Trainer.jsx'
-import Client from './client/Client.jsx'
+
+// Ekrany trenera i podopiecznego to osobne pliki: telefon wczytuje tylko swoje. Zapamiętane konto pozwala zacząć od razu.
+const PARTS = { trainer: () => import('./trainer/Trainer.jsx'), client: () => import('./client/Client.jsx') }, ready = {}
+const part = (role) => PARTS[role]().then((m) => { ready[role] = m.default })
+const known = copy.get('konto')?.role
+if (PARTS[known]) part(known).catch(() => {})
+function Area({ user, ...rest }) {
+  const [, seen] = useState(0), [err, setErr] = useState(false), Part = ready[user.role]
+  useEffect(() => { let on = true; if (!Part) part(user.role).then(() => on && seen((n) => n + 1), () => on && setErr(true)); return () => { on = false } }, [Part, user.role])
+  return Part ? <Part user={user} {...rest} /> : err ? <Offline text="Sprawdź internet i spróbuj jeszcze raz." retry={() => location.reload()} /> : <Waiting first />
+}
 
 // Wróci internet: aplikacja próbuje sama, bez dotykania przycisku
 function Offline({ text, retry }) {
@@ -75,7 +84,6 @@ function App() {
   if (err) return <Offline text={err.message} retry={check} />
   if (user === undefined) return <Waiting first />
   const logout = () => run(async () => { await post('/logout'); setUser(null); nav('/') })
-  const Area = user?.role === 'trainer' ? Trainer : Client
   return <><Paints />{fresh && <div className="fresh" role="status"><span>Jest nowa wersja aplikacji.</span><button className="btn small" onClick={() => location.reload()}>Odśwież</button></div>}<Routes>
     <Route path="/dolacz/:code" element={<Join onDone={setUser} />} />
     {!user && <><Route path="/odzyskaj" element={<Recover onDone={setUser} />} /><Route path="/rejestracja" element={<Register onDone={setUser} />} /><Route path="*" element={<Login onDone={setUser} />} /></>}
