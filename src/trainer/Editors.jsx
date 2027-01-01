@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { MEALS, versions } from '../../server/validate.js'
 import { addVersion, canShift, keep, shift } from '../meals.js'
-import { shortSets, asItem, search, groupAt, TIMED, timedOf, timedText, tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, planWeek } from '../lib.js'
+import { shortSets, spreadWeeks, asItem, search, groupAt, TIMED, timedOf, timedText, tempoText, dShort, PARTS, UNITS, ACTIVE, addDays, DAY_KINDS, mealsOn, fold, get, iso, weighings, del, dLong, macros, marks, nf, plural, post, put, useApi, planWeek } from '../lib.js'
 import { DowPick, PrintBtn } from '../shared.jsx'
 import { copy } from '../offline.js'
 import { pieces } from '../measures.js'
@@ -69,6 +69,20 @@ export function Editor({ kind }) {
   const { id } = useParams(), q = useApi(`${PATH[kind]}/${id}`), [turn, setTurn] = useState(0)
   return <Load q={q}>{(d) => <EditorForm key={`${d.id}-${turn}`} kind={kind} doc={d} reload={q.reload} restart={async () => { await get(`${PATH[kind]}/${id}`); await q.reload(); setTurn((n) => n + 1) }} />}</Load>
 }
+// Progresja w całym planie naraz; potem każdy tydzień każdego ćwiczenia można poprawić osobno
+const HOW = [['rir', 'Co tydzień o 1 powtórzenie bliżej upadku'], ['set', 'Jedna seria więcej co drugi tydzień'], ['', 'Bez zmian, tylko lżejszy tydzień']]
+function Spread({ days, unit, onSet, onClose }) {
+  const [n, setN] = useState('4'), [how, setHow] = useState('rir'), [light, setLight] = useState(true), toast = useToast()
+  // Obwody na czas, rozgrzewka, zakończenie i wysiłek w minutach zostają bez zmian
+  const can = (items, i) => !timedOf(items, i) && !items[i].part && unit(items[i]) !== 'min', o = { n: Number(n), how, light: light || !how, can }
+  const all = days.flatMap((x) => x.items.filter((_, i) => can(x.items, i))), one = all.find((x) => /\d/.test(x.rir)) || all[0], dull = how === 'rir' && all.filter((x) => !/\d/.test(x.rir || '')).length
+  return <Modal title="Rozpisz kolejne tygodnie" onClose={onClose}>{!one ? <Empty title="Nie ma czego rozpisać">W planie są tylko obwody na czas, rozgrzewka albo wysiłek w minutach.</Empty> : <form className="form" onSubmit={(e) => { e.preventDefault(); onSet(o); toast(`Rozpisano ${plural(o.n, 'tydzień', 'tygodnie', 'tygodni')}. Sprawdź i zapisz plan.`) }}>
+    <Field label="Ile tygodni" value={n} onChange={(e) => setN(e.target.value)} options={Array.from({ length: 11 }, (_, i) => [String(i + 2), plural(i + 2, 'tydzień', 'tygodnie', 'tygodni')])} /><Field label="Jak ma rosnąć trudność" value={how} onChange={(e) => setHow(e.target.value)} options={HOW} />
+    {how && <label className="check"><input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /><span>Lżejszy ostatni tydzień<small>Około 40% mniej serii i 2 powtórzenia zapasu więcej.</small></span></label>}
+    <div className="preview"><b>Przykład: {one.name}</b><ul className="rows">{[one, ...spreadWeeks(one, o)].map((w, i) => <li key={i}><span>{i + 1}. tydzień</span><b className="num">{w.sets} × {w.reps}{w.rir !== '' && w.rir != null && `, RIR ${w.rir}`}</b></li>)}</ul></div>
+    {dull > 0 && <p className="muted">{plural(dull, 'ćwiczenie nie ma', 'ćwiczenia nie mają', 'ćwiczeń nie ma')} wpisanego RIR, więc w nich zmieni się najwyżej liczba serii.</p>}<p className="muted">{all.some((x) => x.weeks?.length) && 'Zastąpi tygodnie wpisane wcześniej. '}Po ostatnim tygodniu plan zostaje na nim, dopóki nie dasz nowego.</p>
+    <div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary">Rozpisz</button></div></form>}</Modal>
+}
 // Co ta osoba zrobiła ostatnio: bez przechodzenia do historii przy zmianie planu
 function Did({ x, swap, u }) {
   return <>{x && <p className="did">Ostatnio, {dShort(x.date)}: <b className="num">{shortSets(x.sets, u)}</b>{x.pain && <em>, zgłoszony ból</em>}</p>}{swap && <p className="did">Ostatnio zamiana na: <b>{swap.name}</b>, {dShort(swap.date)}</p>}</>
@@ -78,7 +92,7 @@ const withKeys = (l) => l.map((x) => ({ ...x, key: ++uid, items: x.items.map((i)
 function EditorForm({ kind, doc, reload, restart }) {
   const base = useRef(doc.updated), [clash, setClash] = useState(false)
   const plan = kind === 'plany', group = plan ? 'days' : 'meals', max = plan ? 14 : MEALS
-  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false), [borrow, setBorrow] = useState(false), [paste, setPaste] = useState(false)
+  const [name, setName] = useState(doc.name), [d, setD] = useState(() => ({ ...doc.data, [group]: withKeys(doc.data[group]) })), [dirty, setDirty] = useState(false), [run, busy] = useAction(), [pick, setPick] = useState(null), [calc, setCalc] = useState(false), [start, setStart] = useState(false), [borrow, setBorrow] = useState(false), [paste, setPaste] = useState(false), [spread, setSpread] = useState(false)
   const ask = useAsk(), lib = useApi(plan ? '/exercises' : '/products'), did = useApi(plan && doc.client_id ? `/clients/${doc.client_id}/last` : null).data
   useTitle(name)
   const fit = macros(plan ? [] : mealsOn(d, 'train').flatMap((m) => m.items)).kcal, goal = Number(d.target?.kcal), scale = goal > 0 && fit > 0 ? goal / fit : 1
@@ -136,6 +150,7 @@ function EditorForm({ kind, doc, reload, restart }) {
     <button type="button" className="btn addg" disabled={d[group].length >= max} onClick={() => setGroups((l) => [...l, { key: ++uid, name: plan ? `Trening ${String.fromCharCode(65 + l.length)}` : 'Posiłek', items: [], ...(!plan && { recipe: '' }) }])}><Icon n="plus" /> {plan ? 'Dodaj dzień treningowy' : 'Dodaj posiłek'}</button>
     <button type="button" className="btn addg" disabled={d[group].length >= max} onClick={() => setBorrow(true)}><Icon n="copy" /> {plan ? 'Wstaw dzień z szablonu' : 'Wstaw posiłek z szablonu'}</button>
     <button type="button" className="btn addg" disabled={!lib.data || d[group].length >= max && d[group].every((x) => x.items.length)} onClick={() => setPaste(true)}><Icon n="edit" /> {plan ? 'Wklej plan z Excela' : 'Wklej dietę z Excela'}</button>
+    {plan && d.days.some((x) => x.items.length) && <button type="button" className="btn addg" onClick={() => setSpread(true)}><Icon n="cal" /> Rozpisz kolejne tygodnie</button>}{spread && <Spread days={d.days} unit={(it) => lib.data?.find((x) => x.id === it.exerciseId)?.unit} onSet={(o) => { change((y) => ({ ...y, days: y.days.map((x) => ({ ...x, items: x.items.map((it, i) => o.can(x.items, i) ? { ...it, weeks: spreadWeeks(it, o) } : it) })) })); setSpread(false) }} onClose={() => setSpread(false)} />}
     {!plan && <section className="panel"><h2>Suplementy</h2>{(d.supps || []).map((x, i) => { const set = (p) => change({ ...d, supps: d.supps.map((y, k) => k === i ? { ...y, ...p } : y) }, `supp${i}${Object.keys(p)}`); return <div className="supp" key={i}>
       {[['name', 'Nazwa', 'Kreatyna', 100], ['dose', 'Dawka', '5 g', 60], ['when', 'Pora', 'po treningu', 60]].map(([k, l, ph, max]) => <label className="mini" key={k}><span>{l}</span><input value={x[k]} aria-label={`Suplement ${i + 1}: ${l}`} placeholder={ph} maxLength={max} required={k === 'name'} onChange={(e) => set({ [k]: e.target.value })} /></label>)}
       <IconBtn n="trash" label={`Usuń suplement ${x.name || i + 1}`} onClick={() => change({ ...d, supps: d.supps.filter((_, k) => k !== i) })} /></div> })}

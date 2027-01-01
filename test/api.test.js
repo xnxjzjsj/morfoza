@@ -1240,3 +1240,9 @@ test('tydzień wszystkich podopiecznych: średnie z 7 dni i poprzednich 7', asyn
   assert.deepEqual([x.workouts, x.meals, x.weight], [{ now: 2, was: 1 }, { now: 50, was: 100 }, { now: 80.3, was: 82 }]); assert.deepEqual(x.habits, { now: 33, was: 33 })
   assert.deepEqual(l[0].meals, { now: null, was: null }); assert.equal(two.id, l[0].id); assert.ok(!(await other.t.get('/week')).some((y) => y.id === id)); await c.get('/week', 403)
 })
+
+test('rozpisanie tygodni: zapas maleje, serie rosną, ostatni tydzień lżejszy', async () => {
+  const { spreadWeeks } = await import('../src/lib.js'), it = { sets: 4, reps: '6-8', rir: '2' }, short = (l) => l.map((w) => `${w.sets}×${w.reps} ${w.rir}`)
+  assert.deepEqual(short(spreadWeeks(it, { n: 5, how: 'rir', light: true })), ['4×6-8 1', '4×6-8 0', '4×6-8 0', '2×6-8 4']); assert.deepEqual(short(spreadWeeks({ ...it, rir: '2-3' }, { n: 3, how: 'rir' })), ['4×6-8 1-2', '4×6-8 0-1'])
+  assert.deepEqual(short(spreadWeeks({ sets: 3, reps: '10', rir: '' }, { n: 5, how: 'set' })), ['3×10 ', '4×10 ', '4×10 ', '5×10 ']); assert.deepEqual(short(spreadWeeks({ sets: 1, reps: '10', rir: '' }, { n: 2, how: '', light: true })), ['1×10 '])
+})

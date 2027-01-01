@@ -263,6 +263,13 @@ export const weekOf = (since, at = iso()) => since ? Math.floor(Math.round((toDa
 // Tydzień planu (albo diety): przerwy go zatrzymują, w ich trakcie zostaje ten, w którym się zaczęły
 export const planWeek = (p, away, at = iso()) => { if (!p?.since) return 0; const d = inBreak(away, at) && away.from > p.since ? away.from : at; return Math.max(1, weekOf(p.since, d) - (p.held || 0) - heldWeeks(p.since, away, d)) }
 // Dni planu z wartościami na dany tydzień (1 = pierwszy); po ostatnim rozpisanym tygodniu obowiązuje on dalej
+// Kolejne tygodnie ćwiczenia liczone z pierwszego. how: 'rir' co tydzień o powtórzenie bliżej upadku, 'set' seria więcej co drugi tydzień, '' bez zmian.
+// Lżejszy ostatni tydzień to około 40% mniej serii i dwa powtórzenia zapasu więcej. Zapas bez liczby zostaje, jak był.
+export function spreadWeeks({ sets, reps, rir }, { n, how, light }) {
+  const s = Math.max(1, Number(sets) || 1), shift = (by) => String(rir ?? '').replace(/\d+/g, (x) => Math.min(10, Math.max(0, Number(x) + by)))
+  return Array.from({ length: n - 1 }, (_, i) => light && i === n - 2 ? { sets: Math.max(1, Math.round(s * 0.6)), reps, rir: shift(2) }
+    : { sets: how === 'set' ? Math.min(20, s + Math.floor((i + 1) / 2)) : s, reps, rir: how === 'rir' ? shift(-i - 1) : rir ?? '' })
+}
 export const daysIn = (days, week) => days.map((x) => ({ ...x, items: x.items.map(({ weeks, ...i }) => ({ ...i, ...(week > 1 && weeks?.[Math.min(week - 2, weeks.length - 1)]) })) }))
 export const DONE = (meals, dietId, date) => { const r = meals?.find((x) => x.date === date); return r && r.diet_id === dietId ? r.done : [] }
 // Który dzień cyklu i kiedy mniej więcej następny; średnia z sześciu ostatnich, bez przerw we wpisach
