@@ -210,11 +210,12 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     for (const l of list) notify(l.client_id, 'Nowa wiadomość', `Od: ${l.trainer}`, '/czat', `czat-${l.client_id}`)
   }
   const byUser = (req) => req.user.id
-  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser), codes = limiter(40, 10 * 60e3, byUser), flagged = limiter(20, 864e5, byUser)
+  const writes = limiter(writeLimit, 5 * 60e3, byUser), uploads = limiter(20, 864e5, byUser), chatPhotos = limiter(60, 864e5, byUser), clips = limiter(15, 864e5, byUser), codes = limiter(40, 10 * 60e3, byUser), flagged = limiter(20, 864e5, byUser), dished = limiter(40, 864e5, byUser)
   api.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next))
   // Usunięcie raportu, osoby lub konta zostawia pliki zdjęć do skasowania
   if (files) api.use((req, res, next) => { if (req.method === 'DELETE') res.on('finish', () => files.sync()); next() })
   api.use('/my/reports', json('9mb'))
+  api.use('/my/dishes', json('3mb'))
   api.use('/messages', json('13mb'))
   api.use(json('1mb'), body)
   const confirmed = async (req) => { if (!await checkPassword(str(req.body.password).slice(0, 200), req.user.pass)) v.bad('Obecne hasło jest nieprawidłowe.') }
@@ -337,7 +338,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     `SELECT e.id, e.name, e.muscle, e.equipment, e.unit, e.figure, COALESCE(t.tip, e.tip) AS tip, COALESCE(t.video, e.video) AS video, e.trainer_id IS NOT NULL AS own, t.exercise_id IS NOT NULL AS changed
       FROM exercises e LEFT JOIN exercise_tips t ON t.exercise_id = e.id AND t.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.name COLLATE NOCASE`, trainerId(req), trainerId(req)).map((x) => x.unit ? { ...x, tip: x.tip.replace(/\s*Powtórzenia to (sekundy|minuty|metry)\.?/, '') } : x)))
   api.get('/photos/:id', async (req, res) => {
-    const p = db.get('SELECT p.jpeg, p.file, p.audio, p.user_id, COALESCE(r.client_id, m.client_id, p.user_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
+    const p = db.get('SELECT p.jpeg, p.file, p.audio, p.user_id, COALESCE(r.client_id, m.client_id, p.food_client, p.user_id) AS client_id FROM photos p LEFT JOIN reports r ON r.id = p.report_id LEFT JOIN messages m ON m.id = p.message_id WHERE p.id = ?', idOf(req.params.id)) || missing()
     if (!p.user_id || ![req.user.id, req.user.trainer_id].includes(p.user_id)) clientOf(req, p.client_id)
     // Przeglądarka zachowuje zdjęcie, ale przed pokazaniem pyta nas o dostęp; bez zmian nie pobieramy go drugi raz z magazynu
     const tag = `"${sha(p.file || Buffer.from(p.jpeg)).slice(0, 32)}"`
@@ -458,6 +459,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
   const dayNo = (u) => u.start_date ? Math.round((Date.parse(day()) - Date.parse(u.start_date)) / 864e5) : 1e6, opened = (m, u) => !m.after || m.after <= dayNo(u)
   const guidesOf = (u) => { const read = new Map(db.all('SELECT material_id, at FROM material_reads WHERE client_id = ?', u.id).map((r) => [r.material_id, r.at])); return materialsOf(u.trainer_id).filter((m) => opened(m, u)).map(({ after, ...m }) => ({ ...m, read: read.get(m.id) || null })) }
   const foodOf = (id, from = '') => db.all('SELECT date, text, items FROM food_notes WHERE client_id = ? AND date > ? ORDER BY date DESC', id, from).map((r) => { const x = parse(r, 'items'); return { ...x, items: fibre(x.items) } })
+  const dishesOf = (id) => db.all('SELECT id, food_date AS date, food_at AS at FROM photos WHERE food_client = ? ORDER BY id', id)
   const cycleOf = (u) => u.cycle ? { shared: u.cycle === 2, list: db.all('SELECT date, days FROM periods WHERE client_id = ? ORDER BY date', u.id) } : null
   const sizesOf = (id) => db.all('SELECT date, data FROM sizes WHERE client_id = ? ORDER BY date', id).map((r) => ({ date: r.date, ...JSON.parse(r.data) }))
   // Zmienia tylko przysłane pola (puste usuwa), żeby trener i podopieczny nie kasowali sobie wpisów; pusty komplet usuwa cały pomiar
@@ -597,7 +599,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const moves = movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', u.id)), shifted = (p) => { if (p) p.data.days = p.data.days.map((x) => { const l = moves.filter((m) => m.day === x.name); return l.length ? { ...x, moved: l } : x }); return p }
     const reports = reportsOf(u.id)
     res.json({
-      plan: shifted(timed(active('plans'))), diet: withFibre(active('diets')), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
+      plan: shifted(timed(active('plans'))), diet: withFibre(active('diets')), nextPlan: soon('plans'), nextDiet: soon('diets'), questions: JSON.parse(trainerOf(u).questions), questionKinds: JSON.parse(trainerOf(u).question_kinds), habits: habitsOf(u.id), challenges: forClient(u), workouts: workoutsOf(u.id), oldBest: oldBest(u.id), reports, weights: weightsOf(u.id), sizes: sizesOf(u.id), ...((l) => ({ materials: l.length, unreadMaterials: l.filter((m) => !m.read).length }))(guidesOf(u)), food: foodOf(u.id, day(-90)), dishes: dishesOf(u.id), supps: suppsOf(u.id, day(-30)), tasks: tasksOf(u.id, day(-14)), meals: mealsOf(u.id),
       cycle: cycleOf(u), nextReport: nextReport(u, reports[0]?.date), photosDue: photosDue(u), cues: cuesOf(u.id), payInfo: trainerOf(u).pay_info, privacy: privacyText(trainerOf(u)), consent: u.consent, consentOff: u.consent_off, intake: intakeOf(u), weekly: u.weekly, goal_kg: u.goal_kg, away: awayOf(u), packs: packsOf(u.id),
       // Pięć najbliższych, a własne propozycje zawsze, żeby dało się je wycofać
       events: db.all('SELECT e.id, e.title, e.date, e.time, e.minutes, e.answer, e.slot, s.cutoff FROM events e LEFT JOIN slots s ON s.id = e.slot WHERE e.client_id = ? AND e.date >= ? ORDER BY e.date, e.time', u.id, day()).filter((e, i) => i < 5 || e.answer === 'ask' || e.slot).map(({ cutoff, ...e }) => ({ ...e, ...(e.slot && { late: !!e.answer && untilStart(e) < cutoff * 60 }) })),
@@ -696,6 +698,13 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     if (t || items !== '[]') db.run('INSERT INTO food_notes (client_id, date, text, items) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET text = excluded.text, items = excluded.items', req.user.id, date, t, items); else db.run('DELETE FROM food_notes WHERE client_id = ? AND date = ?', req.user.id, date)
     res.json({})
   })
+  // Zdjęcie zamiast liczenia: trener widzi, co było na talerzu
+  my.post('/dishes', dished, (req, res) => {
+    const date = v.recent(req.body.date, day(), 7), jpeg = v.photo(req.body.photo, 1.5e6)
+    if (db.get('SELECT COUNT(*) AS n FROM photos WHERE food_client = ? AND food_date = ?', req.user.id, date).n >= 8) v.bad('Jednego dnia zmieści się 8 zdjęć.')
+    res.status(201).json({ id: db.insert('photos', { jpeg, food_client: req.user.id, food_date: date, food_at: now() }) })
+  })
+  my.delete('/dishes/:id', (req, res) => { if (!db.run('DELETE FROM photos WHERE id = ? AND food_client = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   my.put('/codes/:code', (req, res) => {
     const code = codeOf(req.params.code), x = per100(req.body)
     if (db.get('SELECT COUNT(*) AS n FROM labels WHERE client_id = ?', req.user.id).n >= 1000) v.bad('Masz już tysiąc zapisanych etykiet.')
@@ -983,7 +992,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     const docs = (t) => db.all(`SELECT id, name, active, starts, since, held, updated FROM ${t} WHERE client_id = ? ORDER BY active DESC, starts IS NULL, starts, updated DESC`, c.id)
     const reports = reportsOf(c.id)
     res.json({
-      ...c, cycle: cycle === 2 ? cycleOf({ ...c, cycle }) : null, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id), cues: cuesOf(c.id),
+      ...c, cycle: cycle === 2 ? cycleOf({ ...c, cycle }) : null, away: awayOf(c), photo: faceOf(c.id), intake: intakeOf({ intake }), joined: !!pass, planDays: db.get(`SELECT ${perWeek} AS n FROM plans p WHERE client_id = ? AND active = 1`, c.id)?.n || 0, plans: docs('plans'), moves: movesOf(db.get('SELECT moves FROM plans WHERE client_id = ? AND active = 1', c.id)).filter((m) => m.to >= day()), diets: docs('diets'), reports, weights: weightsOf(c.id), sizes: sizesOf(c.id), food: foodOf(c.id, day(-90)), dishes: dishesOf(c.id), supps: suppsOf(c.id, day(-30)), tasks: tasksOf(c.id, day(-90)), meals: mealsOf(c.id), workouts: workoutsOf(c.id), oldBest: oldBest(c.id), habits: habitsOf(c.id), cues: cuesOf(c.id),
       nextReport: nextReport(c, reports[0]?.date),
       notes: db.all('SELECT id, text, created FROM notes WHERE client_id = ? ORDER BY id DESC', c.id),
       payments: db.all('SELECT * FROM payments WHERE client_id = ? ORDER BY due DESC', c.id), packs: packsOf(c.id),
@@ -1473,7 +1482,7 @@ export function createApp(db, { authLimit = 30, writeLimit = 400, registration =
     res.json({ on: !!on, code, text })
   })
   const LEAD_DAYS = 90
-  app.forget = () => db.run('DELETE FROM leads WHERE created < ?', new Date(Date.now() - LEAD_DAYS * 864e5).toISOString())
+  app.forget = () => { db.run('DELETE FROM leads WHERE created < ?', new Date(Date.now() - LEAD_DAYS * 864e5).toISOString()); db.run('DELETE FROM photos WHERE food_client IS NOT NULL AND food_date < ?', day(-60)) }
   api.get('/leads', (req, res) => { app.forget(); res.json(db.all('SELECT id, name, email, phone, text, created FROM leads WHERE trainer_id = ? ORDER BY id DESC', req.user.id)) })
   api.delete('/leads/:id', (req, res) => { if (!db.run('DELETE FROM leads WHERE id = ? AND trainer_id = ?', idOf(req.params.id), req.user.id).changes) missing(); res.json({}) })
   api.get('/privacy', (req, res) => res.json({ text: privacyText(req.user), own: !!req.user.privacy }))

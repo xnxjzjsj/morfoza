@@ -408,6 +408,11 @@ function Feedback() {
   return <section className="panel"><h2>Uwagi o aplikacji</h2><p className="muted">Coś nie działa albo czegoś brakuje? Napisz, co poprawić.</p><div className="actions start gap"><button type="button" className="btn" onClick={() => setOpen(true)}>Wyślij uwagę</button></div>
     {open && <Modal title="Uwaga o aplikacji" onClose={() => setOpen(false)}><form className="form" onSubmit={send}><Field textarea rows={5} label="Co poprawić?" name="text" required maxLength={2000} hint="Napisz, na którym ekranie i co się stało." /><p className="muted">Zobaczy ją osoba prowadząca aplikację, razem z Twoim imieniem i nazwiskiem oraz typem telefonu.</p><div className="actions"><button className="btn primary" disabled={busy}>Wyślij</button></div></form></Modal>}</section>
 }
+// Zdjęcia posiłków z jednego dnia; onDelete tylko u podopiecznego
+export function Dishes({ list, onDelete }) {
+  const all = list.map((x) => ({ id: x.id, label: iso(new Date(x.at)) === x.date ? `Posiłek, ${dTime(x.at)}` : 'Posiłek' }))
+  return list.length > 0 && <ul className="dishes">{all.map((x) => <li key={x.id}><Photo id={x.id} label={x.label} list={all} loading="lazy" /><small>{x.label.split(', ')[1] || ''}</small>{onDelete && <IconBtn n="x" label="Usuń zdjęcie" onClick={() => onDelete(x.id)} />}</li>)}</ul>
+}
 export function Account({ user, setUser, onLogout, children, page, foot }) {
   const [run, busy] = useAction(), [m, setM] = useState(null), toast = useToast(), trainer = user.role === 'trainer'
   const save = (e) => { const f = e.currentTarget, b = formData(e); run(async () => { setUser(await patch('/me', b)); if (f.newPassword) f.reset() }, 'Zapisano') }

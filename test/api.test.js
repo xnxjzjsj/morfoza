@@ -1264,3 +1264,12 @@ test('strona trenera: wyłączona na starcie, zgłoszenie trafia tylko do niego 
   await anon.post(at, b); mem.run('UPDATE leads SET created = ?', new Date(Date.now() - 91 * 864e5).toISOString()); assert.deepEqual(await t.get('/leads'), [])
   await t.put('/page', { on: false, code: 'zaneta-laka', text: '' }); await anon.get(at, 404); await anon.post(at, b, 404)
 })
+
+test('zdjęcia posiłków: widzi trener, obcy nie, limit dnia i kasowanie po 60 dniach', async () => {
+  const { t, c, id } = await pair(), other = await pair(), photo = 'data:image/jpeg;base64,/9j/4AAQ', date = back(0)
+  const a = await c.post('/my/dishes', { date, photo }); await c.post('/my/dishes', { date: back(-2), photo }, 400); await c.post('/my/dishes', { date, photo: 'x' }, 400); await t.post('/my/dishes', { date, photo }, 403)
+  assert.deepEqual((await c.get('/my/home')).dishes.map((x) => [x.id, x.date]), [[a.id, date]]); assert.equal((await t.get(`/clients/${id}`)).dishes.length, 1)
+  await t.get(`/photos/${a.id}`); await c.get(`/photos/${a.id}`); await other.t.get(`/photos/${a.id}`, 404); await other.c.get(`/photos/${a.id}`, 404); await other.c.del(`/my/dishes/${a.id}`, 404)
+  for (let i = 0; i < 7; i++) await c.post('/my/dishes', { date, photo }); await c.post('/my/dishes', { date, photo }, 400); await c.del(`/my/dishes/${a.id}`); assert.equal((await c.get('/my/home')).dishes.length, 7)
+  mem.run('UPDATE photos SET food_date = ? WHERE food_client = ?', back(61), id); await t.get('/leads'); assert.deepEqual((await c.get('/my/home')).dishes, [])
+})

@@ -225,13 +225,13 @@ export const SIDES = { front: 'Przód', side: 'Bok', back: 'Tył' }
 // Zmniejsza zdjęcie z telefonu przed wysłaniem; przy okazji znikają z niego dane o miejscu i aparacie
 // Kwadrat ze środka zdjęcia, mały: na zdjęcie profilowe
 export const toFace = (file) => toJpeg(file, 360)
-export async function toJpeg(file, square) {
+export async function toJpeg(file, square, max = 1400) {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image(); img.src = url; await img.decode()
     const c = document.createElement('canvas')
     if (square) { const n = Math.min(img.width, img.height); c.width = c.height = square; c.getContext('2d').drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, square, square); return c.toDataURL('image/jpeg', 0.82) }
-    const k = Math.min(1, 1400 / Math.max(img.width, img.height))
+    const k = Math.min(1, max / Math.max(img.width, img.height))
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
     return c.toDataURL('image/jpeg', 0.82)
   } catch { throw new Error('Nie udało się odczytać zdjęcia. Wybierz plik JPG lub PNG.') } finally { URL.revokeObjectURL(url) }

@@ -15,7 +15,7 @@ export const PAGES = {
 <h2>Kto odpowiada za dane</h2><p>Administratorem danych podopiecznego jest trener, który go zaprosił. Jego dane podajemy przed założeniem konta i w aplikacji, w zakładce Konto. Aplikację prowadzi:</p>${contact(c)}
 <h2>Jakie dane zbieramy</h2><ul>
 <li><b>Konto:</b> imię i nazwisko, adres e-mail, hasło (w postaci zaszyfrowanego skrótu), a jeśli je podasz, także telefon i zdjęcie profilowe.</li>
-<li><b>Zdrowie i aktywność:</b> treningi, ból przy ćwiczeniach, waga i obwody, sen, samopoczucie, nawyki, posiłki, suplementy, odpowiedzi z ankiety i raportów, a dobrowolnie także zdjęcia sylwetki i cykl miesiączkowy.</li>
+<li><b>Zdrowie i aktywność:</b> treningi, ból przy ćwiczeniach, waga i obwody, sen, samopoczucie, nawyki, posiłki (także ich zdjęcia, kasowane po 60 dniach), suplementy, odpowiedzi z ankiety i raportów, a dobrowolnie także zdjęcia sylwetki i cykl miesiączkowy.</li>
 <li><b>Rozmowa z trenerem:</b> wiadomości, zdjęcia, nagrania głosowe i filmy, które wyślesz.</li>
 <li><b>Zgłoszenie przez stronę trenera:</b> imię i nazwisko, e-mail lub telefon oraz to, co napiszesz. Widzi je tylko ten trener. Znikają po 90 dniach albo wcześniej, gdy trener je usunie lub założy Ci konto.</li>
 <li><b>Współpraca:</b> spotkania i lista płatności. Aplikacja nie przyjmuje płatności i nie zna numerów kart.</li>

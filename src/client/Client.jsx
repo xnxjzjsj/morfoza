@@ -37,7 +37,7 @@ export default function Client({ user, setUser, onLogout }) {
       <Route index element={wrap((d) => <Today d={d} user={user} draftKey={draftKey} unread={n} />)} />
       <Route path="trening" element={wrap((d) => <Training d={d} draftKey={draftKey} reload={q.reload} queue={queue} me={user.id} />)} />
       <Route path="trening/:day" element={wrap((d) => <Session d={d} me={user.id} reload={q.reload} draftKey={draftKey} queue={queue} />)} />
-      <Route path="dieta" element={wrap((d) => <><DietPage d={d} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
+      <Route path="dieta" element={wrap((d) => <><DietPage d={d} reload={q.reload} /><Soon x={d.nextDiet} what="Następna dieta" /></>)} />
       <Route path="nawyki" element={wrap((d) => <Habits d={d} />)} />
       <Route path="suplementy" element={wrap((d) => <Supps d={d} />)} />
       <Route path="spotkania" element={wrap((d) => <MeetingsPage d={d} reload={q.reload} />)} />
@@ -103,9 +103,9 @@ function Swap({ item, lib, used, onPick, onClose }) {
   return <Modal title={`Zamień: ${item.name}`} onClose={onClose}><p className="muted">Tylko w tym treningu. Trener zobaczy zamianę w historii.</p>{best.length > 0 && <><h3 className="sec">Trener proponuje</h3>{hits(best)}{list.length > 0 && <h3 className="sec">Inne na tę partię</h3>}</>}{list.length ? hits(list) : !best.length && <Empty title="Nie ma zamiennika na tę partię">Napisz do trenera, co możesz zrobić zamiast tego.</Empty>}</Modal>
 }
 
-function DietPage({ d }) {
+function DietPage({ d, reload }) {
   const [kind, setKind] = useKind(d)
-  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodLog d={d} kind={kind} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodLog d={d} /></>
+  return d.diet ? <><Head title="Dieta"><PrintBtn doc={d.diet} /></Head><DietView diet={d.diet} meals={d.meals} kind={kind} setKind={setKind} week={d.weekly || perWeek(d.plan?.data.days) || 3} /><div className="stack after"><FoodLog d={d} kind={kind} reload={reload} /></div></> : <><Head title="Dieta" /><Empty title="Nie masz jeszcze jadłospisu">Pojawi się tutaj, gdy trener go przygotuje.</Empty><FoodLog d={d} reload={reload} /></>
 }
 const Soon = ({ x, what }) => x && <p className="notice plain soon"><Icon n="cal" /><span><b>{what}: {x.name}</b><small>Start: {dWeek(x.starts)}</small></span></p>
 function Training({ d, draftKey, reload, queue, me }) {

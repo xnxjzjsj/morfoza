@@ -62,7 +62,7 @@ function Apply() {
     : <Auth title={t.name}>{t.photo && !import.meta.env.VITE_PREVIEW && <img className="applyface" src={`/api${at}/photo`} alt="" width="96" height="96" />}{t.text && <p className="pre">{t.text}</p>}
       <form className="form applyform" onSubmit={async (e) => { const b = formData(e); if (await run(() => post(at, b))) { setSent(true); scrollTo(0, 0) } }}><h2>Chcę zacząć</h2><Field label="Imię i nazwisko" name="name" autoComplete="name" required maxLength={80} /><Field label="E-mail" name="email" type="email" autoComplete="email" /><Field label="Telefon" name="phone" type="tel" autoComplete="tel" maxLength={40} hint="Wystarczy e-mail albo telefon." />
         <Field textarea rows={3} label="Co chcesz osiągnąć?" suffix="opcjonalnie" name="text" maxLength={1000} hint="Bez szczegółów o zdrowiu. Na nie będzie czas później." /><div className="trap" aria-hidden="true"><input name="www" tabIndex={-1} autoComplete="off" /></div>
-        <label className="check"><input type="checkbox" name="agree" required /><span>Zgadzam się na kontakt w sprawie współpracy<small>Zgłoszenie widzi tylko {t.name}. Zniknie po 90 dniach.</small></span></label><button className="btn primary big-btn" disabled={busy}>Wyślij zgłoszenie</button><Legal /></form></Auth>}</Load>
+        <label className="check"><input type="checkbox" name="agree" required /><span>Zgadzam się na kontakt w sprawie współpracy<small>Zgłoszenie widzi tylko {t.name}. Zniknie po 90 dniach.</small></span></label><button className="btn primary big-btn" disabled={busy}>Wyślij zgłoszenie</button></form><Legal /></Auth>}</Load>
 }
 
 function App() {

@@ -233,6 +233,9 @@ const MIGRATIONS = [
    CREATE UNIQUE INDEX users_page ON users (page) WHERE page IS NOT NULL;
    CREATE TABLE leads (id INTEGER PRIMARY KEY, trainer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL);
    CREATE INDEX leads_trainer ON leads (trainer_id);`,
+  // Zdjęcia posiłków w dzienniku: należą wprost do podopiecznego i znikają po 60 dniach
+  `ALTER TABLE photos ADD COLUMN food_client INTEGER REFERENCES users(id) ON DELETE CASCADE; ALTER TABLE photos ADD COLUMN food_date TEXT; ALTER TABLE photos ADD COLUMN food_at TEXT;
+   CREATE INDEX photos_food ON photos (food_client, food_date) WHERE food_client IS NOT NULL;`,
 ]
 
 export function openDb(path) {

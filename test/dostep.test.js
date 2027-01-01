@@ -22,6 +22,7 @@ await t('POST','/broadcast',{ids:[A.id],text:'SEKRET',date:new Date(Date.now()+3
 await c('PUT','/my/cycle',{mode:1});await c('PUT','/my/cycle',{date:new Date().toISOString().slice(0,10),days:5});if(!db.get('SELECT 1 FROM periods'))throw Error('cykl')
 ids.gone=db.insert('gone',{trainer_id:1,name:'SEKRET',at:'2026-01-01T00:00:00.000Z',paid:'[]'});await c('POST',`/messages/${A.id}/flag`,{reason:'other',note:'SEKRET'});if(!db.get('SELECT 1 FROM flags'))throw Error('zgłoszenie')
 ids.slots=db.insert('slots',{trainer_id:1,title:'SEKRET',date:'2099-01-01',time:'10:00',minutes:30,seats:2,tag:'',cutoff:0,counts:1});db.insert('events',{trainer_id:1,client_id:A.id,title:'SEKRET',date:'2099-01-01',time:'10:00',minutes:30,slot:ids.slots})
+ids.dishes=(await c('POST','/my/dishes',{date:new Date().toISOString().slice(0,10),photo:jpg})).j.id;if(!ids.dishes)throw Error('zdjęcie posiłku')
 ids.recipes=(await c('POST','/my/recipes',{name:'SEKRET',portions:2,items:[{name:'x',grams:5,kcal:1,p:1,f:1,c:1}]})).j.id;if(!ids.recipes)throw Error('przepis')
 await c('PUT',`/my/cues/${ids.exercises}`,{text:'SEKRET'});ids.cues=ids.exercises;if(!db.get('SELECT 1 FROM cues'))throw Error('karteczka')
 ids.leads=db.insert('leads',{trainer_id:1,name:'SEKRET',email:'x@x.pl',phone:'',text:'SEKRET',created:new Date().toISOString()})

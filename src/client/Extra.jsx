@@ -1,11 +1,11 @@
 import { useContext, useState } from 'react'
-import { plural, asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
+import { post, del, toJpeg, plural, asItem, search, SIDE, setNumber, setLabel, addSet, joinSides, splitSides, oneSided, byTopic, dWeek, on, real, SET_KINDS, setInfo, lately, addDays, eatenOn, macros, targetOn, dLong, dShort, iso, lastWeek, nf, put, alike, setLoad, BARS, plates, warmup, EFFORT, UNITS, useApi } from '../lib.js'
 import { pieces, quick } from '../measures.js'
-import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useToast } from '../ui.jsx'
+import { Empty, Field, formData, Head, Icon, IconBtn, MacroBar, Load, Modal, useAction, useAsk, useToast } from '../ui.jsx'
 
 import { Thumb } from '../Figure.jsx'
 import { copy, SaveCtx, store } from '../offline.js'
-import { DowPick, linkify } from '../shared.jsx'
+import { Dishes, DowPick, linkify } from '../shared.jsx'
 import { canScan, Scan, Source, useCode } from '../Scan.jsx'
 import { Recipes } from './Recipes.jsx'
 
@@ -74,15 +74,18 @@ export function EditWorkout({ w, reload, onClose }) {
     <Effort at={w.effort} /><Field textarea label="Jak poszło?" suffix="opcjonalnie" name="note" defaultValue={w.note} maxLength={2000} /><div className="actions"><button type="button" className="btn" onClick={onClose}>Anuluj</button><button className="btn primary" disabled={busy || !left}>Zapisz</button></div></form></Modal>
 }
 // Zjedzone poza jadłospisem: produkty z gramami albo opis, na dziś lub wczoraj. Sumuje się z odhaczonymi posiłkami.
-export function FoodLog({ d, kind }) {
+export function FoodLog({ d, kind, reload }) {
+  const [run, busy] = useAction(), ask = useAsk()
   const [back, setBack] = useState(0), [add, setAdd] = useState(false), send = useContext(SaveCtx), toast = useToast(), date = addDays(iso(), -back), row = d.food?.find((x) => x.date === date), items = row?.items || [], sum = eatenOn(d, date), before = d.food?.find((x) => x.date === addDays(date, -1))?.items || [], left = before.filter((x) => !items.some((y) => y.name === x.name)).slice(0, 30 - items.length)
+  const dishes = (d.dishes || []).filter((x) => x.date === date), shoot = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { await post('/my/dishes', { date, photo: await toJpeg(f, 0, 1000) }); await reload() }, 'Dodano zdjęcie') }
   const save = (p, ok) => { send('/my/food', { date, text: row?.text || '', items, ...p }); toast(ok) }
   return <section className="panel"><div className="between"><h2>{d.diet ? 'Zjedzone poza planem' : 'Dziennik jedzenia'}</h2><div className="seg" role="group" aria-label="Dzień">{['Dzisiaj', 'Wczoraj'].map((l, k) => <button key={l} type="button" aria-pressed={back === k} onClick={() => setBack(k)}>{l}</button>)}</div></div>
     {items.length > 0 && <ul className="rows ate">{items.map((x, k) => <li key={k}><span><b>{x.name}</b>{!x.own && <small>{[`${nf(x.grams)} g`, pieces(x.name, x.grams)].filter(Boolean).join(', ')}</small>}</span><span className="num">{nf(x.kcal * x.grams / 100, 0)} kcal</span><IconBtn n="trash" label={`Usuń: ${x.name}`} onClick={() => save({ items: items.filter((_, i) => i !== k) }, 'Usunięto')} /></li>)}</ul>}
-    <div className="actions start"><button type="button" className="btn" disabled={items.length >= 30} onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Dodaj produkt</button>{left.length > 0 && <button type="button" className="btn" title={left.map((x) => x.name).join(', ')} onClick={() => save({ items: [...items, ...left] }, `Dodano: ${plural(left.length, 'produkt', 'produkty', 'produktów')}`)}><Icon n="copy" size={18} /> {back ? 'Jak przedwczoraj' : 'Jak wczoraj'}</button>}</div>
+    <Dishes list={dishes} onDelete={async (id) => { if (await ask('Usunąć to zdjęcie?', 'Usuń')) run(() => del(`/my/dishes/${id}`).then(reload), 'Usunięto zdjęcie') }} />
+    <div className="actions start gap"><label className="btn" aria-disabled={busy || dishes.length >= 8}><Icon n="image" size={18} /> {busy ? 'Wysyłam…' : 'Zdjęcie'}<input type="file" accept="image/*" className="sr" aria-label="Zdjęcie posiłku" disabled={busy || dishes.length >= 8} onChange={shoot} /></label><button type="button" className="btn" disabled={items.length >= 30} onClick={() => setAdd(true)}><Icon n="plus" size={18} /> Dodaj produkt</button>{left.length > 0 && <button type="button" className="btn" title={left.map((x) => x.name).join(', ')} onClick={() => save({ items: [...items, ...left] }, `Dodano: ${plural(left.length, 'produkt', 'produkty', 'produktów')}`)}><Icon n="copy" size={18} /> {back ? 'Jak przedwczoraj' : 'Jak wczoraj'}</button>}</div>
     {sum.kcal > 0 && <div className="total"><h3>{back ? 'Razem wczoraj' : 'Razem dzisiaj'}</h3><MacroBar sum={sum} target={d.diet && !back ? targetOn(d.diet.data, kind) : undefined} /></div>}
     <form className="form" key={date} onSubmit={(e) => { const { text } = formData(e); save({ text }, text.trim() ? 'Zapisano' : 'Usunięto opis') }}><textarea name="text" rows={2} maxLength={1000} aria-label="Co to było" placeholder="Albo opisz słowami: kawałek ciasta i latte" defaultValue={row?.text || ''} />
-      <div className="between"><small className="muted">Trener to zobaczy.</small><button className="btn">Zapisz opis</button></div></form>
+      <div className="between"><small className="muted">Trener to zobaczy.{dishes.length > 0 && ' Zdjęcia znikają po 60 dniach.'}</small><button className="btn">Zapisz opis</button></div></form>
     {add && <AddFood food={d.food || []} onPick={(x) => { setAdd(false); save({ items: [...items, x] }, `Dodano: ${x.name}`) }} onClose={() => setAdd(false)} />}</section>
 }
 const PRODUCTS = { get: () => copy.get('produkty'), set: (d) => copy.set('produkty', d) }
