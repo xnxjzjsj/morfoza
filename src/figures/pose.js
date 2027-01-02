@@ -1,5 +1,5 @@
 // Poza w danej chwili powtórzenia, oddech i kadr
-import { at, REST, solve } from './rig.js'
+import { armMix, BALLY, at, REST, solve } from './rig.js'
 
 const mix = (a, b, k) => Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * k) : typeof a === 'number' ? a + (b - a) * k : a
 // Tempo powtórzenia: powrót trwa dłużej niż wysiłek, a na obu końcach ruch na chwilę się zatrzymuje
@@ -24,7 +24,9 @@ export function poseAt(move, u) {
     if (a === b) out[h] = arc(p[h], q[h], k)
     else { const r = arc([...p[h], a - SHO], [...q[h], b - SHO], k); out[h] = r.slice(0, 2); out[w] = r[2] + SHO }
   }
-  if (move.turn) for (const f of ['f', 'g']) if (p[f] && q[f]) { const o = move.turn === 'h' ? null : move.turn, c = (x) => [x[f][0] - (o || x.h)[0], x[f][1] - (o || x.h)[1]], r = arc(c(p), c(q), k), m = o || out.h; out[f] = [m[0] + r[0], m[1] + r[1]] }
+  for (const S of ['S', 'S2']) if (p[S] && q[S]) out[S] = armMix(p[S], q[S], k)
+  if (move.bow) for (const h in move.bow) out[h] = [out[h][0] + move.bow[h] * Math.sin(k * Math.PI), out[h][1]] // dłonie idą łukiem z dala od tułowia
+  if (move.hop) for (const f in move.hop) out[f] = Array.isArray(out[f]) ? [out[f][0], out[f][1] - move.hop[f] * Math.sin(k * Math.PI)] : [out[f], BALLY - move.hop[f] * Math.sin(k * Math.PI)]
   return out
 }
 export const jointsAt = (move, u) => { const p = poseAt(move, u), s = solve(p); Object.assign(s.J, { t: p.t, fa: p.fa }); return s }

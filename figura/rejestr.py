@@ -3,8 +3,8 @@ import sys; sys.path.insert(0,'../d3')
 import numpy as np, json
 from scipy.spatial import cKDTree
 from dens import dense
-V1,N1,F1=dense('body.obj',2); k=V1[:,0]>-.02; remap=np.full(len(V1),-1); remap[k]=np.arange(k.sum()); V=V1[k];N=N1[k]
-R=json.load(open('rig.json')); B=R['bones']; B0=np.load('body.npz'); V0=B0['V']; used=B0['used']
+V1,N1,F1=dense('wzor.obj',2); k=V1[:,0]>-.02; remap=np.full(len(V1),-1); remap[k]=np.arange(k.sum()); V=V1[k];N=N1[k]
+R=json.load(open('wzor.json')); B=R['bones']; B0=np.load('wzor.npz'); V0=B0['V']; used=B0['used']
 W={};
 def grp(n):
     b,_,s=n.partition('.')

@@ -28,7 +28,7 @@ def sm(x): x=np.clip(x,0,1); return x*x*(3-2*x)
 def build():
     from dens import dense
     d=np.load('dopas.npz'); w=np.load('warstwa.npz'); names=json.load(open('warstwa.json')); T=lambda p:np.stack([-p[:,0],p[:,2],-p[:,1]],1)
-    V,N,_=dense('body.obj',3); k=V[:,0]>-.02; V,N=V[k],N[k]; NW=.2
+    V,N,_=dense('wzor.obj',3); pol=V[:,0]>-.02; V,N=V[pol],N[pol]; NW=.2
     D,J=cKDTree(np.c_[d['V'],d['N']*NW]).query(np.c_[V,N*NW],k=4); iw=1/(D+1e-3)**2; iw/=iw.sum(1)[:,None]; ip=lambda a:(a[J]*(iw[...,None] if a.ndim>1 else iw)).sum(1)
     q=ip(d['q']); n=ip(d['n']); n/=np.maximum(np.linalg.norm(n,axis=1),1e-9)[:,None]
     gn=[group(x) for x in names]; order=[]; 
@@ -42,7 +42,7 @@ def build():
     y=V[:,1]; x=V[:,0]; z=V[:,2]
     ab=lab==gi['abs']; yy=y-.10*x; 
     for nme,a0,a1 in (('ab1',3.98,9),('ab2',3.32,3.98),('ab3',2.64,3.32),('ab4',-9,2.64)): lab[ab&(yy>=a0)&(yy<a1)]=gi[nme]
-    B=json.load(open('rig.json')); B0=np.load('body.npz'); V0=B0['V']; u=B0['used']; hw=np.zeros(len(V0)); hh=np.zeros(len(V0)); ff=np.zeros(len(V0))
+    B=json.load(open('wzor.json')); B0=np.load('wzor.npz'); V0=B0['V']; u=B0['used']; hw=np.zeros(len(V0)); hh=np.zeros(len(V0)); ff=np.zeros(len(V0))
     for nn,l in B['weights'].items():
         t_=hw if nn.split('.')[0]=='wrist' or nn.startswith(('metac','finger')) else ff if nn.startswith(('foot','toe')) else hh if nn.split('.')[0] not in('neck01','neck02','neck03') and not nn.startswith(('clav','should','upper','lower','spine','root','pelvis','breast')) else None
         if t_ is not None:
@@ -77,7 +77,7 @@ def build():
     coarse=F
     print({g:int((lab==i).sum()) for i,g in enumerate(order)})
     info={g[1]:(g[2],g[3],g[4]) for g in G if g[1]}; info.update(EXTRA); 
-    for i in '1234': info['ab'+i]=('abs',.085,'v'); info['se'+i]=('obl',.07,(2.0,5.1,-.2))
+    for i in '1234': info['ab'+i]=('abs',.085,'v'); info['se'+i]=('obl',.04,(2.0,5.1,-.2))
     info['skin']=('',0,None); 
     # współrzędna w poprzek włókien
     U=np.zeros(len(V),'f4'); NF=np.zeros(len(order),'f4')
@@ -95,10 +95,13 @@ def build():
             if len(a)>4: lo[j],hi[j]=np.quantile(a,.02),np.quantile(a,.98)
         ok=np.isfinite(lo); lo=np.interp(mid,mid[ok],lo[ok]); hi=np.interp(mid,mid[ok],hi[ok]); ker=np.ones(5)/5; pad=lambda a:np.convolve(np.r_[a[0],a[0],a,a[-1],a[-1]],ker,'valid'); lo,hi=pad(lo),pad(hi)
         U[m]=(l-np.interp(t,mid,lo))/np.maximum(np.interp(t,mid,hi)-np.interp(t,mid,lo),.15); NF[i]=max(3,np.max(hi-lo)/.12)
-    np.savez('mapa.npz',V=V,N=N,fine=fine,coarse=coarse,U=U,NF=NF,lab=lab); json.dump({'order':order,'info':{g:info[g][:2] for g in order}},open('mapa.json','w'))
+    Vc,Nc,_=dense('body.obj',3) # ta sama siatka na właściwej sylwetce
+    np.savez('mapa.npz',V=Vc[pol],N=Nc[pol],V0=V,fine=fine,coarse=coarse,U=U,NF=NF,lab=lab); json.dump({'order':order,'info':{g:info[g][:2] for g in order}},open('mapa.json','w'))
 class Map:
     def __init__(s,path='.'):
-        d=np.load(path+'/mapa.npz'); j=json.load(open(path+'/mapa.json')); s.V,s.N,s.f,s.c,s.U,s.NF,s.lab=[d[k] for k in('V','N','fine','coarse','U','NF','lab')]; s.order=j['order']; s.z=[j['info'][g][0] for g in s.order]; s.h=np.array([j['info'][g][1] for g in s.order]); s.t=cKDTree(np.c_[s.V,s.N*.2]); fam=[FAM.get(g,g) for g in s.order]; s.gr=np.array([[.016 if a==b else .034 for b in fam] for a in fam]); s.mid=np.array([g in('pec1','pec2','ab1','ab2','ab3','ab4','trap2','trap3','long','lat','trap1') for g in s.order]); s.sk=s.order.index('skin')
+        d=np.load(path+'/mapa.npz'); j=json.load(open(path+'/mapa.json')); s.V,s.N,s.f,s.c,s.U,s.NF,s.lab=[d[k] for k in('V','N','fine','coarse','U','NF','lab')]; s.V0=d['V0']; s.order=j['order']; s.z=[j['info'][g][0] for g in s.order]; s.h=np.array([j['info'][g][1] for g in s.order]); s.t=cKDTree(np.c_[s.V,s.N*.2]); s.t0=cKDTree(s.V); fam=[FAM.get(g,g) for g in s.order]; s.gr=np.array([[.016 if a==b else .034 for b in fam] for a in fam]); s.mid=np.array([g in('pec1','pec2','ab1','ab2','ab3','ab4','trap2','trap3','long','lat','trap1') for g in s.order]); s.sk=s.order.index('skin')
+    def wzor(s,P): # położenie tego samego miejsca na sylwetce, w której opisane są granice (spodenki, włosy, strefy)
+        sg=np.where(P[:,0]<0,-1,1)[:,None]*[1,0,0]+[0,1,1]; Q=P*sg; d,j=s.t0.query(Q,k=6,workers=4); w=1/(d+1e-3)**2; w/=w.sum(1)[:,None]; return (Q+((s.V0-s.V)[j]*w[...,None]).sum(1))*sg
     def eval(s,P,N):
         sg=np.where(P[:,0]<0,-1,1); P=P.copy(); N=N.copy(); P[:,0]*=sg; N[:,0]*=sg; n=len(P); H=np.zeros(n);Z=np.zeros(n,int);K=np.zeros(n);R=np.zeros(n)
         for a in range(0,n,40000):

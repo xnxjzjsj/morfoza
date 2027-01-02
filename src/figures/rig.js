@@ -41,10 +41,42 @@ function bend(s, t, a, b, pole) {
   const x = (r * r + a * a - b * b) / (2 * r), h = Math.sqrt(Math.max(0, a * a - x * x)), out = perp(pole, dir)
   return [add(add(s, dir, x), out, h), add(s, dir, r)]
 }
-export const REST = { h: [95, 74], t: 0, n: 0, c: 0, r: 0, l: 0, tw: 0, fa: 0, up: 0, w: 17, fw: 10, fy: 10, kw: 0.22, gr: 0 }
+// Kierunki z kątów anatomicznych (lewa strona ciała; prawa jest lustrem). Obie funkcje zwracają kierunek kości i kierunek, w którym zgina się następny staw.
+// Ręka: wznos od opuszczonej, płaszczyzna (0 w bok, 90 w przód, -90 w tył), rotacja na zewnątrz. Noga: zgięcie biodra, odwiedzenie, rotacja na zewnątrz.
+const turned = (d, v, out) => { const u = unit(d); return apply(mul(rot(u, out), swing([0, -1, 0], u)), v) }
+const aim = (el, pl) => { const e = el * RAD, a = pl * RAD; return [Math.sin(e) * Math.cos(a), -Math.cos(e), Math.sin(e) * Math.sin(a)] }
+// Ustawienie ręki [kierunek ramienia, kierunek zginania łokcia, zgięcie łokcia] z kątów i z tego, dokąd ma iść przedramię: dir w układzie klatki [na zewnątrz, w górę, do przodu], a przy podanym t względem podłogi
+export function arm(el, pl, dir, elbow, t = 0) { const d = aim(el, pl), f = unit(apply(rot(X, -t), dir)); return [...d, ...perp(f, d), elbow ?? Math.atan2(len(cross(d, f)), dot(d, f)) / RAD] }
+// Przejście między dwoma ustawieniami: obrót całego ramienia najkrótszą drogą, jak w panewce
+export function armMix(a, b, k) {
+  const full = (s) => s.length === 7 ? s : [...armTurn(s).flat(), s[3]]; a = full(a); b = full(b)
+  const F = (s) => frame(s.slice(0, 3), s.slice(3, 6)), A = F(a), Q = mul(part(mul(F(b), flipT(A)), k), A)
+  return [...Q.slice(0, 6), a[6] + (b[6] - a[6]) * k]
+}
+const armDir = (s) => s.length === 7 ? [s.slice(0, 3), s.slice(3, 6), s[6]] : [...armTurn(s), s[3]]
+const armTurn = ([el, pl, ro]) => { const e = el * RAD, a = pl * RAD, d = [Math.sin(e) * Math.cos(a), -Math.cos(e), Math.sin(e) * Math.sin(a)]; return [d, turned(d, [0, 0, 1], -ro)] }
+const legDir = ([fl, ab, ro]) => { const f = fl * RAD, a = ab * RAD, d = [Math.sin(a), -Math.cos(a) * Math.cos(f), Math.cos(a) * Math.sin(f)]; return [d, turned(d, [0, 0, -1], -ro)] }
+// Biodra nad stopą: pochylenie goleni do przodu i zgięcie kolana dają ten sam ruch, jaki robi człowiek, a nie przesuwanie miednicy po linijce
+export function hipsOver([shin, knee], foot, fw) {
+  const s = shin * RAD, k = knee * RAD, z = Math.sin(s) * L.sh - Math.sin(k - s) * L.th, y = Math.cos(s) * L.sh + Math.cos(k - s) * L.th, d = Math.hypot(z, y), side = fw / U - HEAD.th[0], m = Math.sqrt(Math.max(0.01, d * d - side * side)) / d
+  return [foot[0] + z * m * U, foot[1] - y * m * U]
+}
+// Kostka, gdy podbicie stopy (przód) stoi w miejscu, a pięta się unosi
+const BALL = sub(HEAD.toe, HEAD.ft)
+export const BALL_AT = BALL[2] * U, BALLY = 134 - BALL[1] * U
+export const overBall = (b_, fa) => { const [x, y] = Array.isArray(b_) ? b_ : [b_, BALLY];  const r = fa * RAD, b = BALL[1], c = BALL[2]; return [x - (c * Math.cos(r) + b * Math.sin(r)) * U, y + (b * Math.cos(r) - c * Math.sin(r)) * U] }
+export const REST = { h: [95, 74], t: 0, c: 0, r: 0, l: 0, tw: 0, fa: 0, up: 0, w: 17, fw: 10, fy: 10, gr: 0 }
 
 // Zwraca { M: 12 liczb na kość (obrót i przesunięcie), J: punkty ciała w jednostkach pozy, G: osie chwytu }
-export function solve(p) {
+export function solve(q) {
+  const p = { ...q }
+  if (p.sp !== undefined) p.c = p.sp / 4.95
+  if (p.ball !== undefined) p.f = overBall(p.ball, p.fa)
+  if (p.ball2 !== undefined) p.g = overBall(p.ball2, p.ga)
+  if (p.line !== undefined) { const a = p.line * RAD, d = (L.th + L.sh - 0.05) * U, s = p.supine ? -1 : 1; p.h = [p.f[0] + d * Math.cos(a) * s, p.f[1] - d * Math.sin(a)]; p.t = (90 - p.line) * s } // ciało proste jak deska, nachylone do podłogi
+  if (p.Q) p.h = hipsOver(p.Q, p.f, p.fw)
+  p.n ??= p.t > 0 && p.t < 100 ? -0.4 * p.t : 0
+  if (p.hold) { const s = solve({ ...p, hold: null, h: p.h || [100, 70] }), [x, y] = p.hold; p.h = [(p.h || [100, 70])[0] + x - s.J.a[0], (p.h || [100, 70])[1] + y - s.J.a[1]] }
   const M = {}, pos = {}, J = {}, G = {}, turn = (yaw, roll, pitch) => mul(mul(rot(Y, yaw), rot(Z, roll)), rot(X, pitch)), bow = p.c * 4.5
   const root = at(p.h[0], p.h[1], p.hw || 0), set = (b, R, q) => { M[b] = R; pos[b] = q }, next = (b, parent) => add(pos[parent], apply(M[parent], sub(HEAD[b], HEAD[parent])))
   const spin = (k, yaw = p.r + p.tw * k) => turn(yaw, p.l + (p.ls || 0) * k, p.t + bow * (k * 1.1 - 0.6))
@@ -58,20 +90,29 @@ export function solve(p) {
     // Ręka
     const clav = from('clav', 'chest', chest), rel = near ? p.A : p.B ?? (p.b ? null : p.A), abs = near ? (p.A ? null : p.a) : p.B ? null : p.b ?? p.a, w = pick('w', 'w2') / U
     const sh0 = add(clav, apply(chest, sub(HEAD.ua, HEAD.clav))), cf = near ? p.C : p.C2 ?? (p.B || p.b ? null : p.C), goal = cf ? add(add(apply(chest, [w, cf[1] / U, cf[0] / U]), m(pos.chest)), apply(chest, sub([0, HEAD.ua[1], HEAD.ua[2]], HEAD.chest))) : abs && !rel ? [w, ...at(...abs).slice(1)] : [w + (p.follow === false ? 0 : m(pos.chest)[0]), sh0[1] - (rel || [2, 38])[1] / U, sh0[2] + (rel || [2, 38])[0] / U]
-    const lift = Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(goal, sh0)), apply(chest, [0, -1, 0]))))) / RAD
-    const raise = Math.max(0, lift - 50) * 0.24 + pick('up', 'up2') * 3.2, reach = Math.max(-14, Math.min(14, dot(unit(sub(goal, sh0)), apply(chest, Z)) * 13 + (p.sc || 0)))
+    const fk = near ? p.S : p.S2 ?? p.S, set_ = near ? p.A || p.a || p.C : p.B || p.b || p.C2 || (!p.S2 && (p.A || p.a || p.C)), dirs = fk && armDir(fk), free = fk && !set_, along = free ? apply(chest, dirs[0]) : unit(sub(goal, sh0))
+    const lift = Math.acos(Math.max(-1, Math.min(1, dot(along, apply(chest, [0, -1, 0]))))) / RAD
+    const raise = Math.max(0, lift - 50) * 0.24 + pick('up', 'up2') * 3.2, reach = Math.max(-16, Math.min(18, dot(along, apply(chest, Z)) * 13 + (pick('sc', 'sc2') || 0)))
     const Rc = mul(chest, mul(rot(Y, -reach), rot(Z, raise))), sho = add(clav, apply(Rc, sub(HEAD.ua, HEAD.clav)))
-    const pole = pick('E', 'E2') || [0.45, -0.25, -1], out = pick('ew', 'ew2') ? pick('E', 'E2') : apply(chest, pole), gr = pick('gr', 'gr2'), fist = pick('curl', 'curl2') ?? (gr === 'flat' ? 0.1 : 1)
-    let wrist = goal, el, Rh, fd
-    for (let i = 0; i < 3; i++) {
-      el = bend(sho, wrist, L.up, L.fore, out)[0]; fd = unit(sub(wrist, el))
-      if (gr === 'flat') { const fwd = perp(pick('fd', 'fd2') || [-0.12, 0, 1], Y); Rh = align(FING, PALM, fwd, [0, -1, 0]) }
-      else if (typeof gr === 'number') { const side = Math.abs(fd[0]) > 0.97 ? [0, -1, 0] : X.map((x) => -x); Rh = align(FING, PALM, fd, apply(rot(fd, -gr), perp(side, fd))) }
-      else { const g = unit(gr); Rh = align(GRIP, FING, g, Math.abs(dot(g, fd)) > 0.96 ? apply(chest, Z) : add(fd, pick('fd', 'fd2') || [0, 0, 0])) }
-      wrist = add(goal, apply(Rh, add(FING.map((x) => x * GR), PALM, gr === 'flat' ? 0.2 : 0.38)), -1)
+    const pole = pick('E', 'E2') || [0.45, -0.25, -1], out = pick('ew', 'ew2') ? pick('E', 'E2') : apply(chest, pole), gr = pick('gr', 'gr2'), fist = pick('curl', 'curl2') ?? (gr === 'flat' || gr === 'up' ? 0.1 : 1)
+    let wrist = goal, el, Rh, fd, pole2 = out, aim_ = goal
+    if (fk) { // z kątów: łokieć i nadgarstek wprost, a gdy dłoń ma trafić w konkretny punkt, kąty mówią, gdzie jest łokieć
+      const [d, b] = dirs.map((v) => apply(chest, v)), k = Math.max(3, dirs[2]) * RAD; fd = unit(add(d.map((x) => x * Math.cos(k)), b, Math.sin(k))); pole2 = unit(sub(d, fd)); el = add(sho, d, L.up); wrist = add(el, fd, L.fore)
+      const wide = pick('W', 'W2'); if (free && wide !== undefined) { aim_ = add(wrist, fd, gr === 'up' ? 0.2 : GR); aim_ = [wide / U, aim_[1], aim_[2]] }
     }
-    const [elbow, hand] = bend(sho, wrist, L.up, L.fore, out), ud = unit(sub(elbow, sho)); fd = unit(sub(hand, elbow))
-    const bent = cross(ud, fd), hinge = len(bent) > 0.03 ? unit(bent) : perp(cross(ud, add(wrist, out, -1)), ud)
+    const held = fk && free && pick('W', 'W2') === undefined
+    for (let i = 0; i < (held ? 1 : 4); i++) {
+      if (!held) { el = bend(sho, wrist, L.up, L.fore, pole2)[0]; fd = unit(sub(wrist, el)) }
+      const pr = pick('pr', 'pr2')
+      if (pr !== undefined) { const ax = unit(cross(unit(sub(el, sho)), add(fd, pole2, -0.02))), pl = apply(rot(fd, pr), ax), wf = pick('wf', 'wf2') || 0, x = cross(pl, fd); Rh = mul(rot(x, -wf), align(FING, PALM, fd, pl)) }
+      else if (gr === 'flat') { const fwd = perp(pick('fd', 'fd2') || [-0.12, 0, 1], Y); Rh = align(FING, PALM, fwd, [0, -1, 0]) }
+      else if (gr === 'up') Rh = align(FING, PALM, perp(pick('fd', 'fd2'), Y), Y)
+      else if (typeof gr === 'number') { const side = Math.abs(fd[0]) > 0.97 ? [0, -1, 0] : X.map((x) => -x); Rh = align(FING, PALM, fd, apply(rot(fd, -gr), perp(side, fd))) }
+      else { const g0 = unit(gr), lean = dot(g0, fd), g = Math.abs(lean) < 0.85 ? unit(add(g0, fd, -0.42 * lean)) : g0; Rh = align(GRIP, FING, g, Math.abs(dot(g, fd)) > 0.96 ? apply(chest, Z) : add(fd, pick('fd', 'fd2') || [0, 0, 0])) }
+      if (!held) wrist = add(aim_, apply(Rh, add(FING.map((x) => x * GR), PALM, gr === 'flat' || gr === 'up' ? 0.2 : 0.38)), -1)
+    }
+    const [elbow, hand] = held ? [el, wrist] : bend(sho, wrist, L.up, L.fore, pole2), ud = unit(sub(elbow, sho)); fd = unit(sub(hand, elbow))
+    const bent = cross(ud, fd), hinge = len(bent) > 0.06 ? unit(bent) : perp(cross(ud, pole2.map((x) => -x)), ud)
     const Ru = align(limbs.up, ELBOW, ud, hinge), Rf = align(limbs.fore, ELBOW, fd, hinge), Rs = mul(swing(apply(Rc, unit(limbs.up)), ud), Rc), half = (A, B, k) => mul(part(mul(B, flipT(A)), k), A)
     const Rw = mul(swing(apply(Rh, FING), fd), Rh) // skręt dłoni rozłożony na przedramię
     const Rt = align(limbs.fore, GRIP, fd, apply(Rw, GRIP)), Rf0 = align(limbs.fore, GRIP, fd, apply(Rf, GRIP))
@@ -87,15 +128,16 @@ export function solve(p) {
       }
     }
     // Noga
-    const foot = near ? p.f : p.g ?? p.f, fw = pick('fw', 'gw') / U, hip = add(m(root), apply(hips, sub(HEAD.th, MID))), ank = [fw, ...at(...(foot || [p.h[0], 134])).slice(1)]
-    const kp = near ? p.K : p.K2 ?? p.K, kPole = kp || [pick('kw', 'kw2'), 0.12, 1], [knee, an] = bend(hip, ank, L.th, L.sh, p.kn ? kPole : apply(hips, kPole)), td = unit(sub(knee, hip)), sd = unit(sub(an, knee))
+    const foot = near ? p.f : p.g ?? p.f, fw = pick('fw', 'gw') / U, hip = add(m(root), apply(hips, sub(HEAD.th, MID))), lk = near ? p.D : p.D2 ?? (p.g ? null : p.D), ld = lk && legDir(lk).map((v) => apply(hips, v)), ank = lk ? add(add(hip, ld[0], L.th), add(ld[0].map((x) => x * Math.cos(lk[3] * RAD)), ld[1], Math.sin(lk[3] * RAD)), L.sh) : [fw, ...at(...(foot || [p.h[0], 134])).slice(1)]
+    const kp = lk ? ld[1].map((x) => -x) : near ? p.K : p.K2 ?? p.K, kw = pick('kw', 'kw2'), fy = pick('fy', 'gy'), fa = near ? p.fa : p.ga ?? p.fa, roll = rot(Z, (p.fl || 0) * (near ? -1 : 1)), sole = mul(roll, mul(rot(Y, fy), rot(X, fa))), kPole = kp || (kw === undefined ? cross(unit(sub(ank, hip)), apply(sole, X)) : [kw, 0.12, 1]), [knee, an] = bend(hip, ank, L.th, L.sh, p.kn || lk || (!kp && kw === undefined) ? kPole : apply(hips, kPole)), td = unit(sub(knee, hip)), sd = unit(sub(an, knee))
     const kb = cross(sd, td), side = len(kb) > 0.05 ? unit(kb) : perp(cross(sub(add(hip, kPole, 3), hip), td).map((x) => -x), td), out2 = dot(side, apply(hips, X)) < 0 ? side.map((x) => -x) : side
-    const Rt2 = align(limbs.th, KNEE, td, out2), Rk = align(limbs.sh, KNEE2, sd, out2), Rts = mul(swing(apply(hips, unit(limbs.th)), td), hips), fa = near ? p.fa : p.ga ?? p.fa, fy = pick('fy', 'gy'), roll = rot(Z, (p.fl || 0) * (near ? -1 : 1)), Ra = mul(roll, mul(rot(Y, fy), rot(X, fa)))
+    const Rt2 = align(limbs.th, KNEE, td, out2), Rk = align(limbs.sh, KNEE2, sd, out2), Rts = mul(swing(apply(hips, unit(limbs.th)), td), hips), an_ = pick('an', 'an2'), Ra = an_ === undefined ? sole : (() => { const front = perp(cross(out2, sd).map((x) => -x), sd), r = an_ * RAD; return align(Z, Y, add(front.map((x) => x * Math.cos(r)), sd, -Math.sin(r)), add(sd.map((x) => -x * Math.cos(r)), front, -Math.sin(r))) })()
     put('th', half(Rts, Rt2, 0.5), hip); put('th2', Rt2, add(hip, apply(half(Rts, Rt2, 0.5), sub(HEAD.th2, HEAD.th)))); put('sh', Rk, knee); put('ft', Ra, an)
-    const toe = add(an, apply(Ra, sub(HEAD.toe, HEAD.ft))), flatK = p.toe !== undefined ? 1 : fa > 8 && fa < 100 ? Math.max(0, Math.min(1, (0.62 - toe[1]) / 0.35)) : 0, tp = p.toe ?? 0
+    const toe = add(an, apply(Ra, sub(HEAD.toe, HEAD.ft))), flatK = an_ !== undefined ? 0 : p.toe !== undefined ? 1 : fa > 8 && fa < 100 ? Math.max(0, Math.min(1, (0.62 - toe[1]) / 0.35)) : 0, tp = p.toe ?? 0
     put('toe', flatK ? mul(roll, mul(rot(Y, fy), rot(X, fa + (Math.max(tp, fa - 62) - fa) * flatK))) : Ra, toe)
     const N = near ? { s1: sho, e1: elbow, a: goal, h1: hip, k1: knee, f: an, t1: toe } : { s2: sho, e2: elbow, b: goal, h2: hip, k2: knee, g: an, t2: toe }
-    const grab = add(hand, apply(Rh, add(FING.map((x) => x * GR), PALM, gr === 'flat' ? 0.2 : 0.38)))
+    const grab = add(hand, apply(Rh, add(FING.map((x) => x * GR), PALM, gr === 'flat' || gr === 'up' ? 0.2 : 0.38)))
+    J.miss = Math.max(J.miss || 0, held ? 0 : len(sub(add(hand, apply(Rh, add(FING.map((x) => x * GR), PALM, gr === 'flat' || gr === 'up' ? 0.2 : 0.38))), aim_)) * U, lk ? 0 : len(sub(an, ank)) * U)
     for (const k in N) J[k] = flat(m(k === 'a' || k === 'b' ? grab : N[k]))
     G[near ? 'a' : 'b'] = m(apply(Rh, GRIP)); G[near ? 'pa' : 'pb'] = m(apply(Rh, PALM)); G[near ? 'fa' : 'fb'] = m(apply(Rh, FING))
   }
