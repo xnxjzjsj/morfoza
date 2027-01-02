@@ -29,6 +29,10 @@ const ELBOW = unit(cross(limbs.up, limbs.fore)), KNEE = perp(X, unit(limbs.th)),
 // Dłoń: palce, oś chwytu (od wskazującego do małego) i strona wewnętrzna, po której leży kciuk
 const FING = unit(sub(lerp(HEAD.f21, HEAD.f51, 0.45), HEAD.hand)), GRIP = perp(sub(HEAD.f51, HEAD.f21), FING), n0 = cross(FING, GRIP), SIGN = Math.sign(dot(sub(TIP.f13, HEAD.hand), n0)), PALM = n0.map((x) => x * SIGN)
 const GR = 0.86
+// Kciuk przy chwycie: trzy człony idą od spodu drążka i zamykają się na palcu wskazującym (udział kierunku palców, wnętrza dłoni i osi chwytu)
+const THUMB = [[0.45, 0.8, -0.25], [0.72, 0.62, 0.1], [0.92, -0.12, 0.42]].map(([a, b, c]) => unit(add(add(FING.map((x) => x * a), PALM, b), GRIP, c))), TREST = [sub(HEAD.f12, HEAD.f11), sub(HEAD.f13, HEAD.f12), sub(TIP.f13, HEAD.f13)].map(unit)
+// Przy zaciśniętej dłoni palce schodzą się do siebie, zamiast rozchodzić się na boki
+const CLOSE = [2, 3, 4, 5].map((f) => { const d = unit(sub(HEAD[`f${f}2`], HEAD[`f${f}1`])); return [d, unit(add(d, GRIP, -dot(d, GRIP)))] })
 const MID = [0, HEAD.th[1], HEAD.th[2]]
 
 // Dwie kości od s do celu; zgięcie w stronę pole
@@ -37,7 +41,7 @@ function bend(s, t, a, b, pole) {
   const x = (r * r + a * a - b * b) / (2 * r), h = Math.sqrt(Math.max(0, a * a - x * x)), out = perp(pole, dir)
   return [add(add(s, dir, x), out, h), add(s, dir, r)]
 }
-export const REST = { h: [95, 74], t: 0, n: 0, c: 0, r: 0, l: 0, tw: 0, fa: 0, up: 0, w: 17, fw: 10, fy: 10, kw: 0.22, gr: 0, curl: 1 }
+export const REST = { h: [95, 74], t: 0, n: 0, c: 0, r: 0, l: 0, tw: 0, fa: 0, up: 0, w: 17, fw: 10, fy: 10, kw: 0.22, gr: 0 }
 
 // Zwraca { M: 12 liczb na kość (obrót i przesunięcie), J: punkty ciała w jednostkach pozy, G: osie chwytu }
 export function solve(p) {
@@ -57,7 +61,7 @@ export function solve(p) {
     const lift = Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(goal, sh0)), apply(chest, [0, -1, 0]))))) / RAD
     const raise = Math.max(0, lift - 50) * 0.24 + pick('up', 'up2') * 3.2, reach = Math.max(-14, Math.min(14, dot(unit(sub(goal, sh0)), apply(chest, Z)) * 13 + (p.sc || 0)))
     const Rc = mul(chest, mul(rot(Y, -reach), rot(Z, raise))), sho = add(clav, apply(Rc, sub(HEAD.ua, HEAD.clav)))
-    const pole = pick('E', 'E2') || [0.45, -0.25, -1], out = pick('ew', 'ew2') ? pick('E', 'E2') : apply(chest, pole), gr = pick('gr', 'gr2'), fist = pick('curl', 'curl2')
+    const pole = pick('E', 'E2') || [0.45, -0.25, -1], out = pick('ew', 'ew2') ? pick('E', 'E2') : apply(chest, pole), gr = pick('gr', 'gr2'), fist = pick('curl', 'curl2') ?? (gr === 'flat' ? 0.1 : 1)
     let wrist = goal, el, Rh, fd
     for (let i = 0; i < 3; i++) {
       el = bend(sho, wrist, L.up, L.fore, out)[0]; fd = unit(sub(wrist, el))
@@ -77,8 +81,8 @@ export function solve(p) {
       let R = Rh, q = hand, was = 'hand'
       for (let k = 1; k <= 3; k++) {
         const n = `f${f}${k}`; q = add(q, apply(R, sub(HEAD[n], HEAD[was]))); was = n
-        const deg = f === 1 ? [0, 34, 40][k - 1] : [50, 78, 44][k - 1]
-        R = mul(R, f === 1 ? mul(rot(FING, SIGN * (k === 1 ? 30 * fist : 0)), rot(GRIP, -SIGN * deg * fist)) : rot(GRIP, -SIGN * (deg * fist - (1 - fist) * [14, 16, 8][k - 1])))
+        const deg = [50, 78, 44][k - 1]
+        R = f === 1 ? mul(Rh, swing(TREST[k - 1], unit(lerp(TREST[k - 1], THUMB[k - 1], fist)))) : mul(mul(R, rot(GRIP, -SIGN * (deg * fist - (1 - fist) * [14, 16, 8][k - 1]))), k > 1 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : swing(CLOSE[f - 2][0], unit(lerp(...CLOSE[f - 2], fist))))
         put(n, R, q)
       }
     }

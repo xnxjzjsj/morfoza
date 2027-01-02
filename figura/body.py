@@ -1,5 +1,5 @@
-import numpy as np, json, sys
-import os; D=os.environ['MAKEHUMAN'].rstrip('/')+'/makehuman/data/'
+import os, numpy as np, json, sys
+D=os.environ['MAKEHUMAN'].rstrip('/')+'/makehuman/data/'
 V=[];F=[];VT=[];g=None
 for l in open(D+'3dobjs/base.obj'):
     p=l.split()
@@ -14,7 +14,7 @@ def t(name,w=1.0):
         a=l.split(); V[int(a[0])]+=w*np.array([float(x) for x in a[1:4]])
 t('macrodetails/caucasian-male-young'); t('macrodetails/universal-male-young-maxmuscle-averageweight')
 t('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions',1)
-t('torso/torso-muscle-pectoral-incr',.5); t('torso/torso-muscle-dorsi-incr',.5); t('torso/torso-vshape-incr',.5); t('stomach/stomach-tone-incr',1)
+t('torso/torso-muscle-pectoral-incr',.5); t('torso/torso-muscle-dorsi-incr',.5); t('torso/torso-vshape-incr',.3); t('hip/hip-scale-horiz-decr',.55); t('stomach/stomach-tone-incr',1)
 for s in 'lr':
     for m,w in [('lowerarm-muscle',.5),('upperarm-muscle',.6),('upperarm-shoulder-muscle',.5),('upperleg-muscle',.4),('lowerleg-muscle',.6)]: t(f'armslegs/{s}-{m}-incr',w)
 sk=json.load(open(D+'rigs/default.mhskel')); wt=json.load(open(D+'rigs/default_weights.mhw'))['weights']

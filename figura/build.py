@@ -1,9 +1,9 @@
-import bpy,numpy as np,json,sys,struct
+import os, bpy,numpy as np,json,sys,struct
 from collections import defaultdict
 from scipy.spatial import cKDTree
-from dens import dense; from miesnie import Map
+from dens import dense; from mapa import Map
 SIZE=1024
-import os; D=os.environ['MAKEHUMAN'].rstrip('/')+'/makehuman/data/'
+D=os.environ['MAKEHUMAN'].rstrip('/')+'/makehuman/data/'
 B=np.load('body.npz'); V=B['V']; rig=json.load(open('rig.json'))
 # ściany z siatką UV; oczy osobno
 vt=[];F=[];FT=[];eye=[];g=None
@@ -44,7 +44,7 @@ ew=np.zeros(len(V)); ev=np.unique([i for f,e in zip(F,eye) if e for i in f])
 for k in list(W): W[k][ev]=0
 W['head'][ev]=1
 # 1) półsiatka z UV: nowe rozwinięcie i pakowanie w Blenderze, 2) zagęszczenie
-V1,N1,_=dense('body.obj',2); M=Map(V1,N1)
+M=Map()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 def make(sel,name):
     fs=[F[i] for i in sel]; u=np.unique(np.concatenate(fs)); mp={v:i for i,v in enumerate(u)}
@@ -67,9 +67,9 @@ H,Z,K,R=M.eval(P,N)
 def smooth01(x): x=np.clip(x,0,1); return x*x*(3-2*x)
 def regions(P):
     x=np.abs(P[:,0]); y,z=P[:,1],P[:,2]
-    hem=-1.05+.12*x; top=1.72-.16*z*0; cloth=(y<top)&(y>hem)&((x<2.35))
+    hem=-1.75+.12*x; top=1.72-.16*z*0; cloth=(y<top)&(y>hem)&((x<2.35))
     hr=np.array([0,8.42,.42]); q=(P-hr)/np.array([.78,.95,1.02]); 
-    line=np.interp(z,[-.3,-.05,.12,.3,.5,.85,1.2],[7.62,7.72,8.25,8.38,8.55,8.86,8.9])+.05*np.sin(x*31+y*3)*np.sin(z*27+1)+.02*np.sin(x*70+z*55)
+    line=np.interp(z,[-.3,-.05,.12,.3,.5,.85,1.2],[7.62,7.72,8.25,8.38,8.55,8.86,8.9])+.012*np.sin(x*31+y*3)*np.sin(z*27+1)
     hair=(y>line)&(y>7.2)
     ear=(x>.74)&(y<8.35)&(y>7.55)&(z<.75)&(z>-.1); return cloth,hair&~ear
 cloth,hair=regions(P)
@@ -77,15 +77,15 @@ cloth,hair=regions(P)
 nb=defaultdict(set)
 for e in me.edges: a,b=e.vertices; nb[a].add(b); nb[b].add(a)
 NB=[np.array(sorted(nb[i])) for i in range(n)]
-Q=P+N*(H*.9)[:,None]
+Q=P+N*(H*np.where(cloth,.45,.9))[:,None]
 C=np.where(cloth)[0]; S=Q.copy(); base=Q.copy()
-for it in range(14):
+for it in range(60):
     T=S.copy()
     for i in C: T[i]=S[NB[i]].mean(0)*.6+S[i]*.4
     S=T
-y=P[:,1]; out=.05+.10*smooth01((1.5-y)/2.2)
+y=P[:,1]; out=.02+.05*smooth01((1.5-y)/2.2)
 d=((S-Q)*N).sum(1); Q[cloth]=Q[cloth]+N[cloth]*(np.maximum(d[cloth],0)+out[cloth])[:,None]
-ys=np.clip((P[:,1]-7.9)/.5,0,1); Q[hair]+=N[hair]*(.02+.09*ys[hair])[:,None]
+ys=np.clip((P[:,1]-7.9)/.5,0,1); Q[hair]+=N[hair]*(.012+.06*ys[hair])[:,None]
 me.vertices.foreach_set('co',Q.astype('f').ravel()); me.update()
 # tylko lewa połowa (x>0), prostsza siatka twarzy, dłoni i stóp
 import bmesh
@@ -155,7 +155,7 @@ p0=p # punkt na skórze (bez wypukłości)
 cl,hr=regions(p); 
 e1=np.cross(n0,np.where(np.abs(n0[:,1:2])<.9,[[0,1,0]],[[1,0,0]])); e1/=np.linalg.norm(e1,axis=1)[:,None]; e2=np.cross(n0,e1); eps=.012
 def height(q):
-    h,z,k,r=M.eval(q,n0); return h*1.15+r*.0085,z,k
+    h,z,k,r=M.eval(q,n0); return h*1.1+r*.0022,z,k
 h0,z0,k0=height(p0); ha,_,_=height(p0+e1*eps); hb,_,_=height(p0+e2*eps)
 # włosy i materiał spodenek
 def noise(q,f): 
@@ -178,11 +178,11 @@ for k in range(3): np.add.at(tv,T[:,k],tf/np.maximum(np.linalg.norm(tf,axis=1),1
 tv-=(tv*NO).sum(1)[:,None]*NO; tv/=np.maximum(np.linalg.norm(tv,axis=1),1e-9)[:,None]; hand=np.sign(det)
 tg=(tv[tt]*w[...,None]).sum(1); tg-=(tg*nl).sum(1)[:,None]*nl; tg/=np.linalg.norm(tg,axis=1)[:,None]; bt=np.cross(nl,tg)
 nx=(hi*tg).sum(1); ny=(hi*bt).sum(1)
-cav=np.where(z0>=0,.35+.65*np.clip(k0*1.5,0,1)**.8,.62); cav=np.where(hr,.55+.45*np.clip(h0/.04+.5,0,1),cav); cav=np.where(cl,.7+.3*np.clip(h0/.05+.5,0,1),cav)
-ZN=['quad','ham','add','glute','calf','lat','low','trap','chest','delt','biceps','triceps','forearm','abs','obl','shin']; zi=np.array([ZN.index(z)+1 for z in M.zones()]+[0]); zid=zi[z0]; zid=np.where(z0<0,0,zid)
+cav=np.where(z0>=0,.35+.65*np.clip(k0,0,1)**.8,.86); cav=np.where(hr,.55+.45*np.clip(h0/.04+.5,0,1),cav); cav=np.where(cl,.7+.3*np.clip(h0/.05+.5,0,1),cav)
+ZN=['quad','ham','add','glute','calf','lat','low','trap','chest','delt','biceps','triceps','forearm','abs','obl','shin']; zi=np.array([ZN.index(z)+1 if z else 0 for z in M.zones()]+[0]); zid=zi[z0]; zid=np.where(z0<0,0,zid)
 zc=p[:,2]-(.18+.12*p[:,0]); yc=p[:,1]-.35*np.clip(.9-p[:,0],0,1)
 back=zc<0; sh_=np.where(back,np.where(yc>-.42,4,2),np.where(p[:,1]<.95-.5*np.clip(.7-p[:,0],0,1),1,0)); sh_=np.where((p[:,0]<.62)&(p[:,1]<.45)&(np.abs(zc)<.55),3,sh_); sh_=np.where(back&(p[:,1]>1.45),0,sh_)
-zid=np.where(cl,sh_,zid); idm=zid+np.where(cl,32,0); idm=np.where(hr,64,idm)
+LA=M.order; zid=np.where(cl&(z0<0),sh_,zid); idm=zid+np.where(cl,32,0); idm=np.where(hr,64,idm)
 ec=V[np.unique([i for f,e in zip(F,eye) if e for i in f])]; ec0=(ec.min(0)+ec.max(0))/2; er=(ec.max(0)-ec.min(0)).max()/2
 qq=p-ec0; isi=np.linalg.norm(qq,axis=1)<er*1.06; idm_eye=isi&(np.hypot(qq[:,0],qq[:,1])<er*.5)&(qq[:,2]>0)
 idm=np.where(idm_eye,96,idm)

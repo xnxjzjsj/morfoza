@@ -39,6 +39,7 @@ export const PAGES = {
 <h2>Czego nie wolno</h2><p>Nie wysyłaj treści niezgodnych z prawem, obraźliwych, zawierających groźby lub nękanie, treści seksualnych, spamu ani cudzych zdjęć i danych bez zgody tych osób.</p>
 <h2>Zgłaszanie i blokowanie</h2><p>Wiadomość lub rozmówcę zgłosisz w rozmowie, przyciskiem „Zgłoś”. Tam też zablokujesz rozmówcę: żadna ze stron nie wyśle wtedy wiadomości, dopóki nie zdejmiesz blokady. Osoba prowadząca aplikację sprawdza zgłoszenia, a za złamanie zasad może usunąć treść lub konto.</p>
 <h2>Płatności</h2><p>Za współpracę płacisz bezpośrednio trenerowi. Aplikacja tylko pokazuje terminy i kwoty.</p>
+<h2>Skąd są rysunki i dane</h2><p>Mięśnie postaci w animacjach ćwiczeń narysowano na podstawie atlasu: BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC Attribution-Share Alike 2.1 Japan</a>. Atlas dopasowano do innej sylwetki i uproszczono, a rysunki postaci można używać na tej samej licencji. Wartości odżywcze produktów z kodem kreskowym pochodzą z <a href="https://pl.openfoodfacts.org">Open Food Facts</a> (ODbL).</p>
 <h2>Kontakt</h2>${contact(c)}<p>Twoje dane opisuje <a href="/prywatnosc">polityka prywatności</a>.</p>`),
 
   '/usun-konto': (c) => page('Usunięcie konta', `<p>Konto w aplikacji Morfoza usuniesz samodzielnie, w każdej chwili, także przez stronę internetową.</p>
