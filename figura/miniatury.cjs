@@ -1,0 +1,7 @@
+// Miniatury wszystkich ćwiczeń, po 12 na obrazek: node figura/miniatury.cjs src/figures/mini (przy działającym `npx vite --port 5199`)
+const { chromium } = require('playwright'), fs = require('fs')
+;(async () => { const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage(); p.on('pageerror', (e) => console.log('BŁĄD', e.message)); await p.goto('http://localhost:5199/src/figures/bones.js')
+  const l = await p.evaluate(async () => { const { open } = await import('/src/figures/scene.js'), { MUSCLES_OF: MOVES } = await import('/src/figures/muscles.js'), W = 216, H = 184, N = 12, names = Object.keys(MOVES), out = []
+    for (let i = 0; i < names.length; i += N) { const c = document.createElement('canvas'), part = names.slice(i, i + N); c.width = W * 4; c.height = H * 3; const x = c.getContext('2d'), o = document.createElement('canvas'); o.width = W * 2; o.height = H * 2
+      for (const [k, n] of part.entries()) { const s = await open(n, undefined, true); s.draw(o, s.still); x.imageSmoothingQuality = 'high'; x.drawImage(o, k % 4 * W, Math.floor(k / 4) * H, W, H) } out.push(c.toDataURL('image/webp', 0.72)) } return out })
+  let t = 0; l.forEach((u, i) => { const d = Buffer.from(u.split(',')[1], 'base64'); t += d.length; fs.writeFileSync(`${process.argv[2]}/m${String(i).padStart(2, '0')}.webp`, d) }); console.log(l.length, t); await b.close() })()

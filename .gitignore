@@ -12,3 +12,4 @@ android/local.properties
 *.jks
 *.apk
 *.aab
+__pycache__

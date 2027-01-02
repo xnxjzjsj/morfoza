@@ -14,7 +14,7 @@ async function refresh() {
   await c.put(SHELL, copy) // na końcu: strona trafia do pamięci dopiero z kompletem plików
   // Pliki poprzedniej wersji zostają do następnej zmiany, bo otwarta strona może ich jeszcze potrzebować
   const keep = new Set([...refs(html), ...refs(old)])
-  for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (/^\/(assets\/.*\.(js|css)|icon.*)$/.test(p) && !keep.has(p)) await c.delete(k) }
+  for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (/^\/(assets\/.*\.(js|css|bin|webp|png)|icon.*)$/.test(p) && !keep.has(p)) await c.delete(k) }
   if (old) for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ update: true })
 }
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(refresh().catch(() => {})) })

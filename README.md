@@ -23,7 +23,9 @@ Aplikacja do prowadzenia podopiecznych online: plan, dieta, raporty i rozmowa w 
 
 ### Warte uwagi
 
-**Animacje ćwiczeń:** każde ze 135 ćwiczeń ze wspólnej bazy ma własną, rysowaną w aplikacji animację z podświetlonymi mięśniami, podpowiedzią oddechu i zwolnionym tempem (`src/figures/moves.js` – pozy, `src/figures/muscles.js` – mięśnie, `src/figures/draw.js` – rysowanie). Nie potrzebują internetu ani zewnętrznych plików. Do własnego ćwiczenia trener wybiera podobny ruch z listy.
+**Animacje ćwiczeń:** każde ze 135 ćwiczeń ze wspólnej bazy pokazuje postać 3D na czarnym tle, z pracującymi mięśniami na niebiesko, sprzętem, podpowiedzią oddechu i zwolnionym tempem; postać można obrócić palcem. Aplikacja rysuje ją sama (WebGL 2, bez bibliotek), więc działa też bez internetu, a telefon bez karty graficznej dostaje gotowy obrazek. Do własnego ćwiczenia trener wybiera podobny ruch z listy.
+- `src/figures/moves.js` – pozy i sprzęt, `muscles.js` – pracujące mięśnie, `pose.js` i `rig.js` – ruch i kości, `gear.js` – bryły sprzętu, `gl.js` – rysowanie, `mini/` – miniatury na listy.
+- `figura/` – skrypty, z których powstaje postać (`body.py`, potem `build.py .42`, z `MAKEHUMAN` wskazującym katalog [MakeHuman](https://github.com/makehumancommunity/makehuman); wynik trafia do `src/figures/`), miniatury i arkusz do przeglądu póz. Po zmianie póz trzeba odświeżyć miniatury. Kształt ciała pochodzi z modelu MakeHuman (CC0), rzeźba mięśni, ubranie i ruch są własne.
 
 **Kod z opakowania:** aparat czyta kod kreskowy w samej aplikacji (`src/barcode.js`, bez zewnętrznych bibliotek, obraz nie opuszcza telefonu), a serwer pyta o niego otwartą bazę [Open Food Facts](https://pl.openfoodfacts.org) (`server/food.js`, licencja ODbL). Wysyła sam numer kodu, bez danych o osobie. Gdy produktu tam nie ma, podopieczny przepisuje wartości z etykiety, a aplikacja je zapamiętuje.
 
