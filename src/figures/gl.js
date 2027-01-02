@@ -1,7 +1,9 @@
 // Rysuje postać 3D i sprzęt. Jeden ukryty obraz WebGL obsługuje wszystkie animacje na stronie, a każda dostaje gotową klatkę.
 import { CENTER, SIDE } from './bones.js'
 import { BONES, add, cross, dot, len, rot, sub, unit } from './rig.js'
+import { flesh } from './flesh.js'
 import bodyUrl from './body.bin?url'
+import fleshUrl from './flesh.bin?url'
 import skinUrl from './body.webp?url'
 import zonesUrl from './zones.png?url'
 
@@ -16,12 +18,12 @@ vec3 lit(vec3 n, vec3 v, vec3 base, float gloss, float shine, float cav) {
 vec3 tone(vec3 c) { c = max(c - .004, 0.); return pow(c / (c + .42) * 1.42, vec3(1. / 1.6)); }`
 const VS = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 t; layout(location=3) in vec2 uv; layout(location=4) in uvec4 j; layout(location=5) in vec4 w;
-uniform vec4 B[${BONES.length * 3}]; uniform mat4 V, P; uniform float side;
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 t; layout(location=3) in vec2 uv; layout(location=4) in uvec4 j; layout(location=5) in vec4 w; layout(location=6) in uvec2 j2; layout(location=7) in vec2 w2;
+layout(std140) uniform Bones { vec4 B[${BONES.length * 3}]; }; uniform mat4 V, P; uniform float side;
 out vec3 vn, vt, vp; out vec2 vu;
 void main() {
   vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
-  for (int i = 0; i < 4; i++) { int k = int(j[i]); if (side < 0. && k >= ${CENTER.length}) k += k < ${CENTER.length + SIDE.length} ? ${SIDE.length} : -${SIDE.length}; k *= 3; a += B[k] * w[i]; b += B[k + 1] * w[i]; c += B[k + 2] * w[i]; }
+  for (int i = 0; i < 6; i++) { int k = int(i < 4 ? j[i] : j2[i - 4]); float v = i < 4 ? w[i] : w2[i - 4]; if (side < 0. && k >= ${CENTER.length}) k += k < ${CENTER.length + SIDE.length} ? ${SIDE.length} : -${SIDE.length}; k *= 3; a += B[k] * v; b += B[k + 1] * v; c += B[k + 2] * v; }
   vec3 f = vec3(side, 1., 1.); vec4 q = vec4(p * f, 1.); q = V * vec4(dot(a, q), dot(b, q), dot(c, q), 1.);
   vec3 m = n * f, s = t * f; mat3 R = mat3(V);
   vn = R * vec3(dot(a.xyz, m), dot(b.xyz, m), dot(c.xyz, m)); vt = R * vec3(dot(a.xyz, s), dot(b.xyz, s), dot(c.xyz, s)); vp = q.xyz; vu = uv; gl_Position = P * q;
@@ -84,21 +86,46 @@ const picture = (url) => new Promise((ok, no) => { const i = new Image(); i.onlo
 function unpack(buf) {
   const d = new DataView(buf), n = d.getUint16(4, true), m = d.getUint32(8, true), lo = [0, 1, 2].map((k) => d.getFloat32(12 + k * 4, true)), hi = [0, 1, 2].map((k) => d.getFloat32(24 + k * 4, true))
   let o = 36; const u16 = (c) => { const a = new Uint16Array(buf.slice(o, o + c * 2)); o += c * 2; return a }, bytes = (c, T) => { const a = new T(buf.slice(o, o + c)); o += c; return a }
-  const q = u16(n * 3), nn = bytes(n * 3, Int8Array), uv = u16(n * 2), sk = bytes(n * 4, Uint8Array), sw = bytes(n * 4, Uint8Array); if (n * 11 % 2) o++
-  const idx = new Uint16Array(buf.slice(o, o + m * 2)), F = new Float32Array(n * 11), J = new Uint8Array(n * 8)
-  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { F[i * 11 + k] = lo[k] + q[k * n + i] / 65535 * (hi[k] - lo[k]); F[i * 11 + 3 + k] = nn[k * n + i] / 127 } F[i * 11 + 9] = uv[i] / 65535; F[i * 11 + 10] = uv[n + i] / 65535; for (let k = 0; k < 4; k++) { J[i * 8 + k] = sk[k * n + i]; J[i * 8 + 4 + k] = sw[k * n + i] } }
+  const q = u16(n * 3), nn = bytes(n * 3, Int8Array), uv = u16(n * 2), sk = bytes(n * 6, Uint8Array), sw = bytes(n * 6, Uint8Array); if (n % 2) o++
+  const idx = new Uint16Array(buf.slice(o, o + m * 2)), F = new Float32Array(n * 11), J = new Uint8Array(n * 12)
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { F[i * 11 + k] = lo[k] + q[k * n + i] / 65535 * (hi[k] - lo[k]); F[i * 11 + 3 + k] = nn[k * n + i] / 127 } F[i * 11 + 9] = uv[i] / 65535; F[i * 11 + 10] = uv[n + i] / 65535; for (let k = 0; k < 6; k++) { J[i * 12 + k] = sk[k * n + i]; J[i * 12 + 6 + k] = sw[k * n + i] } }
   // Kierunek „w prawo na teksturze” dla każdego punktu, potrzebny do rzeźby mięśni
   for (let i = 0; i < m; i += 3) {
     const [a, b, c] = [idx[i], idx[i + 1], idx[i + 2]], g = (v, k) => F[v * 11 + k], u1 = g(b, 9) - g(a, 9), v1 = g(b, 10) - g(a, 10), u2 = g(c, 9) - g(a, 9), v2 = g(c, 10) - g(a, 10), s = Math.sign(u1 * v2 - u2 * v1) || 1, t = unit([0, 1, 2].map((k) => ((g(b, k) - g(a, k)) * v2 - (g(c, k) - g(a, k)) * v1) * s))
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) F[v * 11 + 6 + k] += t[k]
   }
-  return { F, J, idx }
+  return { F, J, idx, n }
+}
+// Kształt ciała w danej pozie: punkty przesunięte przez pracę stawów i normalne policzone od nowa. Obie połowy spotykają się na linii środka.
+function shaper({ F, idx, n }, move) {
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), seen = new Map(), weld = new Uint16Array(n), mid = []
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = F[i * 11 + k]; N[i * 3 + k] = F[i * 11 + 3 + k] } const key = [0, 1, 2].map((k) => P[i * 3 + k].toFixed(3)).join(); if (!seen.has(key)) seen.set(key, i); weld[i] = seen.get(key); if (Math.abs(P[i * 3]) < 2e-3) mid.push(i) }
+  const normals = (p, out) => {
+    out.fill(0)
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3, x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2
+      for (let k = 0; k < 3; k++) { const v = weld[idx[i + k]] * 3; out[v] += x; out[v + 1] += y; out[v + 2] += z }
+    }
+    for (let v = 0; v < out.length; v += 3) { const l = Math.hypot(out[v], out[v + 1], out[v + 2]) || 1; out[v] /= l; out[v + 1] /= l; out[v + 2] /= l }
+  }
+  const g0 = new Float32Array(n * 3), g1 = new Float32Array(n * 3), D = [new Float32Array(n * 3), new Float32Array(n * 3)], out = [new Float32Array(n * 6), new Float32Array(n * 6)], q = new Float32Array(n * 3); normals(P, g0)
+  return (M) => {
+    for (const s of [0, 1]) { D[s].fill(0); move(M, s, D[s]) }
+    for (const i of mid) { const a = i * 3; for (let k = 0; k < 3; k++) { const l = D[0][a + k], r = D[1][a + k] * (k ? 1 : -1), m = (l + r) / 2; D[0][a + k] = m; D[1][a + k] = m * (k ? 1 : -1) } }
+    for (const s of [0, 1]) {
+      const d = D[s], o = out[s]; for (let i = 0; i < q.length; i++) q[i] = P[i] + d[i]
+      normals(q, g1)
+      for (let i = 0; i < n; i++) { const a = i * 3, b = i * 6, v = weld[i] * 3; let x = N[a] + g1[v] - g0[v], y = N[a + 1] + g1[v + 1] - g0[v + 1], z = N[a + 2] + g1[v + 2] - g0[v + 2]; if (P[a] < 2e-3) x = 0; const l = Math.hypot(x, y, z) || 1; o[b] = q[a]; o[b + 1] = q[a + 1]; o[b + 2] = q[a + 2]; o[b + 3] = x / l; o[b + 4] = y / l; o[b + 5] = z / l }
+    }
+    return out
+  }
 }
 let engine
 // Silnik powstaje raz; gdy telefon nie ma WebGL, obietnica się nie powiedzie i zostają obrazki
-export const start = () => engine ||= Promise.all([load(bodyUrl), picture(skinUrl), picture(zonesUrl)]).then(([buf, skin, zones]) => create(unpack(buf), skin, zones)).catch((e) => { engine = null; throw e })
+export const start = () => engine ||= Promise.all([load(bodyUrl), load(fleshUrl), picture(skinUrl), picture(zonesUrl)]).then(([buf, more, skin, zones]) => create(unpack(buf), flesh(more), skin, zones)).catch((e) => { engine = null; throw e })
 
-function create({ F, J, idx }, skin, zones) {
+function create(mesh, move, skin, zones) {
+  const { F, J, idx, n: count } = mesh, shape = shaper(mesh, move)
   // Bez karty graficznej liczy procesor: wtedy bez wygładzania krawędzi i od razu w mniejszej rozdzielczości
   const open = (antialias) => { const c = document.createElement('canvas'); return [c, c.getContext('webgl2', { antialias, alpha: false, powerPreference: 'low-power' })] }
   let [canvas, gl] = open(true)
@@ -108,8 +135,10 @@ function create({ F, J, idx }, skin, zones) {
   const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x) } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'WebGL'); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[n] = gl.getUniformLocation(p, n) } return { p, u } }
   const body = program(VS, FS), gear = program(GV, GF), buffer = (data, t = gl.ARRAY_BUFFER) => { gl.bindBuffer(t, gl.createBuffer()); gl.bufferData(t, data, gl.STATIC_DRAW) }
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(F)
-  for (const [i, c, o] of [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 2, 9]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, c, gl.FLOAT, false, 44, o * 4) }
-  buffer(J); gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, 8, 0); gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, 8, 4); buffer(idx, gl.ELEMENT_ARRAY_BUFFER)
+  for (const [i, c, o] of [[2, 3, 6], [3, 2, 9]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, c, gl.FLOAT, false, 44, o * 4) }
+  buffer(J); for (const [i, c, o] of [[4, 4, 0], [6, 2, 4]]) { gl.enableVertexAttribArray(i); gl.vertexAttribIPointer(i, c, gl.UNSIGNED_BYTE, 12, o) } for (const [i, c, o] of [[5, 4, 6], [7, 2, 10]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, c, gl.UNSIGNED_BYTE, true, 12, o) } buffer(idx, gl.ELEMENT_ARRAY_BUFFER)
+  const bones = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, bones); gl.bufferData(gl.UNIFORM_BUFFER, BONES.length * 48, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, bones); gl.uniformBlockBinding(body.p, gl.getUniformBlockIndex(body.p, 'Bones'), 0)
+  const live = [0, 1].map(() => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, count * 24, gl.DYNAMIC_DRAW); return b })
   const solids = {}; for (const [k, v] of Object.entries(shapes())) { const a = gl.createVertexArray(); gl.bindVertexArray(a); buffer(new Float32Array(v)); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12) } solids[k] = [a, v.length / 6] }
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
   const texture = (unit_, img, near) => { gl.activeTexture(gl.TEXTURE0 + unit_); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); if (!near) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE) }
@@ -120,8 +149,9 @@ function create({ F, J, idx }, skin, zones) {
     if (lost) return null
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.useProgram(body.p); gl.bindVertexArray(vao); gl.uniform1i(body.u.skin, 0); gl.uniform1i(body.u.zones, 1); gl.uniformMatrix4fv(body.u.V, false, cam.V); gl.uniformMatrix4fv(body.u.P, false, cam.P); gl.uniform4fv(body.u.B, M); gl.uniform1f(body.u.pulse, pulse)
-    for (const s of [1, -1]) { gl.uniform1f(body.u.side, s); gl.uniform1fv(body.u.Z, one && (one === 'L') !== (s > 0) ? DIM : glow); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0) }
+    gl.useProgram(body.p); gl.bindVertexArray(vao); gl.uniform1i(body.u.skin, 0); gl.uniform1i(body.u.zones, 1); gl.uniformMatrix4fv(body.u.V, false, cam.V); gl.uniformMatrix4fv(body.u.P, false, cam.P); gl.bindBuffer(gl.UNIFORM_BUFFER, bones); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, M); gl.uniform1f(body.u.pulse, pulse)
+    const now = shape(M)
+    for (const s of [1, -1]) { const k = s > 0 ? 0 : 1; gl.bindBuffer(gl.ARRAY_BUFFER, live[k]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, now[k]); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12) } gl.uniform1f(body.u.side, s); gl.uniform1fv(body.u.Z, one && (one === 'L') !== (s > 0) ? DIM : glow); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0) }
     gl.useProgram(gear.p); gl.uniformMatrix4fv(gear.u.V, false, cam.V); gl.uniformMatrix4fv(gear.u.P, false, cam.P)
     for (const q of prims) { const [a, n] = solids[q.k], c = PAINT[q.m] || PAINT.rig; gl.bindVertexArray(a); gl.uniformMatrix3fv(gear.u.R, false, q.R); gl.uniform3fv(gear.u.at, q.at); gl.uniform3fv(gear.u.size, q.size); gl.uniform1f(gear.u.round_, q.round || 0); gl.uniform4f(gear.u.col, c[0], c[1], c[2], 1); gl.uniform1f(gear.u.shine, c[3]); gl.drawArrays(gl.TRIANGLES, 0, n) }
     return canvas

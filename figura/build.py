@@ -1,4 +1,4 @@
-import os, bpy,numpy as np,json,sys,struct
+import os, bpy,numpy as np,json,sys
 from collections import defaultdict
 from scipy.spatial import cKDTree
 from dens import dense; from mapa import Map
@@ -193,11 +193,3 @@ def im(v,fill):
     a=np.full((S,S),fill,float); a[m]=v; return a
 A=np.vstack([im(nx*127+128,128),im(ny*127+128,128),im(cav*255,160)]).clip(0,255).astype('u1'); Image.fromarray(A).save('body.webp',quality=86,method=6)
 Image.fromarray(im(idm,0).astype('u1')).save('zones.png',optimize=True)
-# paczka binarna
-hdr=struct.pack('<4sHHI',b'MORF',len(PO),0,len(T)*3); lo=PO.min(0); hi_=PO.max(0)
-q=np.round((PO-lo)/(hi_-lo)*65535).astype('<u2'); nn=np.round(NO*127).astype('i1'); tn=np.round(tv*127).astype('i1'); u=np.round(UV.clip(0,1)*65535).astype('<u2')
-# kolejność trójkątów pod pamięć podręczną i kompresję
-open('body.bin','wb').write(hdr+struct.pack('<6f',*lo,*hi_)+b''.join(q[:,i].tobytes() for i in range(3))+b''.join(nn[:,i].tobytes() for i in range(3))+u[:,0].tobytes()+u[:,1].tobytes()+SK.T.tobytes()+SW.T.tobytes()+(b'\0' if (len(PO)*11)%2 else b'')+T.astype('<u2').tobytes())
-# punkty zaczepienia kości dla src/figures/rig.js
-r3=lambda d:json.dumps({k.replace('.L',''):[round(float(x),3) for x in v] for k,v in d.items()})
-open('bones.js','w').write('// Plik z generatora postaci (figura/build.py): punkty zaczepienia kości w pozycji wyjściowej, w decymetrach; lewa strona, prawa jest lustrem\nexport const CENTER = %s\nexport const SIDE = %s\nexport const HEAD = %s\nexport const TIP = %s\n'%(json.dumps(names[:6]),json.dumps([n.replace('.L','') for n in names[6:]if not n.endswith('.R')]),r3(head if isinstance(head,dict) else dict(zip(names,head))),r3(tips)))

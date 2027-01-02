@@ -2,7 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, BONES, cross, dot, flipT, len, mul, RAD, sub, unit } from '../src/figures/rig.js'
+import { readFileSync } from 'node:fs'
 import { HEAD } from '../src/figures/bones.js'
+import { flesh } from '../src/figures/flesh.js'
 import { jointsAt } from '../src/figures/pose.js'
 import { MOVES } from '../src/figures/moves.js'
 
@@ -30,11 +32,11 @@ function angles(s, p) {
     // nadgarstek: dłoń względem przedramienia
     const w = [dot(fd, fg), dot(fd, pl), dot(fd, gr)]; o['nadgarstek zgięcie.' + S] = -deg(Math.atan2(w[1], w[0])); o['nadgarstek bok.' + S] = deg(Math.asin(Math.max(-1, Math.min(1, -w[2]))))
     // skręt przedramienia: wnętrze dłoni względem osi łokcia (0 = kciuk w stronę barku, + nachwyt)
-    const ax = ang(ud, fd) > 12 ? unit(cross(ud, fd)) : apply(B('ua2'), EL); const pal = off(apply(hR, PALM), fd); o['przedramię skręt.' + S] = Math.abs(w[1]) > 0.94 ? 0 : signed(ax, pal, fd)
+    const ax = ang(ud, fd) > 12 ? unit(cross(ud, fd)) : apply(B('ua'), EL); const pal = off(apply(hR, PALM), fd); o['przedramię skręt.' + S] = Math.abs(w[1]) > 0.94 ? 0 : signed(ax, pal, fd)
     // biodro
     const h = inH(td); o['biodro zgięcie.' + S] = h[2] > 0 ? ang(h, [0, -1, 0]) * Math.max(0, Math.cos(Math.asin(Math.min(1, Math.abs(h[0]))) * (h[1] < -0.9 ? 1 : 0))) : deg(Math.atan2(h[2], -h[1])); o['biodro odwiedzenie.' + S] = deg(Math.asin(Math.max(-1, Math.min(1, h[0]))))
     o['kolano.' + S] = ang(td, sd)
-    const kx = ang(td, sd) > 8 ? unit(cross(td, sd)) : apply(B('th2'), KN), kh = inH(kx); // oś kolana w układzie miednicy
+    const kx = ang(td, sd) > 8 ? unit(cross(td, sd)) : apply(B('th'), KN), kh = inH(kx); // oś kolana w układzie miednicy
     const ref = off([1, 0, 0], h); o['biodro rotacja zewn.' + S] = signed(ref, kh, h.map((x) => -x))
     const fR = B('ft'), ff = apply(fR, [0, 0, 1]); o['kostka zgięcie grzbietowe.' + S] = 90 - ang(ff, sd.map((x) => -x))
     o['stopa skręt do kolana.' + S] = signed(off(cross(kx, sd.map((x) => -x)), sd), off(ff, sd), sd.map((x) => -x))
@@ -75,4 +77,25 @@ test('sylwetka ma ludzkie proporcje (części wzrostu)', () => {
   const H = HEAD, long = (a, b) => len(sub(H[a], H[b]))
   const arm = long('fa', 'ua'), fore = long('hand', 'fa'), thigh = long('sh', 'th'), shin = long('ft', 'sh')
   for (const [what, v, lo, hi] of [['przedramię do ramienia', fore / arm, 0.78, 0.92], ['podudzie do uda', shin / thigh, 0.94, 1.08], ['ręka do nogi', (arm + fore) / (thigh + shin), 0.6, 0.72], ['barki do uda', 2 * H.ua[0] / thigh, 0.8, 1.02], ['barki do bioder', H.ua[0] / H.th[0], 1.6, 2.5]]) assert.ok(v > lo && v < hi, `${what}: ${v.toFixed(2)}`)
+})
+
+// Normy odczytane ze zdjęć i pomiarów ćwiczących ludzi: [ćwiczenie, chwila, co mierzymy, od, do]
+const look = (name, u) => { const { J } = jointsAt(MOVES[name], u), a = (p, q, r) => ang([p[0] - q[0], p[1] - q[1], p[2] - q[2]], [r[0] - q[0], r[1] - q[1], r[2] - q[2]]); return { kolano: 180 - a(J.h1, J.k1, J.f), łokieć: 180 - a(J.s1, J.e1, J.a), tułów: J.t, głębokość: J.hip[1] - J.k1[1], sztanga: J.a[0] - J.f[0], podpora: Math.abs(J.e1[0] - J.s1[0]) } }
+const NORM = [
+  ['Przysiad ze sztangą', 0.5, 'kolano', 105, 135], ['Przysiad ze sztangą', 0.5, 'tułów', 25, 45], ['Przysiad ze sztangą', 0.5, 'głębokość', -1, 12], ['Przysiad ze sztangą', 0.5, 'sztanga', -6, 12],
+  ['Przysiad przedni', 0.5, 'tułów', 5, 25], ['Przysiad przedni', 0.5, 'głębokość', -1, 12], ['Przysiad goblet', 0.5, 'głębokość', -1, 12], ['Przysiad goblet', 0.5, 'tułów', 10, 32], ['Przysiad z ciężarem ciała', 0.5, 'głębokość', -1, 12],
+  ['Przysiad na maszynie Smitha', 0.5, 'głębokość', -1, 14], ['Hack przysiad', 0.5, 'kolano', 90, 125], ['Wykrok w tył', 0.5, 'kolano', 80, 110], ['Martwy ciąg rumuński', 0.5, 'kolano', 10, 35], ['Martwy ciąg rumuński', 0.5, 'tułów', 55, 90],
+  ['Martwy ciąg klasyczny', 0, 'kolano', 65, 100], ['Martwy ciąg klasyczny', 0, 'sztanga', -2, 14], ['Martwy ciąg sumo', 0, 'tułów', 35, 55], ['Wyciskanie sztangi leżąc', 0.5, 'łokieć', 75, 130], ['Plank', 0, 'łokieć', 70, 110], ['Plank', 0, 'podpora', 0, 5],
+]
+test('pozy zgadzają się z tym, co widać u ćwiczących ludzi', () => assert.deepEqual(NORM.flatMap(([n, u, k, a, b]) => { const v = look(n, u)[k]; return v >= a && v <= b ? [] : [`${n}: ${k} ${v.toFixed(0)}, a powinno być ${a}–${b}`] }), []))
+
+test('kształt ciała w ruchu: w spoczynku bez zmian, w ćwiczeniach bez nagłych skoków, obie połowy jednakowo przy symetrycznej pozie', () => {
+  const b = readFileSync(new URL('../src/figures/flesh.bin', import.meta.url)), move = flesh(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), n = b.readUInt16LE(10), run = (M, s) => { const o = new Float32Array(n * 3); move(M, s, o); return o }
+  const still = new Float32Array(BONES.length * 12).map((_, i) => i % 12 === 0 || i % 12 === 5 || i % 12 === 10 ? 1 : 0), top = (o) => o.reduce((m_, x) => Math.max(m_, Math.abs(x)), 0)
+  assert.ok(top(run(still, 0)) < 1e-4)
+  for (const name of ['Przysiad ze sztangą', 'Wyciskanie żołnierskie', 'Burpees', 'Bieg']) {
+    let was; const N = Math.round((MOVES[name].s || 3) * 30)
+    for (let i = 0; i < N; i++) { const o = run(jointsAt(MOVES[name], i / N).M, 0), t = top(o); assert.ok(Number.isFinite(t) && t < 1.6, `${name}: ${t}`); if (was) assert.ok(top(o.map((x, j) => x - was[j])) < 0.25, `${name}: skok kształtu w ${i}/${N}`); was = o }
+  }
+  const M = jointsAt(MOVES['Przysiad ze sztangą'], 0.5).M, l = run(M, 0), r = run(M, 1); assert.ok(top(l) > 0.3); assert.ok(top(l.map((x, i) => x - r[i])) < 1e-3)
 })

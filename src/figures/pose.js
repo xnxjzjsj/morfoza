@@ -3,7 +3,7 @@ import { armMix, BALLY, at, REST, solve } from './rig.js'
 
 const mix = (a, b, k) => Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * k) : typeof a === 'number' ? a + (b - a) * k : a
 // Tempo powtórzenia: powrót trwa dłużej niż wysiłek, a na obu końcach ruch na chwilę się zatrzymuje
-export const PACE = 3.4 // sekundy na powtórzenie, gdy ruch nie ma własnego tempa
+export const PACE = 3 // sekundy na powtórzenie, gdy ruch nie ma własnego tempa
 const ease = (x) => (1 - Math.cos(Math.min(1, Math.max(0, x)) * Math.PI)) / 2
 export const beat = (move, u) => { const [go, back] = move.up ? [0.38, 0.44] : [0.44, 0.38]; return u < 0.5 ? ease((u - 0.02) / go) : 1 - ease((u - 0.54) / back) }
 // Dłoń krąży wokół barku, a stopa wokół kolana lub biodra, zamiast iść na skróty po prostej
@@ -29,7 +29,7 @@ export function poseAt(move, u) {
   if (move.hop) for (const f in move.hop) out[f] = Array.isArray(out[f]) ? [out[f][0], out[f][1] - move.hop[f] * Math.sin(k * Math.PI)] : [out[f], BALLY - move.hop[f] * Math.sin(k * Math.PI)]
   return out
 }
-export const jointsAt = (move, u) => { const p = poseAt(move, u), s = solve(p); Object.assign(s.J, { t: p.t, fa: p.fa }); return s }
+export const jointsAt = (move, u) => { const p = poseAt(move, u), s = solve(p); Object.assign(s.J, { t: p.line === undefined ? p.t : (90 - p.line) * (p.supine ? -1 : 1), fa: p.fa }); return s }
 export const gearAt = (move, s, start, u) => move.gear ? move.gear(s.J, start.J, s.G, u).flat() : []
 
 // Faza powtórzenia: wysiłek z wydechem albo powrót z wdechem; przy ruchu w kółko i trzymaniu pozycji jej nie ma
